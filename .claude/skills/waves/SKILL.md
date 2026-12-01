@@ -88,6 +88,9 @@ calls, not their size. The prompts point every agent at:
   lane worktrees with absolute paths, and copies the shared decoder WASM build into them.
 - `wave_mail.py pr-state --pr N` and `ci-wait --head SHA` — compact PR state (with `behind_by`,
   so the branch is updated only when behind) and an in-process CI wait for the merge agent.
+- `wave_mail.py head-check --lane S --approved SHA --head SHA` — whether the PR head is the
+  approved head plus only clean updates from `main` (merges of `main` whose tree is exactly the
+  automatic merge), so a branch update does not send the PR back to review.
 - `heavy [--lock cpu|oracle|unity] <cmd>` — one holder per lock on this machine: the full verify,
   oracle runs and Unity builds take turns across lanes.
 - STOP reaches agents through commands they run anyway: every `wave_mail.py` output of a stopping
