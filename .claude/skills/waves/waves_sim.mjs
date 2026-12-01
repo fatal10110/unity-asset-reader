@@ -19,9 +19,12 @@ function world(cap, scen) {
   let active = 0
   let peak = 0
   const q = []
-  const lane = slug => (boxes[slug] ||= { impl: [], review: [], wake: {} })
+  // impl/review hold the unread messages; sent holds every message a box got, as the files do.
+  const lane = slug => (boxes[slug] ||= { impl: [], review: [], wake: {}, sent: { impl: [], review: [] } })
   const post = (slug, b, kind, data) => {
-    lane(slug)[b].push({ kind, data })
+    const m = { kind, data }
+    lane(slug)[b].push(m)
+    lane(slug).sent[b].push(m)
     const w = lane(slug).wake[b]
     if (w) { lane(slug).wake[b] = null; w() }
   }
@@ -30,6 +33,12 @@ function world(cap, scen) {
     return lane(slug)[b].shift()
   }
   const set = (slug, kv) => Object.assign((state[slug] ||= {}), kv)
+  // wave_mail.py drain: unread messages of these kinds are set aside and no longer count as sent.
+  const drain = (slug, b, kinds) => {
+    for (const m of lane(slug)[b]) if (kinds.includes(m.kind)) m.drained = true
+    lane(slug)[b] = lane(slug)[b].filter(m => !m.drained)
+  }
+  const newest = (slug, b) => lane(slug).sent[b].filter(m => !m.drained).at(-1)
 
   async function fakeImpl(slug, prompt) {
     const sc = scen[slug] || {}
@@ -73,7 +82,11 @@ function world(cap, scen) {
       if (m.kind === 'review') post(slug, 'review', 'ready', { reason: 'review-fix', head: 'h' + head })
       if (m.kind === 'ci') post(slug, 'review', 'ready', { reason: 'ci-fix', head: 'h' + head })
       if (m.kind === 'conflict') post(slug, 'review', 'ready', { reason: 'conflict', head: 'h' + head, semantic: false })
-      if (m.kind === 'final') return { status: m.data.reason, summary: 'done ' + slug }
+      if (m.kind === 'final') {
+        // Returns after the review agent did, so the engine still sees it alive.
+        if (sc.slowFinal) await tick(20)
+        return { status: m.data.reason, summary: 'done ' + slug }
+      }
     }
   }
 
@@ -90,12 +103,17 @@ function world(cap, scen) {
     for (;;) {
       if (sc.reviewerDiesAfter && r.round === sc.reviewerDiesAfter && r.starts === 1) return null
       const m = await recv(slug, 'review')
+      if (m.kind === 'no_change' || m.kind === 'blocked') return { status: m.kind, rounds: r.round, summary: '' }
       if (m.kind !== 'ready') continue
       if (m.data.reason !== 'conflict') {
         r.round++
         set(slug, { round: r.round })
         if (r.round <= (sc.reviewRounds || 0)) {
-          if (r.round >= maxRounds) { post(slug, 'impl', 'final', { reason: 'unresolved' }); set(slug, { status: 'unresolved' }); return { status: 'unresolved', rounds: r.round, summary: '' } }
+          if (r.round >= maxRounds) {
+            assert.ok(/N >= \d+: send final \{"reason":"unresolved"\} --set status=unresolved --set stage=fix /.test(prompt), 'the round limit leaves stage fix for a retry')
+            post(slug, 'impl', 'final', { reason: 'unresolved' }); set(slug, { status: 'unresolved', stage: 'fix' })
+            return { status: 'unresolved', rounds: r.round, summary: '' }
+          }
           post(slug, 'impl', 'review', { round: r.round }); set(slug, { stage: 'fix' })
           continue
         }
@@ -113,20 +131,29 @@ function world(cap, scen) {
     const [kind, rest] = label.split(':')
     const slug = (rest || '').split('#')[0]
     if (kind === 'status') return { lines: scen.$status || [] }
+    if (kind === 'drain') {
+      assert.ok(/ drain .* --box impl --kinds final .* drain .* --box review --kinds no_change,blocked/.test(prompt))
+      drain(slug, 'impl', ['final'])
+      drain(slug, 'review', ['no_change', 'blocked'])
+      return { lines: [] }
+    }
     if (kind === 'brief' && scen.$stopBrief) return 'STOP'
     if (kind === 'impl') return fakeImpl(slug, prompt)
     if (kind === 'review') return fakeReviewer(slug, prompt)
     if (kind === 'watch') {
       scen.$watches = (scen.$watches || 0) + 1
       if (scen.$stop) return { messages: [], timeout: false, stop: true }
-      if (/ drain /.test(prompt)) lane(slug).review = lane(slug).review.filter(m => m.kind !== 'no_change' && m.kind !== 'blocked')
+      if (/ drain /.test(prompt)) drain(slug, 'review', ['no_change', 'blocked'])
       for (let i = 0; i < 20 && !lane(slug).review.length; i++) await tick()
       const msgs = lane(slug).review.map((m, i) => ({ seq: i + 1, kind: m.kind, data: JSON.stringify(m.data) }))
       return { messages: msgs, timeout: msgs.length === 0 }
     }
     if (kind === 'final') {
-      const m = prompt.match(/--kind final --data '(.*?)'/)
-      post(slug, 'impl', 'final', JSON.parse(m[1]))
+      const m = prompt.match(/--kind final( --once)? --data '(.*?)'/)
+      ;(scen.$finals ||= []).push(prompt)
+      // send --once: nothing when the box's newest message is already a final.
+      if (m[1] && (newest(slug, 'impl') || {}).kind === 'final') return 'ok'
+      post(slug, 'impl', 'final', JSON.parse(m[2]))
       return 'ok'
     }
     if (kind === 'barrier') return { passed: !scen.$stop, stop: !!scen.$stop, lines: Object.entries(state).map(([k, v]) => `${k}|${v.status || 'active'}|${v.stage || ''}|${v.pr || ''}|${v.round || ''}`) }
@@ -155,7 +182,7 @@ function world(cap, scen) {
     }
   }
   const parallel = thunks => Promise.all(thunks.map(t => t().catch(() => null)))
-  return { agent, parallel, labels, types, refused, state, rev, models, peak: () => peak, preload: (slug, b, kind) => post(slug, b, kind, {}) }
+  return { agent, parallel, labels, types, refused, state, rev, models, boxes: lane, peak: () => peak, preload: (slug, b, kind, data = {}) => post(slug, b, kind, data) }
 }
 
 async function run(args, scen, cap = 2) {
@@ -382,6 +409,31 @@ const count = (w, prefix) => w.labels.filter(l => l === prefix || l.startsWith(p
   assert.equal(count(p1.w, 'review:a'), 1)
   const p2 = await run({ run: 'sim', track: 'A', plan: one, restarts: 1 }, { a: { implDies: true, implExitsAfterPush: true } })
   assert.equal(p2.res[0].status, 'merged', JSON.stringify(p2.res[0]))
+}
+
+// 14. Retrying an unresolved lane. At the round limit the review agent sends its own final and the
+//     engine's final is not queued behind it; the lane is left at stage fix. A retry drops what an
+//     earlier run left unread (a second final, a no_change) before any agent starts, and the
+//     resumed pair finishes the lane.
+{
+  const one = { tracks: ['A'], waves: [{ name: '1', lanes: [lane('u', 'A')] }] }
+  const s1 = { u: { reviewRounds: 9, slowFinal: true } }
+  const r1 = await run({ run: 'sim', track: 'A', plan: one, maxRounds: 2, brief: false }, s1)
+  assert.equal(r1.res[0].status, 'unresolved')
+  assert.equal(r1.w.state.u.stage, 'fix', 'the round limit leaves a stage a retry can act on')
+  assert.ok((s1.$finals || []).length === 1 && s1.$finals[0].includes('--kind final --once '), 'the engine delivers its final with --once')
+  assert.deepEqual(r1.w.boxes('u').impl, [], 'no second final left queued for the next run')
+
+  const sc = { $status: ['u|unresolved|fix|100|2'], u: { reviewRounds: 0 } }
+  const w = world(2, sc)
+  w.preload('u', 'impl', 'final', { reason: 'unresolved' }) // what an earlier run could leave behind
+  w.preload('u', 'review', 'no_change')
+  const res = await new AsyncFunction('args', 'agent', 'parallel', 'log', 'phase', SRC)(
+    { root: '/repo', run: 'sim', track: 'A', plan: one, retry: ['u'], brief: false }, w.agent, w.parallel, () => {}, () => {})
+  assert.equal(res[0].status, 'merged', JSON.stringify(res[0]))
+  assert.ok(w.labels.indexOf('drain:u') >= 0 && w.labels.indexOf('drain:u') < w.labels.indexOf('impl:u'), 'drained before the agents start')
+  assert.deepEqual(w.boxes('u').impl, [], 'the resumed implementation agent read the new final, not the stale one')
+  assert.ok(w.rev.u.prompts[0].includes('RESUME:') && sc.u.prompts[0].includes('RESUME:'), 'both agents resume')
 }
 
 // 15. Before the first push the implementation agent is working, not idle: watcher returns count

@@ -135,6 +135,23 @@ class WaveMailTest(unittest.TestCase):
         self.run_cli("stop", "--run", "r")
         self.assertTrue(self.run_cli("answer-wait", "--run", "r", "--id", h["id"], "--wait", "1")["stop"])
 
+    def test_send_once_skips_a_repeated_kind(self):
+        self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "review")
+        r = self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "final", "--once",
+                         "--data", '{"reason": "unresolved"}')
+        self.assertIn("seq", r)
+        # The review agent's final is already the newest message (read or not): no second one.
+        self.run_cli("recv", "--run", "r", "--lane", "a", "--box", "impl")
+        r = self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "final", "--once",
+                         "--data", '{"reason": "unresolved"}', "--set", "status=unresolved")
+        self.assertTrue(r["skipped"])
+        self.assertEqual(self.run_cli("state", "--run", "r", "--lane", "a")["status"], "unresolved", "--set still applies")
+        self.assertTrue(self.run_cli("recv", "--run", "r", "--lane", "a", "--box", "impl", "--wait", "0")["timeout"])
+        # Without --once, or after another kind, it is sent.
+        self.assertIn("seq", self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "final"))
+        self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "ci")
+        self.assertIn("seq", self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "final", "--once"))
+
     def test_drain_skips_stale_messages(self):
         self.run_cli("send", "--run", "r", "--lane", "a", "--box", "review", "--kind", "no_change")
         self.run_cli("send", "--run", "r", "--lane", "a", "--box", "review", "--kind", "ready")

@@ -200,12 +200,21 @@ def box_dir(run, lane, box):
 def cmd_send(a):
     bd = box_dir(a.run, a.lane, a.box)
     data = parse_data(a.data)
+    sets = parse_sets(a.set)
     with flock(bd / ".seq.lock"):
+        if a.once:
+            # The box's newest message is already of this kind (the review agent sent its own
+            # final): a second one would stay queued and end the lane's next run at once.
+            msgs = sorted(bd.glob("[0-9]*.json"))
+            if msgs and (read_json(msgs[-1], None) or {}).get("kind") == a.kind:
+                if sets:
+                    update_state(a.run, a.lane, sets)
+                out({"skipped": True, "reason": f"the newest message is already a {a.kind}"})
+                return
         seq = read_json(bd / ".seq", 0) + 1
         msg = {"seq": seq, "kind": a.kind, "data": data, "ts": round(now())}
         write_atomic(bd / f"{seq:06d}.json", json.dumps(msg, ensure_ascii=False))
         write_atomic(bd / ".seq", str(seq))
-    sets = parse_sets(a.set)
     if sets:
         update_state(a.run, a.lane, sets)
     out({"seq": seq})
@@ -837,6 +846,7 @@ def main(argv=None):
     s.add_argument("--kind", required=True)
     s.add_argument("--data", help="JSON object, or - for stdin")
     s.add_argument("--set", action="extend", nargs="+", help="also update lane state: key=value [key=value ...]")
+    s.add_argument("--once", action="store_true", help="send nothing if the box's newest message is already of this kind (--set still applies)")
 
     s = add("recv", cmd_recv)
     s.add_argument("--lane", required=True)

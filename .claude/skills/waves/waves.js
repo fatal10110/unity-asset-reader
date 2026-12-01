@@ -313,7 +313,7 @@ LOOP:
 1. Round 1 (the first ready): load ${skillRef('review-implementation')} and follow it end to end: the acceptance table for every issue the PR closes or is part of, the full verify and the oracle reruns in the review worktree (CHECKS), the hard rules R1-R14 one by one, and the upstream comparison of every ported gate; post one GitHub review with inline comments; decide the verdict. Only the items the WAVE OVERRIDES call action required count.
 2. Every round N: write ${D}/reviews/r<N>.md (verdict, the reviewed head, the numbered action list '[severity] path:line — what to do' or "none", and for N > 1 the status of each earlier item), then ${MB} state --run ${RUN} --lane ${L.slug} --set round=<N> .
    - Action required and N < ${roundLimit}: send review {"round":N,"file":"${D}/reviews/r<N>.md"} --set stage=fix, then wait.
-   - Action required and N >= ${roundLimit}: send final {"reason":"unresolved"} --set status=unresolved and return status unresolved.
+   - Action required and N >= ${roundLimit}: send final {"reason":"unresolved"} --set status=unresolved --set stage=fix and return status unresolved (a retry resumes the lane at stage fix, from this round's file).
    - Clean: go to step 4.
 3. On ready (round N+1), by reason:
    - review-fix, ci-fix, or conflict with "semantic": true: a DELTA re-review. Diff your last reviewed head to the new head in the review worktree; verify each earlier item is fixed; rerun the full verify (and the oracle reruns if the delta touches fixtures or oracle scripts); review the delta in full and other code only where the delta reaches. Read the author's thread replies; do not re-raise a finding rebutted with concrete rule, plan or upstream evidence unless you can show the rebuttal wrong with better evidence, and do not add nits you could have raised earlier unless they are real defects. Post the re-review on GitHub, then step 2.
@@ -353,9 +353,15 @@ While its output has "timeout": true and no "stop", run it again: at most ${WAIT
 Return the last output: messages (seq, kind, and data re-encoded as a JSON string), timeout, stop.`
 }
 
-function deliverFinalPrompt(L, data) {
+// once: the review agent may already have sent its own final; never queue a second one behind it.
+function deliverFinalPrompt(L, data, once) {
   return `Run only this command in one Bash call with timeout 600000, copied exactly, and do nothing else; then return messages [], timeout true:
-${MB} send --run ${RUN} --lane ${L.slug} --box impl --kind final --data '${sq(data)}' --set status=${data.reason}`
+${MB} send --run ${RUN} --lane ${L.slug} --box impl --kind final${once ? ' --once' : ''} --data '${sq(data)}' --set status=${data.reason}`
+}
+
+function retryDrainPrompt(L) {
+  return `Run only these commands, in one Bash call with timeout 600000, copied exactly, and do nothing else; then return lines []:
+${MB} drain --run ${RUN} --lane ${L.slug} --box impl --kinds final ; ${MB} drain --run ${RUN} --lane ${L.slug} --box review --kinds no_change,blocked`
 }
 
 function statusPrompt() {
@@ -493,10 +499,13 @@ async function lifecycle(L, prev, retried) {
     })
   }
   const why = (role, r) => `The previous ${role === 'impl' ? 'implementation' : 'review'} agent of this lane exited early (${r.status}: ${(r.summary || '').slice(0, 300)}).`
-  const sendFinal = async data => {
-    await agentAs('coord', deliverFinalPrompt(L, data), { label: `final:${slug}`, phase: 'Coordinate', model: M.coord, effort: 'low' })
+  const sendFinal = async (data, once) => {
+    await agentAs('coord', deliverFinalPrompt(L, data, once), { label: `final:${slug}`, phase: 'Coordinate', model: M.coord, effort: 'low' })
   }
 
+  // A retried lane may still hold messages its earlier run left unread (a second final behind the
+  // review agent's, a no_change or blocked): drop them before any agent of this run starts.
+  if (retried) await agentAs('coord', retryDrainPrompt(L), { label: `drain:${slug}`, phase: 'Coordinate', model: M.coord, effort: 'low', schema: LINES_SCHEMA })
   if (BRIEF && !resuming) {
     const b = await agentAs('brief', briefPrompt(L), { label: `brief:${slug}`, phase: 'Implement', model: M.brief })
     if (typeof b === 'string' && b.trim() === 'STOP') { STOPPING = true; return { slug, status: 'stopped', history } }
@@ -594,7 +603,7 @@ async function lifecycle(L, prev, retried) {
       if (FINAL.includes(r.status)) {
         history.push(`review: ${r.status} — ${(r.summary || '').slice(0, 300)}`)
         if (!done.impl) {
-          if (r.status !== 'stopped') await sendFinal({ reason: r.status, merge_sha: r.merge_sha || '' })
+          if (r.status !== 'stopped') await sendFinal({ reason: r.status, merge_sha: r.merge_sha || '' }, true)
           await live.impl
         }
         log(`${slug}: ${r.status}${r.pr_number ? ' (PR #' + r.pr_number + ')' : ''}${r.merge_sha ? ' ' + r.merge_sha : ''}`)

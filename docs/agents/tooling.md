@@ -98,6 +98,8 @@ Built for the [`waves`](../../.claude/skills/waves/SKILL.md) skill; usable on th
     approved one plus only clean updates from `main` (each first-parent commit a merge whose second
     parent is on `origin/main` and whose tree is exactly `git merge-tree --write-tree` of its
     parents), else `{"ok": false, "reason"}`.
+  - `send ... --once`: sends nothing when the box's newest message is already of that kind (its
+    `--set` still applies).
   - `ci-wait --run R --head SHA --wait 570`: waits until every check run on the head finished;
     success needs the `changes`, `reader` and `decoder` checks (a job its path filter skipped
     counts).
