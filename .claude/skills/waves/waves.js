@@ -361,7 +361,7 @@ ${MB} send --run ${RUN} --lane ${L.slug} --box impl --kind final${once ? ' --onc
 
 function retryDrainPrompt(L) {
   return `Run only these commands, in one Bash call with timeout 600000, copied exactly, and do nothing else; then return lines []:
-${MB} drain --run ${RUN} --lane ${L.slug} --box impl --kinds final ; ${MB} drain --run ${RUN} --lane ${L.slug} --box review --kinds no_change,blocked`
+${MB} drain --run ${RUN} --lane ${L.slug} --box impl --kinds final --history ; ${MB} drain --run ${RUN} --lane ${L.slug} --box review --kinds no_change,blocked`
 }
 
 function statusPrompt() {

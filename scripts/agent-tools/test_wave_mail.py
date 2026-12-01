@@ -135,6 +135,20 @@ class WaveMailTest(unittest.TestCase):
         self.run_cli("stop", "--run", "r")
         self.assertTrue(self.run_cli("answer-wait", "--run", "r", "--id", h["id"], "--wait", "1")["stop"])
 
+    def test_history_drain_lets_a_retried_lane_receive_its_final(self):
+        def send(*x):
+            return self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "final", *x)
+        send("--data", '{"reason": "unresolved"}')
+        self.run_cli("recv", "--run", "r", "--lane", "a", "--box", "impl")
+        # A plain drain leaves the read final, which --once takes for a duplicate of the next one.
+        self.assertEqual(self.run_cli("drain", "--run", "r", "--lane", "a", "--box", "impl", "--kinds", "final")["drained"], 0)
+        self.assertTrue(send("--once", "--data", '{"reason": "failed"}')["skipped"])
+        # The retry drain retires it, so the retried lane's own final arrives.
+        self.assertEqual(self.run_cli("drain", "--run", "r", "--lane", "a", "--box", "impl", "--kinds", "final", "--history")["drained"], 1)
+        self.assertEqual(send("--once", "--data", '{"reason": "failed"}')["seq"], 2)
+        got = self.run_cli("recv", "--run", "r", "--lane", "a", "--box", "impl")
+        self.assertEqual([m["data"]["reason"] for m in got["messages"]], ["failed"])
+
     def test_send_once_skips_a_repeated_kind(self):
         self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "review")
         r = self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "final", "--once",

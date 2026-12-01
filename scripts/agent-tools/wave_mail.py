@@ -251,10 +251,14 @@ def cmd_recv(a):
 
 
 def cmd_drain(a):
-    """Discard unconsumed messages: all of them, or only the given kinds (leaving the rest queued)."""
+    """Discard unconsumed messages: all of them, or only the given kinds (leaving the rest queued).
+
+    --history also retires messages of those kinds that were already read, so `send --once` no
+    longer takes an earlier run's final for a duplicate of the next one.
+    """
     bd = box_dir(a.run, a.lane, a.box)
     kinds = {k for k in (a.kinds or "").split(",") if k}
-    after = read_json(bd / ".cursor", 0)
+    after = 0 if a.history else read_json(bd / ".cursor", 0)
     n = 0
     for m in pending_messages(bd, after):
         if not kinds or m["kind"] in kinds:
@@ -859,6 +863,7 @@ def main(argv=None):
     s.add_argument("--lane", required=True)
     s.add_argument("--box", required=True)
     s.add_argument("--kinds", help="comma-separated kinds to discard; default all")
+    s.add_argument("--history", action="store_true", help="also retire messages of these kinds already read")
 
     s = add("state", cmd_state)
     s.add_argument("--lane", required=True)
