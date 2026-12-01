@@ -242,7 +242,8 @@ Optional args:
 | `maxRounds` | 8 | review rounds per PR before the lane ends `unresolved` |
 | `waitCalls` | 6 | recv calls (~9.5 min each) per first-push watcher agent |
 | `takeCalls` | 6 | take polls (~9.5 min each) per broker poller agent before it returns |
-| `maxIdleMin` | 240 | minutes without a mailbox message before a lane ends `stalled` |
+| `maxIdleMin` | 240 | after the first push: minutes without a mailbox message before a lane ends `stalled` |
+| `maxImplMin` | 720 | before the first push: minutes the implementation side may work before the lane ends `stalled` |
 | `restarts` | 2 | replacements per lane for the review agent, and separately for the implementation side, when an agent dies or exits early (checkpoints do not count) |
 | `researcherPerLane` | 1 | upstream-researcher requests per lane (impl and review combined) |
 | `agentTypes` | `{coord: 'wave-coord', deliver: 'wave-deliver', merge: 'wave-merge', impl: 'wave-impl', review: 'wave-review', runner: 'wave-runner', scout: 'wave-scout', brief: 'wave-brief'}` | agent type per role; `null` for a role falls back to the default workflow subagent |
@@ -263,7 +264,7 @@ Every role's workers inherit the session model unless listed in `models`.
 - Terminal lane statuses:
   - `merged`, `no_change`, `blocked`
   - `unresolved`: still had findings after `maxRounds`; the PR stays open.
-  - `stalled`: idle for `maxIdleMin`.
+  - `stalled`: no first push within `maxImplMin`, or idle for `maxIdleMin` after it.
   - `merge_blocked`: the permission system denied the merge. Merge it by hand, then run
     `<tool> state --run R --lane S --set status=merged` so later deps pass.
   - `failed`, `skipped` (a dep did not merge), `stopped`.

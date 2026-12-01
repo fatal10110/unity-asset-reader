@@ -57,6 +57,8 @@ const MAX_ROUNDS = A.maxRounds || 8
 const WAIT_CALLS = A.waitCalls || 6
 const TAKE_CALLS = A.takeCalls || 6
 const MAX_IDLE_MIN = A.maxIdleMin || 240
+// Before the first push the implementation agent is implementing, not idle: it has its own budget.
+const MAX_IMPL_MIN = A.maxImplMin || 720
 const RESTARTS = A.restarts === undefined ? 2 : A.restarts
 // A lane brief (a cheap scout gathers the lane's issue, upstream sources, TS anchors and commands)
 // before the implementation agent starts, so the expensive agent does not explore with dozens of lookups.
@@ -508,7 +510,7 @@ async function lifecycle(L, prev, retried) {
 
   // Until the first push only the implementation agent runs; a cheap watcher holds the second slot.
   let reviewing = pushed
-  let idleMin = 0
+  let implMin = 0
   let watchFails = 0
   let firstWatch = true
   // An implementation agent's exit (a checkpoint above all) posts no mailbox message, so the watcher
@@ -537,7 +539,7 @@ async function lifecycle(L, prev, retried) {
       if (checkpointed(done.impl)) {
         history.push(`impl#${runs.impl} checkpoint`)
         start('impl', implResume(L, ckptWhy))
-        idleMin = 0
+        implMin = 0
         continue
       }
       if (++fails.impl > RESTARTS) {
@@ -553,7 +555,7 @@ async function lifecycle(L, prev, retried) {
       history.push(`impl#${runs.impl} exited before the first push: ${done.impl.status}`)
       log(`${slug}: implementation agent exited (${done.impl.status}); starting a replacement`)
       start('impl', implResume(L, why('impl', done.impl)))
-      idleMin = 0
+      implMin = 0
       continue
     }
     if (!w) {
@@ -565,8 +567,8 @@ async function lifecycle(L, prev, retried) {
       continue
     }
     watchFails = 0
-    idleMin += WAIT_CALLS * 9.5
-    if (idleMin > MAX_IDLE_MIN) {
+    implMin += WAIT_CALLS * 9.5
+    if (implMin > MAX_IMPL_MIN) {
       await sendFinal({ reason: 'stalled' })
       await live.impl
       return { slug, status: 'stalled', history, impl: done.impl }

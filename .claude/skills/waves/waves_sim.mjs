@@ -43,6 +43,12 @@ function world(cap, scen) {
     if (sc.implNoChange) { post(slug, 'review', 'no_change', { summary: 'already fixed' }); return { status: 'no_change', summary: 'x' } }
     const resume = /RESUME:/.test(prompt)
     sc.prompts = (sc.prompts || []).concat(prompt)
+    // Implements for a long time: the first push comes only after this many watcher returns.
+    while (sc.slowWatches && (scen.$watches || 0) < sc.slowWatches) {
+      const fin = lane(slug).impl.find(m => m.kind === 'final')
+      if (fin) return { status: fin.data.reason, summary: 'told to stop before pushing' }
+      await tick(1)
+    }
     if (sc.checkpoints) {
       // Checkpoint once before the first push, once right after it, then serve the rounds.
       sc.n = (sc.n || 0) + 1
@@ -111,6 +117,7 @@ function world(cap, scen) {
     if (kind === 'impl') return fakeImpl(slug, prompt)
     if (kind === 'review') return fakeReviewer(slug, prompt)
     if (kind === 'watch') {
+      scen.$watches = (scen.$watches || 0) + 1
       if (scen.$stop) return { messages: [], timeout: false, stop: true }
       if (/ drain /.test(prompt)) lane(slug).review = lane(slug).review.filter(m => m.kind !== 'no_change' && m.kind !== 'blocked')
       for (let i = 0; i < 20 && !lane(slug).review.length; i++) await tick()
@@ -375,6 +382,17 @@ const count = (w, prefix) => w.labels.filter(l => l === prefix || l.startsWith(p
   assert.equal(count(p1.w, 'review:a'), 1)
   const p2 = await run({ run: 'sim', track: 'A', plan: one, restarts: 1 }, { a: { implDies: true, implExitsAfterPush: true } })
   assert.equal(p2.res[0].status, 'merged', JSON.stringify(p2.res[0]))
+}
+
+// 15. Before the first push the implementation agent is working, not idle: watcher returns count
+//     against maxImplMin, not maxIdleMin.
+{
+  const one = { tracks: ['A'], waves: [{ name: '1', lanes: [lane('a', 'A')] }] }
+  const ok = await run({ run: 'sim', track: 'A', plan: one, brief: false, maxIdleMin: 60 }, { a: { slowWatches: 8 } })
+  assert.equal(ok.res[0].status, 'merged', 'eight watcher returns (76 min) past maxIdleMin 60 are not a stall')
+  const stall = await run({ run: 'sim', track: 'A', plan: one, brief: false, maxImplMin: 100 }, { a: { slowWatches: 50 } })
+  assert.equal(stall.res[0].status, 'stalled', 'maxImplMin still bounds it')
+  assert.equal(count(stall.w, 'watch:a'), 2, 'stalled after the watcher returns that pass maxImplMin')
 }
 
 console.log('waves_sim: all scenarios passed')
