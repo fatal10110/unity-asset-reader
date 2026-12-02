@@ -88,6 +88,9 @@ calls, not their size. The prompts point every agent at:
   lane worktrees with absolute paths, and copies the shared decoder WASM build into them.
 - `wave_mail.py pr-state --pr N` and `ci-wait --head SHA` — compact PR state (with `behind_by`,
   so the branch is updated only when behind) and an in-process CI wait for the merge agent.
+- `wave_mail.py head-check --lane S --approved SHA --head SHA` — whether the PR head is the
+  approved head plus only clean updates from `main` (merges of `main` whose tree is exactly the
+  automatic merge), so a branch update does not send the PR back to review.
 - `heavy [--lock cpu|oracle|unity] <cmd>` — one holder per lock on this machine: the full verify,
   oracle runs and Unity builds take turns across lanes.
 - STOP reaches agents through commands they run anyway: every `wave_mail.py` output of a stopping
@@ -239,12 +242,13 @@ Optional args:
 | `maxRounds` | 8 | review rounds per PR before the lane ends `unresolved` |
 | `waitCalls` | 6 | recv calls (~9.5 min each) per first-push watcher agent |
 | `takeCalls` | 6 | take polls (~9.5 min each) per broker poller agent before it returns |
-| `maxIdleMin` | 240 | minutes without a mailbox message before a lane ends `stalled` |
+| `maxIdleMin` | 240 | after the first push: minutes without a mailbox message before a lane ends `stalled` |
+| `maxImplMin` | 720 | before the first push: minutes the implementation side may work before the lane ends `stalled` |
 | `restarts` | 2 | replacements per lane for the review agent, and separately for the implementation side, when an agent dies or exits early (checkpoints do not count) |
 | `researcherPerLane` | 1 | upstream-researcher requests per lane (impl and review combined) |
 | `agentTypes` | `{coord: 'wave-coord', deliver: 'wave-deliver', merge: 'wave-merge', impl: 'wave-impl', review: 'wave-review', runner: 'wave-runner', scout: 'wave-scout', brief: 'wave-brief'}` | agent type per role; `null` for a role falls back to the default workflow subagent |
 | `models` | `{merge, coord, deliver, scout, runner: "haiku", brief: "sonnet"}` | model overrides per role (`impl`, `review` included, for every lane; a lane's `implModel`/`reviewModel` wins); `lookup`/`researcher` override the agent types' own models |
-| `retry` | [] | slugs to run again even though saved state says they finished; a retried lane gets a fresh `maxRounds` budget |
+| `retry` | [] | slugs to run again even though saved state says they finished; a retried lane first drops the messages its earlier run left unread, and gets a fresh `maxRounds` budget |
 | `brief` | true | a `wave-brief` agent writes `lanes/<slug>/brief.md` before a fresh lane's implementation agent starts |
 | `maxCheckpoints` | 6 | hand-overs per lane; once spent, the next agent's prompt says none are left |
 
@@ -259,8 +263,9 @@ Every role's workers inherit the session model unless listed in `models`.
   `reviews/r<N>.md`, `ci/c<N>.md` and its mailboxes `box/impl` and `box/review`.
 - Terminal lane statuses:
   - `merged`, `no_change`, `blocked`
-  - `unresolved`: still had findings after `maxRounds`; the PR stays open.
-  - `stalled`: idle for `maxIdleMin`.
+  - `unresolved`: still had findings after `maxRounds`; the PR stays open. The lane is left at
+    stage `fix`, so a `retry` resumes it from its last review with a fresh round budget.
+  - `stalled`: no first push within `maxImplMin`, or idle for `maxIdleMin` after it.
   - `merge_blocked`: the permission system denied the merge. Merge it by hand, then run
     `<tool> state --run R --lane S --set status=merged` so later deps pass.
   - `failed`, `skipped` (a dep did not merge), `stopped`.
@@ -313,6 +318,8 @@ python3 -m unittest discover -s scripts/agent-tools -p 'test_*.py'
 The simulation runs the script with fake agents that talk through an in-memory mailbox, under
 the 2-slot cap. It checks: one implementation and one review agent per PR across every review,
 CI and conflict round; `maxRounds` ending a lane `unresolved` and skipping its dependents; resume
-from saved state; replacements for dead agents; serial merges and an answer for a dead merge
-agent; the per-lane researcher limit; the example plan on both tracks; the slim agent types and
-their fallback; STOP and DRAIN; the brief, checkpoints, per-lane model and effort.
+from saved state; retrying an `unresolved` lane (stale messages drained first, no second
+final); no stall before the first push until `maxImplMin`; replacements for dead agents; serial
+merges and an answer for a dead merge agent; the per-lane researcher limit; the example plan on
+both tracks; the slim agent types and their fallback; STOP and DRAIN; the brief, checkpoints,
+per-lane model and effort.

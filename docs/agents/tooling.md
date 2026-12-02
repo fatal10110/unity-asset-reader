@@ -94,6 +94,12 @@ Built for the [`waves`](../../.claude/skills/waves/SKILL.md) skill; usable on th
     `review-<slug>` at `origin/<branch>`, reset to a clean tree each round), seeds the decoder
     WASM, and prints head, dirty files and how far it is behind `main`.
   - `pr-state --pr N`: `{state, merged, merge_sha, draft, head, mergeable_state, behind_by}`.
+  - `head-check --run R --lane S --approved SHA --head SHA`: `{"ok": true}` when the head is the
+    approved one plus only clean updates from `main` (each first-parent commit a merge whose second
+    parent is on `origin/main` and whose tree is exactly `git merge-tree --write-tree` of its
+    parents), else `{"ok": false, "reason"}`.
+  - `send ... --once`: sends nothing when the box's newest message is already of that kind (its
+    `--set` still applies).
   - `ci-wait --run R --head SHA --wait 570`: waits until every check run on the head finished;
     success needs the `changes`, `reader` and `decoder` checks (a job its path filter skipped
     counts).

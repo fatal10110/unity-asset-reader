@@ -135,6 +135,37 @@ class WaveMailTest(unittest.TestCase):
         self.run_cli("stop", "--run", "r")
         self.assertTrue(self.run_cli("answer-wait", "--run", "r", "--id", h["id"], "--wait", "1")["stop"])
 
+    def test_history_drain_lets_a_retried_lane_receive_its_final(self):
+        def send(*x):
+            return self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "final", *x)
+        send("--data", '{"reason": "unresolved"}')
+        self.run_cli("recv", "--run", "r", "--lane", "a", "--box", "impl")
+        # A plain drain leaves the read final, which --once takes for a duplicate of the next one.
+        self.assertEqual(self.run_cli("drain", "--run", "r", "--lane", "a", "--box", "impl", "--kinds", "final")["drained"], 0)
+        self.assertTrue(send("--once", "--data", '{"reason": "failed"}')["skipped"])
+        # The retry drain retires it, so the retried lane's own final arrives.
+        self.assertEqual(self.run_cli("drain", "--run", "r", "--lane", "a", "--box", "impl", "--kinds", "final", "--history")["drained"], 1)
+        self.assertEqual(send("--once", "--data", '{"reason": "failed"}')["seq"], 2)
+        got = self.run_cli("recv", "--run", "r", "--lane", "a", "--box", "impl")
+        self.assertEqual([m["data"]["reason"] for m in got["messages"]], ["failed"])
+
+    def test_send_once_skips_a_repeated_kind(self):
+        self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "review")
+        r = self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "final", "--once",
+                         "--data", '{"reason": "unresolved"}')
+        self.assertIn("seq", r)
+        # The review agent's final is already the newest message (read or not): no second one.
+        self.run_cli("recv", "--run", "r", "--lane", "a", "--box", "impl")
+        r = self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "final", "--once",
+                         "--data", '{"reason": "unresolved"}', "--set", "status=unresolved")
+        self.assertTrue(r["skipped"])
+        self.assertEqual(self.run_cli("state", "--run", "r", "--lane", "a")["status"], "unresolved", "--set still applies")
+        self.assertTrue(self.run_cli("recv", "--run", "r", "--lane", "a", "--box", "impl", "--wait", "0")["timeout"])
+        # Without --once, or after another kind, it is sent.
+        self.assertIn("seq", self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "final"))
+        self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "ci")
+        self.assertIn("seq", self.run_cli("send", "--run", "r", "--lane", "a", "--box", "impl", "--kind", "final", "--once"))
+
     def test_drain_skips_stale_messages(self):
         self.run_cli("send", "--run", "r", "--lane", "a", "--box", "review", "--kind", "no_change")
         self.run_cli("send", "--run", "r", "--lane", "a", "--box", "review", "--kind", "ready")
@@ -237,6 +268,120 @@ class WaveMailTest(unittest.TestCase):
         r = subprocess.run([sys.executable, str(SCRIPT), "state", "--run", "../x", "--lane", "a"],
                            capture_output=True, text=True, env=self.env)
         self.assertNotEqual(r.returncode, 0)
+
+
+GIT_ENV = dict(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t")
+
+
+class HeadCheckTest(unittest.TestCase):
+    """head-check against a local bare origin: only clean updates from main keep the approval."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.env = dict(os.environ, WAVES_ROOT=str(base / "waves"), **GIT_ENV)
+        origin, self.go, self.other = base / "origin.git", base / "go", base / "other"
+        self.git("init", "-q", "--bare", "-b", "main", origin)
+        self.git("clone", "-q", origin, self.go)
+        (self.go / "a.txt").write_text("one\ntwo\nthree\n")
+        self.git("add", "a.txt", cwd=self.go)
+        self.git("commit", "-q", "-m", "init", cwd=self.go)
+        self.git("push", "-q", "origin", "HEAD:main", cwd=self.go)
+        self.git("clone", "-q", origin, self.other)
+        self.git("checkout", "-q", "-b", "feature/1-a", cwd=self.go)
+        self.env["WAVES_REPO"] = str(self.go)
+        self.cli("state", "--run", "r", "--lane", "a", "--set", "branch=feature/1-a")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def git(self, *args, cwd=None, check=True):
+        r = subprocess.run(["git", *map(str, args)], cwd=cwd, capture_output=True, text=True, env=self.env)
+        if check and r.returncode:
+            self.fail(f"git {args}: {r.stderr}")
+        return r.stdout.strip()
+
+    def cli(self, *args):
+        r = subprocess.run([sys.executable, str(SCRIPT), *args], text=True, capture_output=True, env=self.env)
+        if r.returncode:
+            self.fail(f"{args}: {r.stderr}")
+        return json.loads(r.stdout)
+
+    def commit(self, wt, name, text, msg):
+        (Path(wt) / name).write_text(text)
+        self.git("add", name, cwd=wt)
+        self.git("commit", "-q", "-m", msg, cwd=wt)
+        return self.git("rev-parse", "HEAD", cwd=wt)
+
+    def push(self, wt, ref):
+        self.git("push", "-q", "-f", "origin", ref, cwd=wt)
+
+    def head_check(self, approved, head):
+        return self.cli("head-check", "--run", "r", "--lane", "a", "--approved", approved, "--head", head)
+
+    def main_moves(self, name, text):
+        self.commit(self.other, name, text, "main moves")
+        self.push(self.other, "HEAD:main")
+        self.git("fetch", "-q", "origin", cwd=self.go)
+
+    def update_from_main(self):
+        self.git("merge", "-q", "--no-ff", "origin/main", "-m", "Merge branch 'main' into feature/1-a", cwd=self.go)
+        return self.git("rev-parse", "HEAD", cwd=self.go)
+
+    def test_head_check_accepts_a_clean_update_while_main_moved(self):
+        approved = self.commit(self.go, "b.txt", "x\n", "lane work")
+        self.push(self.go, "feature/1-a")
+        self.main_moves("m.txt", "m\n")
+        self.main_moves("n.txt", "n\n")
+        clean = self.update_from_main()
+        self.push(self.go, "feature/1-a")
+        self.assertEqual(self.head_check(approved, clean), {"ok": True, "branch_update": True})
+        self.assertTrue(self.head_check(approved, approved)["same"])
+
+    def test_head_check_refuses_a_merge_with_an_extra_edit(self):
+        approved = self.commit(self.go, "b.txt", "x\n", "lane work")
+        self.main_moves("m.txt", "m\n")
+        self.update_from_main()
+        (self.go / "b.txt").write_text("sneaky\n")
+        self.git("commit", "-q", "-a", "--amend", "--no-edit", cwd=self.go)
+        evil = self.git("rev-parse", "HEAD", cwd=self.go)
+        self.push(self.go, "feature/1-a")
+        r = self.head_check(approved, evil)
+        self.assertFalse(r["ok"])
+        self.assertIn("automatic merge", r["reason"])
+
+    def test_head_check_refuses_a_hand_resolved_conflict(self):
+        approved = self.commit(self.go, "a.txt", "one\nLANE\nthree\n", "lane edits two")
+        self.main_moves("a.txt", "one\nMAIN\nthree\n")
+        self.git("merge", "-q", "origin/main", cwd=self.go, check=False)
+        (self.go / "a.txt").write_text("one\nRESOLVED\nthree\n")
+        self.git("commit", "-q", "-am", "Merge branch 'main' into feature/1-a", cwd=self.go)
+        head = self.git("rev-parse", "HEAD", cwd=self.go)
+        self.push(self.go, "feature/1-a")
+        r = self.head_check(approved, head)
+        self.assertFalse(r["ok"])
+        self.assertIn("automatic merge", r["reason"])
+
+    def test_head_check_refuses_a_plain_commit(self):
+        approved = self.commit(self.go, "b.txt", "x\n", "lane work")
+        self.main_moves("m.txt", "m\n")
+        self.update_from_main()
+        plain = self.commit(self.go, "c.txt", "y\n", "more work")
+        self.push(self.go, "feature/1-a")
+        r = self.head_check(approved, plain)
+        self.assertFalse(r["ok"])
+        self.assertIn("not a merge of main", r["reason"])
+
+    def test_head_check_refuses_a_merge_of_another_branch(self):
+        approved = self.commit(self.go, "b.txt", "x\n", "lane work")
+        self.git("checkout", "-q", "-b", "side", "HEAD~1", cwd=self.go)
+        self.commit(self.go, "s.txt", "s\n", "side work")
+        self.git("checkout", "-q", "feature/1-a", cwd=self.go)
+        self.git("merge", "-q", "--no-ff", "side", "-m", "merge side", cwd=self.go)
+        head = self.git("rev-parse", "HEAD", cwd=self.go)
+        r = self.head_check(approved, head)
+        self.assertFalse(r["ok"])
+        self.assertIn("not on main", r["reason"])
 
 
 if __name__ == "__main__":

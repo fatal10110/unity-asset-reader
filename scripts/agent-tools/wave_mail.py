@@ -200,12 +200,21 @@ def box_dir(run, lane, box):
 def cmd_send(a):
     bd = box_dir(a.run, a.lane, a.box)
     data = parse_data(a.data)
+    sets = parse_sets(a.set)
     with flock(bd / ".seq.lock"):
+        if a.once:
+            # The box's newest message is already of this kind (the review agent sent its own
+            # final): a second one would stay queued and end the lane's next run at once.
+            msgs = sorted(bd.glob("[0-9]*.json"))
+            if msgs and (read_json(msgs[-1], None) or {}).get("kind") == a.kind:
+                if sets:
+                    update_state(a.run, a.lane, sets)
+                out({"skipped": True, "reason": f"the newest message is already a {a.kind}"})
+                return
         seq = read_json(bd / ".seq", 0) + 1
         msg = {"seq": seq, "kind": a.kind, "data": data, "ts": round(now())}
         write_atomic(bd / f"{seq:06d}.json", json.dumps(msg, ensure_ascii=False))
         write_atomic(bd / ".seq", str(seq))
-    sets = parse_sets(a.set)
     if sets:
         update_state(a.run, a.lane, sets)
     out({"seq": seq})
@@ -242,10 +251,14 @@ def cmd_recv(a):
 
 
 def cmd_drain(a):
-    """Discard unconsumed messages: all of them, or only the given kinds (leaving the rest queued)."""
+    """Discard unconsumed messages: all of them, or only the given kinds (leaving the rest queued).
+
+    --history also retires messages of those kinds that were already read, so `send --once` no
+    longer takes an earlier run's final for a duplicate of the next one.
+    """
     bd = box_dir(a.run, a.lane, a.box)
     kinds = {k for k in (a.kinds or "").split(",") if k}
-    after = read_json(bd / ".cursor", 0)
+    after = 0 if a.history else read_json(bd / ".cursor", 0)
     n = 0
     for m in pending_messages(bd, after):
         if not kinds or m["kind"] in kinds:
@@ -616,6 +629,54 @@ def cmd_worktree(a):
     out(res)
 
 
+# ---- head check (merge agent) ---------------------------------------------
+
+SHA_RE = re.compile(r"[0-9a-f]{7,40}")
+
+
+def clean_update(approved, head):
+    """Is head the approved head plus only clean updates from main? Returns (ok, reason).
+
+    Each commit on the branch's own line (first parents) after the approved head must be a merge
+    of main that adds nothing: two parents, the second one on origin/main, and its tree exactly
+    the automatic merge of its parents. A merge with a hand-resolved conflict or extra edits, or
+    any other commit, is new content the review agent has not seen.
+    """
+    go = REPO
+    if git("-C", go, "merge-base", "--is-ancestor", approved, head, check_rc=False).returncode:
+        return False, f"{approved} is not an ancestor of {head}"
+    for line in git("-C", go, "log", "--first-parent", "--format=%H %P", f"{approved}..{head}").stdout.splitlines():
+        sha, *parents = line.split()
+        if len(parents) != 2:
+            return False, f"{sha[:12]} is not a merge of main"
+        if git("-C", go, "merge-base", "--is-ancestor", parents[1], "origin/main", check_rc=False).returncode:
+            return False, f"{sha[:12]} merges something that is not on main"
+        auto = git("-C", go, "merge-tree", "--write-tree", "--no-messages", parents[0], parents[1], check_rc=False)
+        tree = git("-C", go, "rev-parse", f"{sha}^{{tree}}").stdout.strip()
+        if auto.returncode or auto.stdout.split("\n")[0].strip() != tree:
+            return False, f"{sha[:12]} differs from the automatic merge of its parents (a hand-resolved conflict or extra edits)"
+    return True, ""
+
+
+def cmd_head_check(a):
+    """Is --head the --approved head, or that head plus clean updates from main (see clean_update)?"""
+    check(a.lane, SLUG_RE, "lane slug")
+    for v in (a.approved, a.head):
+        check(v, SHA_RE, "commit sha")
+    if a.approved == a.head:
+        out({"ok": True, "same": True})
+        return
+    branch = read_json(lane_dir(a.run, a.lane) / "state.json", {}).get("branch")
+    refspecs = ["main"] + ([f"+{branch}:refs/remotes/origin/{branch}"] if branch else [])
+    git("-C", REPO, "fetch", "-q", "origin", *refspecs, check_rc=False)
+    for v in (a.approved, a.head):
+        if git("-C", REPO, "cat-file", "-e", f"{v}^{{commit}}", check_rc=False).returncode:
+            out({"ok": False, "reason": f"{v} is not a commit in {REPO}"})
+            return
+    ok, reason = clean_update(a.approved, a.head)
+    out({"ok": True, "branch_update": True} if ok else {"ok": False, "reason": reason})
+
+
 # ---- GitHub PR state and CI (merge agent) ---------------------------------
 
 def gh_api(path):
@@ -789,6 +850,7 @@ def main(argv=None):
     s.add_argument("--kind", required=True)
     s.add_argument("--data", help="JSON object, or - for stdin")
     s.add_argument("--set", action="extend", nargs="+", help="also update lane state: key=value [key=value ...]")
+    s.add_argument("--once", action="store_true", help="send nothing if the box's newest message is already of this kind (--set still applies)")
 
     s = add("recv", cmd_recv)
     s.add_argument("--lane", required=True)
@@ -801,6 +863,7 @@ def main(argv=None):
     s.add_argument("--lane", required=True)
     s.add_argument("--box", required=True)
     s.add_argument("--kinds", help="comma-separated kinds to discard; default all")
+    s.add_argument("--history", action="store_true", help="also retire messages of these kinds already read")
 
     s = add("state", cmd_state)
     s.add_argument("--lane", required=True)
@@ -861,6 +924,11 @@ def main(argv=None):
     s.add_argument("--branch", help="the lane's branch (default: the one in its state, else feature/<slug>)")
     s.add_argument("--review", action="store_true", help="the detached review worktree, moved to origin/<branch>")
     s.add_argument("--remove", action="store_true")
+
+    s = add("head-check", cmd_head_check)
+    s.add_argument("--lane", required=True)
+    s.add_argument("--approved", required=True, help="the head the review agent approved")
+    s.add_argument("--head", required=True, help="the head now on the PR branch")
 
     s = add("pr-state", cmd_pr_state, run=False)
     s.add_argument("--pr", required=True, type=int)
