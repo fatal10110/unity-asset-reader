@@ -140,6 +140,39 @@ test("a failed fetch names the URL", async () => {
   });
 });
 
+test("an aborted or timed-out fetch keeps its name and gets the URL prefix", async () => {
+  const url = `${base}/bundles/texture.bundle`;
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    open(url, {
+      fetch: (input) => fetch(input as string, { signal: controller.signal }),
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.name, "AbortError");
+      assert.match(error.message, /^http:\/\/127\.0\.0\.1:\d+\/bundles\/texture\.bundle: /);
+      assert.ok((error as { cause?: unknown }).cause instanceof Error);
+      return true;
+    },
+  );
+
+  for (const name of ["AbortError", "TimeoutError"]) {
+    await assert.rejects(
+      open(url, {
+        fetch: () => Promise.reject(new DOMException("The operation ended.", name)),
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof Error);
+        assert.equal(error.name, name);
+        assert.equal(error.message, `${url}: The operation ended.`);
+        assert.ok((error as { cause?: unknown }).cause instanceof DOMException);
+        return true;
+      },
+    );
+  }
+});
+
 test("options.fetch is used instead of the global fetch", async () => {
   const calls: unknown[] = [];
   const sources = [`${base}/bundles/texture.bundle`, new Request(`${base}/loose/${resS.path}`)];

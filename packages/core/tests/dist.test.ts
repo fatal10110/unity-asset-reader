@@ -23,6 +23,24 @@ test("the CJS entry point loads via require()", () => {
   assert.ok(require(dist("index.cjs")));
 });
 
+test("open() in the built ESM entry point keeps AbortError from an aborted fetch", async () => {
+  const built = (await import(dist("index.mjs"))) as typeof import("../src/index.js");
+  const url = "https://example.invalid/a.bundle";
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    built.open(url, {
+      fetch: (input) => fetch(input as string, { signal: controller.signal }),
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.name, "AbortError");
+      assert.match(error.message, /^https:\/\/example\.invalid\/a\.bundle: /);
+      return true;
+    },
+  );
+});
+
 test("the published tarball holds dist, LICENSE, NOTICE and README only", () => {
   const result = spawnSync("npm", ["pack", "--dry-run", "--json"], {
     cwd: packageRoot,
