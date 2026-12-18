@@ -38,6 +38,14 @@ versioning policy below explains when they ship in a minor version.
 
 ## unity-asset-reader
 
+### 2.0.1 - Unreleased
+
+- **`open()` keeps `AbortError` and `TimeoutError`** (#375): a failed fetch's error is wrapped
+  instead of having its `message` assigned. A `DOMException` has a getter-only `message`, so the
+  URL prefix threw `TypeError` in strict mode (the built ESM and CJS entries) and was silently
+  lost under sloppy CommonJS. The thrown error now keeps its `name` and carries the original error
+  as `cause`; a gzip failure keeps its `CorruptError` / `UnsupportedError` class where possible.
+
 ### 2.0.0 - 2026-11-26
 
 **Breaking:** `gunzip()` and `unzlib()` are async, and `load()` refuses a gzip-wrapped file;

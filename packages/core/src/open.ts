@@ -127,11 +127,36 @@ async function unwrapGzip(name: string, data: Uint8Array): Promise<Uint8Array> {
       }
       data = await gunzip(data);
     } catch (error) {
-      if (error instanceof Error) error.message = `${name}: ${error.message}`;
-      throw error;
+      throw prefixError(error, name);
     }
   }
   return data;
+}
+
+/**
+ * Prefix an error's message without losing its class when possible: a
+ * DOMException (`AbortError`, `TimeoutError`) has a getter-only `message`, so
+ * assigning to it throws in strict mode and silently does nothing in sloppy
+ * mode. Fall back to a new Error with the original `name` and `cause`.
+ */
+function prefixError(error: unknown, prefix: string): unknown {
+  if (!(error instanceof Error)) return error;
+  const message = `${prefix}: ${error.message}`;
+  try {
+    error.message = message;
+    if (error.message === message) return error;
+  } catch {
+    // Getter-only message; fall through to the wrapper.
+  }
+  const wrapped = new Error(message);
+  wrapped.name = error.name;
+  Object.defineProperty(wrapped, "cause", {
+    value: error,
+    enumerable: false,
+    writable: true,
+    configurable: true,
+  });
+  return wrapped;
 }
 
 /** `Array.isArray`, which does not narrow a union with a `readonly` array by itself. */
@@ -179,7 +204,19 @@ async function fetched(
   try {
     response = await fetchFn(input);
   } catch (error) {
-    if (error instanceof Error) error.message = `${href}: ${error.message}`;
+    // Do not mutate the error the caller's fetch created; wrap it instead and
+    // keep the original name (`AbortError`, `TimeoutError`) and cause.
+    if (error instanceof Error) {
+      const wrapped = new Error(`${href}: ${error.message}`);
+      wrapped.name = error.name;
+      Object.defineProperty(wrapped, "cause", {
+        value: error,
+        enumerable: false,
+        writable: true,
+        configurable: true,
+      });
+      throw wrapped;
+    }
     throw error;
   }
   return fromResponse(response, url, href);
