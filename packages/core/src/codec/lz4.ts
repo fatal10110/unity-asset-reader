@@ -8,6 +8,12 @@ import { CorruptError } from "../errors.js";
  */
 const MIN_MATCH = 4;
 
+/**
+ * Up to this many bytes a copy goes byte by byte. A bulk copy costs a call, and
+ * for a literal run a view, however short it is, and most sequences are short.
+ */
+const SHORT_COPY = 32;
+
 /** A nibble of 15 means "keep adding bytes until one of them is below 255". */
 const NIBBLE_MAX = 0xf;
 
@@ -100,9 +106,13 @@ export function decompressLz4(src: Uint8Array, uncompressedSize: number): Uint8A
       );
     }
     if (dstPos + litCount > dst.length) throw overflow("literal run", litCount);
-    dst.set(src.subarray(srcPos, srcPos + litCount), dstPos);
-    srcPos += litCount;
-    dstPos += litCount;
+    if (litCount <= SHORT_COPY) {
+      for (let i = 0; i < litCount; i++) dst[dstPos++] = src[srcPos++] as number;
+    } else {
+      dst.set(src.subarray(srcPos, srcPos + litCount), dstPos);
+      srcPos += litCount;
+      dstPos += litCount;
+    }
 
     // The last sequence of a block is literals only: no offset, no match.
     if (srcPos >= src.length) break;
@@ -120,13 +130,14 @@ export function decompressLz4(src: Uint8Array, uncompressedSize: number): Uint8A
     if (dstPos + matchCount > dst.length) throw overflow("match", matchCount);
 
     let matchPos = dstPos - offset;
-    if (matchCount <= offset) {
-      dst.set(dst.subarray(matchPos, matchPos + matchCount), dstPos);
+    if (matchCount > SHORT_COPY && matchCount <= offset) {
+      dst.copyWithin(dstPos, matchPos, matchPos + matchCount);
       dstPos += matchCount;
     } else {
-      // Overlapping match (offset < length): the copy reads bytes it is writing
-      // as it goes, which is how LZ4 encodes runs. A block move would repeat the
-      // pre-existing bytes instead of the growing pattern, so copy byte by byte.
+      // A short match, or an overlapping one (offset < length): that copy reads
+      // bytes it is writing as it goes, which is how LZ4 encodes runs. A block
+      // move would repeat the pre-existing bytes instead of the growing pattern,
+      // so copy byte by byte.
       for (let i = 0; i < matchCount; i++) {
         dst[dstPos++] = dst[matchPos++] as number;
       }

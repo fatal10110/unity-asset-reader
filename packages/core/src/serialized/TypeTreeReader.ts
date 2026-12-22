@@ -4,7 +4,7 @@
 
 import { CorruptError, UnsupportedError } from "../errors.js";
 import type { ObjectReader } from "./ObjectReader.js";
-import { readCount, type SerializedType, type TypeTreeNode } from "./TypeTree.js";
+import { readCount, type TypeTreeNode } from "./TypeTree.js";
 
 /** `m_MetaFlag` bit: align the stream to 4 bytes after this node's value. */
 const ALIGN_BYTES = 0x4000;
@@ -73,8 +73,6 @@ interface Tree {
 
 interface Walk {
   reader: ObjectReader;
-  /** Ref type trees built so far, for `[SerializeReference]` data. */
-  refTrees: Map<SerializedType, Tree>;
   /**
    * Set by the class that holds a `ManagedReferencesRegistry` field, for the
    * rest of that class and everything read under it (UnityPy `has_registry`).
@@ -92,7 +90,6 @@ interface Walk {
 function startWalk(reader: ObjectReader, nodes: TypeTreeNode[], script?: string): Walk {
   return {
     reader,
-    refTrees: new Map(),
     classHasRegistry: false,
     script,
     depth: 0,
@@ -206,7 +203,7 @@ export function readTypeTree(reader: ObjectReader): TypeTreeObject {
   try {
     reader.position = 0;
     // The root's own align flag is not applied, as upstream reads its children only.
-    const value = readClass(walk, tree(found.nodes), 0);
+    const value = readClass(walk, treeOf(found.nodes), 0);
 
     if (reader.position !== reader.byteSize) {
       throw new CorruptError(
@@ -242,11 +239,7 @@ export function readTypeTree(reader: ObjectReader): TypeTreeObject {
 export function readTypeTreeName(reader: ObjectReader): string | undefined {
   const nodes = typeTreeOf(reader)?.nodes;
   if (nodes === undefined) return undefined;
-  let t = trees.get(nodes);
-  if (!t) {
-    t = tree(nodes);
-    trees.set(nodes, t);
-  }
+  const t = treeOf(nodes);
   let at = -1;
   for (let c = 1; c < t.end[0]!; c = t.end[c]!) {
     if (t.nodes[c]!.name === "m_Name" && t.nodes[c]!.type === "string") {
@@ -271,10 +264,20 @@ export function readTypeTreeName(reader: ObjectReader): string | undefined {
 }
 
 /**
- * {@link Tree}s {@link readTypeTreeName} built, by node list. Every object of
- * one type shares its node list, so naming many objects indexes it once.
+ * {@link Tree}s built so far, by node list. Every object of one type shares its
+ * node list, so reading many objects indexes it once.
  */
 const trees = new WeakMap<TypeTreeNode[], Tree>();
+
+/** The {@link Tree} of a node list, built when first asked for. */
+function treeOf(nodes: TypeTreeNode[]): Tree {
+  let t = trees.get(nodes);
+  if (!t) {
+    t = tree(nodes);
+    trees.set(nodes, t);
+  }
+  return t;
+}
 
 /** Index a node list: `end[i]` is the first node after node `i`'s subtree. */
 function tree(nodes: TypeTreeNode[]): Tree {
@@ -545,12 +548,7 @@ function readRefData(walk: Walk, cls: unknown, ns: unknown, asm: unknown): TypeT
   if (refType.nodes === null || refType.nodes.length === 0) {
     throw new UnsupportedError("ref type without a type tree", String(cls));
   }
-  let t = walk.refTrees.get(refType);
-  if (!t) {
-    t = tree(refType.nodes);
-    walk.refTrees.set(refType, t);
-  }
-  return readValue(walk, t, 0);
+  return readValue(walk, treeOf(refType.nodes), 0);
 }
 
 /**

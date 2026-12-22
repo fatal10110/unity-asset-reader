@@ -124,6 +124,17 @@ versioning policy below explains when they ship in a minor version.
   `resolveOrThrow()` passes the message for a SerializedFile that is not loaded, so the error's
   `stack` shows it too, instead of one about a resource file. `message`, `path` and `fileName` are
   unchanged.
+- **Behavior change: a string with an impossible length throws** (#395). A negative length, or one
+  past the end of the data, is now a `CorruptError`. AssetStudio and UnityPy read it as `""` and go
+  on from the wrong bytes, and so did this package. A length of 0 is still `""`. It affects:
+  - `BinaryReader.readAlignedString()`;
+  - `readTypeTree()` and `obj.readTypeTree()`;
+  - `asset.name`, `asset.data` and `obj.read()` of an object read through its type tree.
+- **Loading is faster and takes less memory** (#395):
+  - LZ4 blocks made of short matches decode 2 to 4 times as fast;
+  - a bundle of one compressed block, the usual LZMA shape, is no longer copied after decoding,
+    which saves its unpacked size in peak memory;
+  - type trees, and the objects of files before Unity 5.5, take less time to read.
 
 ### 2.0.0 - 2026-11-26
 

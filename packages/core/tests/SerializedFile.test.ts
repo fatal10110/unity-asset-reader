@@ -349,6 +349,25 @@ test("format 15: big-endian blob tree, script index and stripped byte on the obj
   assert.deepEqual(sf.scriptTypes, [{ localSerializedFileIndex: 0, localIdentifierInFile: 11400n }]);
 });
 
+test("format 15: an object gets the first type of its class id, or null without one", () => {
+  const w = new Writer(false);
+  w.u32(0).u32(0).u32(15).u32(0);
+  w.u8(1).raw([0, 0, 0]); // endianess: big
+  w.str("5.3.8f2").i32(BuildTarget.Android).u8(0); // no type trees
+  w.i32(3);
+  for (const classId of [49, 28, 49]) w.i32(classId).raw(new Uint8Array(16));
+  w.i32(3).align();
+  for (const [i, classId] of [28, 49, 83].entries()) {
+    w.i64(BigInt(i + 1)).u32(0).u32(0).i32(classId).u16(classId).i16(-1).u8(0).align();
+  }
+  w.i32(0).i32(0).str(""); // no script types, no externals
+
+  const sf = readSerializedFile(w.done());
+  assert.equal(sf.objects[0]!.serializedType, sf.types[1]);
+  assert.equal(sf.objects[1]!.serializedType, sf.types[0], "the first of two types of class 49");
+  assert.equal(sf.objects[2]!.serializedType, null);
+});
+
 test("throws CorruptError when an object names a type index that does not exist", () => {
   const w = new Writer(false);
   w.u32(0).u32(0).u32(17).u32(0).u8(0).raw([0, 0, 0]);

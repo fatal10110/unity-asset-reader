@@ -161,18 +161,27 @@ test("a length-prefixed string honours the endian switch", () => {
   assert.equal(reader.readAlignedString(), "abcd");
 });
 
-test("an empty or impossible length yields \"\" and still aligns, as upstream does", () => {
+test("a length of 0 yields \"\"", () => {
   const empty = new BinaryReader(concat(hex("00000000"), hex("2a")));
   assert.equal(empty.readAlignedString(), "");
   assert.equal(empty.position, 4);
+});
 
-  const negative = new BinaryReader(concat(hex("ffffffff"), hex("2a")));
-  assert.equal(negative.readAlignedString(), "");
-  assert.equal(negative.position, 4);
-
-  const tooLong = new BinaryReader(concat(hex("00000064"), utf8("ab")));
-  assert.equal(tooLong.readAlignedString(), "", "a length longer than what remains is ignored");
-  assert.equal(tooLong.position, 4, "the bytes it claimed are left unread");
+test("a negative or too large string length throws CorruptError, unlike upstream (R9)", () => {
+  const cases = [
+    ["ffffffff", "string length -1 at offset 4 is negative"],
+    ["80000000", "string length -2147483648 at offset 4 is negative"],
+    ["00000003", "string length 3 at offset 4 exceeds the 2 bytes left"],
+    ["7fffffff", "string length 2147483647 at offset 4 exceeds the 2 bytes left"],
+  ] as const;
+  for (const [length, message] of cases) {
+    const reader = new BinaryReader(concat(hex("00000000"), hex(length), utf8("ab")));
+    reader.position = 4;
+    assert.throws(
+      () => reader.readAlignedString(),
+      (error: unknown) => error instanceof CorruptError && error.message === message,
+    );
+  }
 });
 
 test("aligning after a length-prefixed string never runs past the end", () => {

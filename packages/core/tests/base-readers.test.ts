@@ -378,7 +378,7 @@ test("throws CorruptError when an object ends before m_Name's length", () => {
   assert.throws(() => readNamedObject(reader), CorruptError);
 });
 
-// --- m_Name's length: strict, unlike readAlignedString (#129) ------------------------
+// --- m_Name's length: strict, unlike upstream (#129) ---------------------------------
 
 /**
  * A player file, where `m_Name` is the object's first field, and an editor
@@ -397,7 +397,7 @@ for (const { label, platform, header } of NAME_AT) {
   const at = bytesOf(header).length;
   /** The error `readNamedObject` must throw for an `m_Name` byte count of `length`. */
   const refuses = (length: number, why: string) => () => {
-    // Four bytes after the count: the lenient read would return "" and go on.
+    // Four bytes after the count: upstream's read would return "" and go on.
     const bytes = bytesOf([...header, ["i32", length], ["i32", 0]]);
     const reader = synthetic(bytes, platform, ...PLAYER_6000);
     const message = `TextAsset ${reader.pathId} m_Name byte count ${length} at offset ${at} ${why}`;
