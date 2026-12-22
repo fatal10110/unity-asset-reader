@@ -40,6 +40,14 @@ versioning policy below explains when they ship in a minor version.
 
 ### 2.0.1 - Unreleased
 
+- **`Mesh`: a damaged file no longer hangs or exhausts memory** (#373). `obj.read()` throws a
+  `CorruptError` instead, without a large allocation, for:
+  - a packed vector of more than 1,048,576 items of 0 bits, which take no bytes of the file;
+  - packed bone weights that do not cover exactly the vertices;
+  - submeshes that together read over 4,194,304 indices more than the index buffer holds;
+  - more than 32 vertex channels.
+- **`Mesh`: an index past the vertices throws a `CorruptError`** (#373), also in a submesh whose
+  `baseVertex` is 0. Such an index was returned as it was, as AssetStudio does.
 - **`readTypeTree()` ends in a `CorruptError` on three crafted inputs** (#372) that used to hang,
   run out of memory or overflow the call stack: a version 1 `[SerializeReference]` registry whose
   entries take no bytes, vectors of 0-byte elements with many fields, and values nested more than

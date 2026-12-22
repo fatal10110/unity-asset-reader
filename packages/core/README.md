@@ -732,8 +732,9 @@ Each of these throws `UnsupportedError` naming what it found:
   `readTypeTree()` reads editor files.
 - A `Mesh` whose vertices or triangles cannot be decoded: a submesh of lines or points, a vertex
   format Unity does not define, bone weights in an integer format or more than four per vertex
-  (AssetStudio throws for each). `readMesh()` still reads its fields. A submesh whose
-  `baseVertex` takes an index past the vertices throws `CorruptError`.
+  (AssetStudio throws for each). `readMesh()` still reads its fields. An index past the
+  vertices, with its submesh's `baseVertex` added, throws `CorruptError`, and so does a mesh that
+  claims far more items, channels or indices than its bytes hold.
 
 Out of scope for this package:
 
