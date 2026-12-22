@@ -100,7 +100,7 @@ test("sampling: the clip's rate plus every key, one hemisphere, the curves' end 
     { path: "", attribute: "RootQ.w", classId: 95, keyframes: [key(0, 1), key(0.5, 0), key(1, -1)] },
     { path: "", attribute: "RootT.y", classId: 95, keyframes: [key(0, 1), key(2, 1)] },
   ];
-  const sampled = sampleHumanoid(avatar, curves, 4)!;
+  const sampled = sampleHumanoid(avatar, curves, 4, "clip")!;
   assert.deepEqual(sampled.times, [0, 0.25, Math.fround(0.31), 0.5, 0.75, 1]);
   assert.equal(sampled.bones.length, human.m_HumanBoneIndex.filter((n) => n >= 0).length);
   for (const { rotations } of sampled.bones) {
@@ -109,6 +109,6 @@ test("sampling: the clip's rate plus every key, one hemisphere, the curves' end 
       assert.ok(dot >= 0, `sample ${i} flips hemisphere`);
     }
   }
-  assert.equal(sampleHumanoid(avatar, [curves[3]!], 4), undefined, "RootT alone poses nothing");
-  assert.equal(sampleHumanoid(avatar, [{ ...curves[0]!, path: "Hips" }], 4), undefined, "not on the Animator");
+  assert.equal(sampleHumanoid(avatar, [curves[3]!], 4, "clip"), undefined, "RootT alone poses nothing");
+  assert.equal(sampleHumanoid(avatar, [{ ...curves[0]!, path: "Hips" }], 4, "clip"), undefined, "not on the Animator");
 });

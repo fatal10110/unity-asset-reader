@@ -1,12 +1,13 @@
 // Ported from AssetStudio.Utility/YAML/CustomCurveResolver.cs (MIT, © Perfare / RazTools / Razviar)
-import type {
-  GameObject,
-  Material,
-  MeshData,
-  ObjectReader,
-  Renderer,
-  SkinnedMeshRenderer,
-  Transform,
+import {
+  UnsupportedError,
+  type GameObject,
+  type Material,
+  type MeshData,
+  type ObjectReader,
+  type Renderer,
+  type SkinnedMeshRenderer,
+  type Transform,
 } from "unity-asset-reader";
 import { crc32 } from "./crc.js";
 import { CLASS, findRoots, type Scene } from "./tos.js";
@@ -145,7 +146,7 @@ const PARENT_CONSTRAINT = [
 const LOOK_AT_CONSTRAINT = ["m_Weight", "m_Active", "m_WorldUpObject", ...SOURCES, "m_Roll"];
 
 const unknown = (type: number, attribute: number) =>
-  new Error(`Unknown attribute ${attribute} for custom binding type ${type}`);
+  new UnsupportedError("custom binding attribute", attribute, `custom binding type ${type}`);
 
 /** The name among `names` whose CRC-32 is `attribute`. */
 function byCrc(names: string[], type: number, attribute: number): string {
@@ -216,7 +217,7 @@ function materialProperty(material: Material, crc28: number): string | undefined
  *
  * @param scene the loaded objects
  * @param clip the clip
- * @returns the namer; it throws an `Error` for an attribute upstream does not
+ * @returns the namer; it throws an `UnsupportedError` for an attribute upstream does not
  *   know, where upstream throws `ArgumentException`
  */
 export function customCurveResolver(scene: Scene, clip: ObjectReader): AttributeNamer {
@@ -311,7 +312,7 @@ export function customCurveResolver(scene: Scene, clip: ObjectReader): Attribute
       case T.Camera:
         return byCrc(["field of view", "m_FocalLength"], type, attribute);
       default:
-        throw new Error(`Unknown custom binding type ${type}`);
+        throw new UnsupportedError("custom binding type", type);
     }
   };
 }

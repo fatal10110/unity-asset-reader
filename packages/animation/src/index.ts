@@ -1,10 +1,11 @@
 // Ported from AssetStudio.Utility/YAML/AnimationClipExtensions.cs (MIT, © Perfare / RazTools / Razviar)
-import type {
-  AnimationClip,
-  AnimationEvent,
-  Env,
-  Keyframe,
-  ObjectReader,
+import {
+  CorruptError,
+  type AnimationClip,
+  type AnimationEvent,
+  type Env,
+  type Keyframe,
+  type ObjectReader,
 } from "unity-asset-reader";
 import {
   convertMuscleClip,
@@ -51,6 +52,21 @@ function union<T>(converted: T[], legacy: T[], id: (curve: T) => string): T[] {
   });
 }
 
+/** Refuse a key at NaN or infinity: no curve holds one, and sampling up to it never ends. */
+function checkKeyTimes(curves: Curves, clip: string): void {
+  for (const kind of ["rotation", "euler", "position", "scale", "float", "pptr"] as const) {
+    for (const { path, keyframes } of curves[kind]) {
+      keyframes.forEach(({ time }, i) => {
+        if (Number.isFinite(time)) return;
+        throw new CorruptError(
+          `AnimationClip ${JSON.stringify(clip)}: key ${i} of the ${kind} curve at ` +
+            `${JSON.stringify(path)} has time ${time}`,
+        );
+      });
+    }
+  }
+}
+
 /**
  * The curves of an `AnimationClip`, as AssetStudio's `.anim` export holds them
  * (upstream `AnimationClipExtensions.Convert`, without the YAML): rotation,
@@ -76,12 +92,17 @@ function union<T>(converted: T[], legacy: T[], id: (curve: T) => string): T[] {
  * @param clip the clip's object, one of `env.objects`
  * @returns plain data: numbers are float32 values, as upstream computes them
  * @throws {TypeError} when `clip` is not an `AnimationClip` (class 74)
- * @throws {Error} where upstream's conversion throws (see
- *   {@link convertMuscleClip}), and when a GameObject the paths are walked
- *   through has no Transform or an Animator with a hierarchy lacks its
- *   GameObject, where upstream throws `NullReferenceException`
+ * @throws {CorruptError} when the curve data ends early or does not match its
+ *   bindings (see {@link convertMuscleClip}), a key's time is not finite, or
+ *   the hierarchy the paths are walked through has a cycle or is over 1024
+ *   levels deep
+ * @throws {UnsupportedError} for a custom attribute or humanoid muscle
+ *   upstream does not know
  * @throws {UnsupportedError} / {CorruptError} what reading the clip or the
  *   objects its names come from throws
+ * @throws {Error} when a GameObject the paths are walked through has no
+ *   Transform or an Animator with a hierarchy lacks its GameObject, where
+ *   upstream throws `NullReferenceException`
  */
 export function clipCurves(env: Env, clip: ObjectReader): ClipCurves {
   if (clip.type !== CLASS.AnimationClip) {
@@ -104,7 +125,7 @@ export function clipCurves(env: Env, clip: ObjectReader): ClipCurves {
     keyframes: c.curve.m_Curve.map(key),
   });
   const byPath = (c: { path: string }) => c.path;
-  return {
+  const curves: ClipCurves = {
     rotation: union(converted.rotation, data.m_RotationCurves.map(transform), byPath),
     euler: union(converted.euler, data.m_EulerCurves.map(transform), byPath),
     position: union(converted.position, data.m_PositionCurves.map(transform), byPath),
@@ -130,6 +151,8 @@ export function clipCurves(env: Env, clip: ObjectReader): ClipCurves {
     ],
     events: data.m_Events,
   };
+  checkKeyTimes(curves, data.m_Name);
+  return curves;
 }
 
 /** Options of {@link sceneToGltf}. */
@@ -208,10 +231,12 @@ export interface SceneToGltfOptions {
  * @throws {UnsupportedError} when the root's Animator has an optimized
  *   hierarchy (`m_HasTransformHierarchy` false), a skin's bones are not one
  *   per bind pose or not nodes of the hierarchy, a skinned renderer has bind
- *   poses but no `m_Bones`, a skinned mesh lacks bone weights, or a mesh
- *   has no positions or triangles or a layout glTF cannot take
+ *   poses but no `m_Bones`, a skinned mesh lacks bone weights, a mesh
+ *   has no positions or triangles or a layout glTF cannot take, or a humanoid
+ *   clip is over 65536 samples long
  * @throws {CorruptError} when a mesh's indices, bone indices or blend shapes
- *   point past its data
+ *   point past its data, or the hierarchy or the root's ancestors have a cycle
+ *   or the hierarchy is over 1024 levels deep
  * @throws {Error} what {@link clipCurves} throws, and when a GameObject of
  *   the hierarchy has no Transform
  * @example

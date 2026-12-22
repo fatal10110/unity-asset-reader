@@ -754,6 +754,23 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 
 ## unity-asset-reader-animation
 
+### 2.0.1 - Unreleased
+
+- **Damaged clips and hierarchies end in a typed error** (#378), not in a hang, a `RangeError` or
+  curves with missing components:
+  - `CorruptError` for a cycle in `m_Father` or `m_Children`, a child listed twice, and a hierarchy
+    over 1024 levels deep;
+  - `CorruptError` for a key whose time is not finite;
+  - `CorruptError` for dense samples or constants that end before their curves do. A Transform curve
+    used to lose components without an error;
+  - `UnsupportedError` for a humanoid clip of more than 65,536 samples in `sceneToGltf()`.
+- **Typed errors instead of a plain `Error`** (#378): `CorruptError` for a curve without a binding,
+  a streamed curve without an earlier key, an unknown Transform channel and an object reference
+  index outside the clip's table; `UnsupportedError` for a custom property or humanoid muscle number
+  AssetStudio does not know (`muscleName()` too).
+- Documented: the dense key times leave out `m_DenseClip.m_BeginTime`, as AssetStudio's `.anim`
+  does (#378; #412 settles it).
+
 ### 2.0.0 - 2026-11-26
 
 - **Breaking: peer** `unity-asset-reader@^2`: this version uses core's `crc32`, new in core
