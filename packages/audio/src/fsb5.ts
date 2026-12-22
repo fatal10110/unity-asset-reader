@@ -75,8 +75,18 @@ export interface Fsb5 {
 }
 
 /**
- * FMOD's frequency ids. Fmod5Sharp's table, which fmod.dll (the build AssetStudio
- * ships) has too; python-fsb5 has no 0 or 10 and reads 3 as 11025.
+ * Sample rates in Hz by FMOD's frequency id, 0 to 10. Sources:
+ *
+ * - Ids 0 to 10: FMOD itself. `fmod.dll` 1.7.16, which AssetStudio `c37af7d`
+ *   ships and takes the rate from, sets these in a switch on the id (jump table
+ *   at RVA 0x160B4); FMOD 2.00.22 (fmod_toolkit 0.1.3's `libfmod.so`) reports
+ *   them for a bank of each id.
+ * - Ids 0 to 10: Fmod5Sharp `FsbLoader.Frequencies` (`9238e2c`).
+ * - Ids 0 to 10 but 3: vgmstream `src/meta/fsb5.c` (`cd98dc3`); ids 1 to 9 but
+ *   3: python-fsb5 `frequency_values` (`5acfaed`), which has no 0 or 10.
+ *
+ * Id 3 is 11025 in those last two. FMOD's 12000 is right: Unity writes id 3 for
+ * a 12000 Hz clip (fixtures/BUILDING.md, "The probe").
  */
 const FREQUENCIES = [4000, 8000, 11000, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 96000];
 
