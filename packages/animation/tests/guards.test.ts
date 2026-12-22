@@ -229,6 +229,16 @@ test("truncated dense samples are a CorruptError, under a transform or a float b
   assert.throws(() => convert([], { frames: -1, curves: 3, samples }), corrupt(/expected -3/));
 });
 
+test("a huge m_FrameCount without dense curves is valid and ends quickly", () => {
+  const start = performance.now();
+  const curves = convert([binding(114, 1)], { frames: 2 ** 31 - 1, curves: 0, samples: [] }, [5]);
+  const elapsed = performance.now() - start;
+  // The frame count still dates the last constant key: 2^31 frames in a float32, at 2 per second.
+  assert.deepEqual(curves.float[0]!.keyframes.map((k) => [k.time, k.value]), [[0, 5], [2 ** 30, 5]]);
+  // A runner's own timeout cannot stop a synchronous loop; one pass per frame takes over 5 s.
+  assert.ok(elapsed < 2000, `took ${Math.round(elapsed)} ms`);
+});
+
 test("a transform binding wider than the dense frame is a CorruptError, not the next frame's floats", () => {
   assert.throws(
     () => convert([binding(4, ROTATION)], { frames: 2, curves: 3, samples: [1, 2, 3, 4, 5, 6] }),

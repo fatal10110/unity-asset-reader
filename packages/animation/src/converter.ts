@@ -326,7 +326,9 @@ export function convertMuscleClip(
         `(${dense.m_FrameCount} frames of ${dense.m_CurveCount} curves)`,
     );
   }
-  for (let frameIndex = 0; frameIndex < dense.m_FrameCount; frameIndex++) {
+  // A frame count without dense curves is valid and common: nothing to walk.
+  const denseFrames = dense.m_CurveCount > 0 ? dense.m_FrameCount : 0;
+  for (let frameIndex = 0; frameIndex < denseFrames; frameIndex++) {
     const time = f32(frameIndex / dense.m_SampleRate);
     const frameOffset = frameIndex * dense.m_CurveCount;
     for (let curveIndex = 0; curveIndex < dense.m_CurveCount;) {
