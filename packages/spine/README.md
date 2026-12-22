@@ -31,6 +31,7 @@ Write every skeleton's files to disk, in Node.js:
 
 ```js
 import { writeFileSync } from "node:fs";
+import { basename } from "node:path";
 import { load } from "unity-asset-reader";
 import { decodeImage, encodePng } from "unity-asset-reader-texture";
 import { spineSkeletons } from "unity-asset-reader-spine";
@@ -39,12 +40,13 @@ const env = load(bundleBytes);
 for (const { name, skeleton, atlases } of spineSkeletons(env)) {
   console.log(name); // "hero_SkeletonData"
   writeFileSync(`${skeleton.name}.json`, skeleton.data.bytes); // or .skel.bytes: binary export
-  for (const { atlas, pages } of atlases) {
+  for (const { atlas, namedPages } of atlases) {
     writeFileSync(`${atlas.name}.txt`, atlas.data.bytes); // "hero.atlas" -> hero.atlas.txt
-    for (const page of pages) {
-      const { rgba, width, height } = await decodeImage(page); // RGBA8, top row first
-      // The atlas text names its pages by file name: "hero.png".
-      writeFileSync(`${page.name}.png`, encodePng({ data: rgba, width, height }));
+    for (const { name: file, texture } of namedPages) {
+      if (!texture) continue; // the atlas names a page that no texture is called after
+      const { rgba, width, height } = await decodeImage(texture); // RGBA8, top row first
+      // The name comes from the game's file: basename() keeps it in this folder.
+      writeFileSync(basename(file), encodePng({ data: rgba, width, height })); // "hero.png"
     }
   }
 }
@@ -73,21 +75,43 @@ If a pointer leads into a file that is not loaded, `spineSkeletons` throws
 `ResourceNotFoundError`, naming the SerializedFile it needs (usually `CAB-<hash>`, the file
 inside the other bundle).
 
+### Skip skeletons that cannot be read
+
+One bad skeleton makes the whole call throw. To get the others, pass `onError`:
+
+```js
+const skeletons = spineSkeletons(env, {
+  onError: ({ where, error }) => console.warn(where.file, where.pathId, error.message),
+});
+```
+
+The function is called once for each skeleton left out. `onError: "skip"` leaves them out
+without telling you.
+
 ## API reference
 
-- `spineSkeletons(env)` returns every skeleton of an env as a `SpineSkeleton`, in
+- `spineSkeletons(env, options?)` returns every skeleton of an env as a `SpineSkeleton`, in
   `env.assets()` order. It throws:
   - `UnsupportedError` for what [Not supported](#not-supported) lists;
   - `ResourceNotFoundError` when a pointer leads into a file that is not loaded (naming it);
   - `CorruptError` for a null or dangling `skeletonJSON`, `atlasFile`, material or `_MainTex`,
-    or one that points at an object of another class.
+    or one that points at an object of another class;
+  - `TypeError` for an `onError` that is none of the values below.
+- `SpineOptions`:
+  - `onError`: what to do with a skeleton that cannot be grouped. `"throw"` (the default) throws
+    its error; `"skip"` leaves the skeleton out; a function leaves it out and is called with
+    `{ where, error }`, where `where` has the `file` and `pathId` of the `SkeletonDataAsset`.
 - `SpineSkeleton`:
   - `name`: the `SkeletonDataAsset`'s `m_Name`;
   - `skeleton`: the skeleton data TextAsset (`skeletonJSON`);
   - `atlases`: a `SpineAtlas` per non-null `atlasAssets` entry.
 - `SpineAtlas`:
   - `atlas`: the atlas text TextAsset (`atlasFile`);
-  - `pages`: the Texture2D assets, each material's `_MainTex`.
+  - `pages`: the Texture2D assets, each material's `_MainTex`;
+  - `namedPages`: a `SpineAtlasPage` per page the atlas text names, in the text's order.
+- `SpineAtlasPage`:
+  - `name`: the page name in the atlas text, a file name (`"hero.png"`);
+  - `texture`: the one of `pages` with that name, or `undefined` when there is none.
 
 ## How skeletons are found
 
@@ -103,8 +127,11 @@ class name, so copies of the classes under other names are found too. (A type tr
 of field names and types that Unity can store in a file for each object type.)
 
 - A null entry in `atlasAssets` is skipped, as spine-unity does.
-- A skeleton's pages come in the order of its atlas asset's `materials`. spine-unity matches
-  them to the pages the atlas text names by texture name.
+- `pages` come in the order of the atlas asset's `materials`, which need not be the atlas
+  text's.
+- `namedPages` matches them to the atlas text as spine-unity does: the page name without its
+  folder and extension is the texture's name. If no texture has exactly that name, one that
+  differs only in upper and lower case is taken, which spine-unity would not do.
 
 ## Not supported
 

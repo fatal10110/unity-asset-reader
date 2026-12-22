@@ -4,10 +4,36 @@ import type {
   Env,
   MonoScript,
   ObjectReader,
+  OnError,
   PPtr,
   TypeTreeObject,
   TypeTreeValue,
 } from "unity-asset-reader";
+
+/** Options of {@link spineSkeletons}. */
+export interface SpineOptions {
+  /**
+   * What to do with a skeleton that cannot be grouped, for any of the reasons
+   * {@link spineSkeletons} throws for. `"throw"` by default.
+   *
+   * A skeleton left out is reported with `where` `{ file, pathId }`, those of
+   * its `SkeletonDataAsset`.
+   */
+  onError?: OnError;
+}
+
+/** A page the atlas text names, with its texture. */
+export interface SpineAtlasPage {
+  /** The page name as the atlas text has it: a file name (`"hero.png"`). */
+  name: string;
+  /**
+   * The first of the atlas' {@link SpineAtlas.pages} whose name is the page
+   * name without its folder and extension, which is how spine-unity matches
+   * them; when there is none, the first that differs only in case. `undefined`
+   * when no texture has that name.
+   */
+  texture: Asset<"Texture2D"> | undefined;
+}
 
 /** One atlas of a {@link SpineSkeleton}: a `SpineAtlasAsset` of spine-unity. */
 export interface SpineAtlas {
@@ -18,10 +44,12 @@ export interface SpineAtlas {
   atlas: Asset<"TextAsset">;
   /**
    * The atlas page textures: the `_MainTex` of each of the atlas asset's
-   * `materials`, in that order. spine-unity matches them to the pages the
-   * atlas text names by texture name, so the order need not be the text's.
+   * `materials`, in that order, which need not be the atlas text's:
+   * {@link namedPages} matches them to the pages the text names.
    */
   pages: Asset<"Texture2D">[];
+  /** The pages the atlas text names, in the text's order, each with its texture. */
+  namedPages: SpineAtlasPage[];
 }
 
 /** A skeleton as spine-unity stores it: a `SkeletonDataAsset` and what it points at. */
@@ -59,7 +87,9 @@ export interface SpineSkeleton {
  * too.
  *
  * @param env the env to search
- * @returns the skeletons, in `env.assets()` order
+ * @param options `onError`: whether a skeleton that cannot be grouped throws
+ *   (the default) or is left out
+ * @returns the skeletons, in `env.assets()` order, without those left out
  * @throws {UnsupportedError} for a MonoBehaviour whose script is spine-unity's
  *   `SkeletonDataAsset` in a file without type trees; for an `atlasAssets`
  *   entry that has no `atlasFile` and `materials` fields (another atlas type,
@@ -71,9 +101,14 @@ export interface SpineSkeleton {
  * @throws {CorruptError} when `skeletonJSON`, an atlas' `atlasFile`, one of
  *   its `materials` or a material's `_MainTex` is a null or dangling pointer,
  *   or points at an object of another class
- * @throws what `env.assets()`, `env.resolve` and reading the objects throw
+ * @throws what `env.assets()`, `env.resolve` and reading the objects throw.
+ *   Under `onError: "skip"` or a function, only `env.assets()` still throws,
+ *   for a file that cannot be parsed; everything else here is one skeleton's
+ *   own failure
+ * @throws {TypeError} for an `onError` that is not `"throw"`, `"skip"` or a function
  */
-export function spineSkeletons(env: Env): SpineSkeleton[] {
+export function spineSkeletons(env: Env, options: SpineOptions = {}): SpineSkeleton[] {
+  const report = failureReporter(options.onError);
   let assets: Map<ObjectReader, Asset> | undefined;
   const assetOf = (reader: ObjectReader): Asset => {
     assets ??= new Map([...env.assets()].map((asset) => [asset.reader, asset]));
@@ -83,38 +118,74 @@ export function spineSkeletons(env: Env): SpineSkeleton[] {
 
   const skeletons: SpineSkeleton[] = [];
   for (const asset of env.assets("MonoBehaviour")) {
-    const fields = fieldTypes(asset.reader);
-    if (!fields) {
-      if (isSkeletonScript(env, asset)) {
-        throw new UnsupportedError(
-          "MonoBehaviour without type tree",
-          `${asset.name} (path id ${asset.pathId})`,
-          `${asset.file}: a spine-unity SkeletonDataAsset in a file built without type trees; ` +
-            "its fields cannot be read without its assembly",
-        );
-      }
+    let error: Error;
+    try {
+      const skeleton = readSkeleton(env, asset, assetOf);
+      if (skeleton) skeletons.push(skeleton);
       continue;
+    } catch (caught) {
+      if (!report) throw caught;
+      error = caught as Error;
     }
-    if (!isPPtr(fields.get("skeletonJSON")) || fields.get("atlasAssets") !== "vector") continue;
-
-    const what = `SkeletonDataAsset ${asset.name} (path id ${asset.pathId}, ${asset.file})`;
-    const data = scriptFields(asset);
-    const follow = (pointer: unknown, classId: number, field: string) =>
-      assetOf(target(env, asset.reader, pointer, classId, `${what}: ${field}`));
-    const atlases: SpineAtlas[] = [];
-    list(data.atlasAssets, `${what}: atlasAssets`).forEach((pointer, i) => {
-      // spine-unity skips a null entry (SkeletonDataAsset.GetAtlasArray).
-      if (pptr(pointer, `${what}: atlasAssets[${i}]`).m_PathID === 0n) return;
-      const atlasAsset = follow(pointer, ClassID.MonoBehaviour, `atlasAssets[${i}]`);
-      atlases.push(readAtlas(env, atlasAsset as Asset<"MonoBehaviour">, assetOf));
-    });
-    skeletons.push({
-      name: asset.name,
-      skeleton: follow(data.skeletonJSON, ClassID.TextAsset, "skeletonJSON") as Asset<"TextAsset">,
-      atlases,
-    });
+    // Outside the `try`: what the callback throws ends the call.
+    report({ where: { file: asset.file, pathId: asset.pathId }, error });
   }
   return skeletons;
+}
+
+/**
+ * What to call with each failure under `onError`, or `undefined` when a
+ * failure throws.
+ *
+ * @throws {TypeError} for a value that is no `OnError`
+ */
+function failureReporter(
+  onError: OnError | undefined,
+): Exclude<OnError, string> | undefined {
+  if (onError === undefined || onError === "throw") return undefined;
+  if (onError === "skip") return () => {};
+  if (typeof onError === "function") return onError;
+  throw new TypeError(
+    `spineSkeletons: onError must be "throw", "skip" or a function, got ${String(onError)}`,
+  );
+}
+
+/** The skeleton of a `SkeletonDataAsset`; `undefined` for any other MonoBehaviour. */
+function readSkeleton(
+  env: Env,
+  asset: Asset<"MonoBehaviour">,
+  assetOf: (reader: ObjectReader) => Asset,
+): SpineSkeleton | undefined {
+  const fields = fieldTypes(asset.reader);
+  if (!fields) {
+    if (!isSkeletonScript(env, asset)) return undefined;
+    throw new UnsupportedError(
+      "MonoBehaviour without type tree",
+      `${asset.name} (path id ${asset.pathId})`,
+      `${asset.file}: a spine-unity SkeletonDataAsset in a file built without type trees; ` +
+        "its fields cannot be read without its assembly",
+    );
+  }
+  if (!isPPtr(fields.get("skeletonJSON")) || fields.get("atlasAssets") !== "vector") {
+    return undefined;
+  }
+
+  const what = `SkeletonDataAsset ${asset.name} (path id ${asset.pathId}, ${asset.file})`;
+  const data = scriptFields(asset);
+  const follow = (pointer: unknown, classId: number, field: string) =>
+    assetOf(target(env, asset.reader, pointer, classId, `${what}: ${field}`));
+  const atlases: SpineAtlas[] = [];
+  list(data.atlasAssets, `${what}: atlasAssets`).forEach((pointer, i) => {
+    // spine-unity skips a null entry (SkeletonDataAsset.GetAtlasArray).
+    if (pptr(pointer, `${what}: atlasAssets[${i}]`).m_PathID === 0n) return;
+    const atlasAsset = follow(pointer, ClassID.MonoBehaviour, `atlasAssets[${i}]`);
+    atlases.push(readAtlas(env, atlasAsset as Asset<"MonoBehaviour">, assetOf));
+  });
+  return {
+    name: asset.name,
+    skeleton: follow(data.skeletonJSON, ClassID.TextAsset, "skeletonJSON") as Asset<"TextAsset">,
+    atlases,
+  };
 }
 
 /** A `SpineAtlasAsset`: its `atlasFile` and the `_MainTex` of each of its `materials`. */
@@ -151,7 +222,9 @@ function readAtlas(
     );
   }
   const from = asset.reader;
-  const atlasFile = target(env, from, data.atlasFile, ClassID.TextAsset, `${what}: atlasFile`);
+  const atlas = assetOf(
+    target(env, from, data.atlasFile, ClassID.TextAsset, `${what}: atlasFile`),
+  ) as Asset<"TextAsset">;
   const pages = list(data.materials, `${what}: materials`).map((pointer, i) => {
     const field = `${what}: materials[${i}]`;
     const material = assetOf(
@@ -165,7 +238,50 @@ function readAtlas(
     const page = target(env, material.reader, texture, ClassID.Texture2D, `${where}: _MainTex`);
     return assetOf(page) as Asset<"Texture2D">;
   });
-  return { atlas: assetOf(atlasFile) as Asset<"TextAsset">, pages };
+  const namedPages = pageNames(atlas.data.bytes).map((name) => ({
+    name,
+    texture: pageTexture(name, pages),
+  }));
+  return { atlas, pages, namedPages };
+}
+
+/**
+ * WHATWG `TextDecoder`, declared here because the package compiles with
+ * `lib: ["ES2020"]` and no DOM or node types (R4). It is a global in browsers,
+ * workers and Node.js.
+ */
+declare const TextDecoder: { new (): { decode(input: Uint8Array): string } };
+
+/**
+ * The page names of an atlas text, in order, as the Spine runtimes find them:
+ * the first line of the text and of every block after a blank line. Blank
+ * lines may come first, and since 4.0 so may a header of `key: value` lines.
+ */
+function pageNames(text: Uint8Array): string[] {
+  const lines = new TextDecoder().decode(text).split(/\r\n|\r|\n/).map((line) => line.trim());
+  let i = 0;
+  while (lines[i] === "") i++;
+  while (lines[i]?.includes(":")) i++;
+  const names: string[] = [];
+  let inPage = false;
+  for (const line of lines.slice(i)) {
+    if (line !== "" && !inPage) names.push(line);
+    inPage = line !== "";
+  }
+  return names;
+}
+
+/** The texture of an atlas page; see {@link SpineAtlasPage.texture}. */
+function pageTexture(
+  pageName: string,
+  pages: Asset<"Texture2D">[],
+): Asset<"Texture2D"> | undefined {
+  // spine-unity compares Path.GetFileNameWithoutExtension(page name) to the texture's name.
+  const name = pageName.replace(/^.*[\\/]/, "").replace(/\.[^.]*$/, "");
+  return (
+    pages.find((page) => page.name === name) ??
+    pages.find((page) => page.name.toLowerCase() === name.toLowerCase())
+  );
 }
 
 /**
