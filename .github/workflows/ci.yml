@@ -141,6 +141,7 @@ jobs:
       - run: >-
           npm run build -w unity-asset-reader-node -w unity-asset-reader-mesh
           -w unity-asset-reader-audio -w unity-asset-reader-shader
+          -w unity-asset-reader-spine -w unity-asset-reader-animation
       - run: npm test -w unity-asset-reader-cli
         env:
           REQUIRE_WASM: "1"
