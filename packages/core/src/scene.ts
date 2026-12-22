@@ -1,3 +1,7 @@
+// Ported from AssetStudio.Utility/YAML/AnimationClipExtensions.cs (MIT, © Perfare / RazTools / Razviar)
+
+// The child walk is BuildTOS's. sceneRoots, the components and the guards against cycles and depth
+// are not upstream's.
 import type { GameObject } from "./classes/GameObject.js";
 import type { PPtr } from "./classes/PPtr.js";
 import type { Transform } from "./classes/Transform.js";
