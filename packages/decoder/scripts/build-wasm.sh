@@ -83,9 +83,9 @@ docker run --rm \
             exit 1
         fi
 
-        # The createRequire lookup of the glue fails in a webpack server bundle; see the
-        # script (#202). It runs in the container, with the Node.js of the emsdk image,
-        # because the files the container wrote belong to its user.
+        # Fixes the glue for webpack server bundles (#202) and failed loads (#415); see the
+        # script. It runs in the container, with the Node.js of the emsdk image, because the
+        # files the container wrote belong to its user.
         node /project/scripts/patch-glue.mjs
     '
 
