@@ -107,6 +107,8 @@ test("a file not loaded: ResourceNotFoundError naming the file and declared depe
         `${WHAT} (path id ${pointer.m_PathID}) is in ${SHARED_CAB}, which is not loaded: ` +
           `pass it to load() too (this bundle declares dependencies: ${m_Dependencies.join(", ")})`,
       );
+      // The stack is captured with the constructor's message, not a later one.
+      assert.ok(error.stack?.includes(error.message), error.stack);
       return true;
     },
   );
