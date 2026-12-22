@@ -53,6 +53,10 @@ versioning policy below explains when they ship in a minor version.
   entries take no bytes, vectors of 0-byte elements with many fields, and values nested more than
   256 deep. An object may hold 4 values per byte of its data, plus one per type tree node, plus
   1024.
+- **`MonoBehaviour`: a script field named like an editor-only header field stays in
+  `asset.data.fields`** (#382). In a player build a field such as `m_PrefabAsset` or
+  `m_EditorHideFlags` was removed from `fields` and returned as `data.prefabAsset` or
+  `data.editorHideFlags`. In an editor file only the names its Unity version writes are header.
 
 ### 2.0.0 - 2026-11-26
 
