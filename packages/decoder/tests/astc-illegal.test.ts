@@ -50,6 +50,10 @@ const sharedEndpointMode = (mode: number): Field => [23, 6, mode << 2];
 /** Endpoint class base + bit i of `bits` for partition i. */
 const endpointClasses = (base: number, bits: number): Field => [23, 6, (base + 1) | (bits << 2)];
 
+/** One-colour block with the area it covers: low and high coordinate in S and in T. */
+const voidExtent = (lowS: number, highS: number, lowT: number, highT: number): Uint8Array =>
+  block([0, 12, 0xdfc], [12, 13, lowS], [25, 13, highS], [38, 13, lowT], [51, 13, highT]);
+
 const RGB = 8;
 const LUMINANCE = 0;
 
@@ -134,6 +138,27 @@ const KINDS: readonly (readonly [string, number, number, Uint8Array, Uint8Array]
     4,
     block([0, 12, 0x5fc]),
     block([0, 12, 0xdfc]),
+  ],
+  [
+    "void extent with equal S coordinates (7 and 7, 7 and 8)",
+    4,
+    4,
+    voidExtent(7, 7, 1, 2),
+    voidExtent(7, 8, 1, 2),
+  ],
+  [
+    "void extent with T coordinates in reverse (8 and 7, 7 and 8)",
+    4,
+    4,
+    voidExtent(1, 2, 8, 7),
+    voidExtent(1, 2, 7, 8),
+  ],
+  [
+    "void extent with all ones in S only (all four mean no extent)",
+    4,
+    4,
+    voidExtent(0x1fff, 0x1fff, 1, 2),
+    voidExtent(0x1fff, 0x1fff, 0x1fff, 0x1fff),
   ],
   ["reserved block mode", 4, 4, block([0, 11, 0x1c4]), block([0, 12, 0xdfc])],
   ["the example of #426", 4, 4, hex("e5bc6e389fb005f2749ad2ee61946aae"), block([0, 12, 0xdfc])],

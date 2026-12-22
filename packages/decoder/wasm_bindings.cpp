@@ -209,8 +209,18 @@ static bool astc_block_is_illegal(const uint8_t* block, uint32_t block_width,
                                   uint32_t block_height) {
     const uint32_t mode = block[0] | block[1] << 8;
     if ((mode & 0x1ff) == 0x1fc) {
-        // Void extent (one colour): legal when its two reserved bits are set.
-        return (mode & 0xc00) != 0xc00;
+        // Void extent (one colour): its two reserved bits are set, and in S and in T the low
+        // coordinate is below the high one, unless all four are all ones (no extent given).
+        if ((mode & 0xc00) != 0xc00) {
+            return true;
+        }
+        uint64_t bits;
+        std::memcpy(&bits, block, 8);
+        const uint32_t low_s = bits >> 12 & 0x1fff;
+        const uint32_t high_s = bits >> 25 & 0x1fff;
+        const uint32_t low_t = bits >> 38 & 0x1fff;
+        const uint32_t high_t = bits >> 51;
+        return (low_s >= high_s || low_t >= high_t) && bits >> 12 != 0xfffffffffffff;
     }
     if ((mode & 0xf) == 0 || (mode & 0x1c3) == 0x1c0) {
         return true;
