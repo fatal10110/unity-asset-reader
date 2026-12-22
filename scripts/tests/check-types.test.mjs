@@ -7,13 +7,14 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { after, test } from "node:test";
 import ts from "typescript";
-import { checkTypes, TYPED_DIRS } from "../check-types.mjs";
+import { PACKAGE_DIRS } from "../check-release.mjs";
+import { checkTypes } from "../check-types.mjs";
 
 const repo = resolve(import.meta.dirname, "../..");
 const tmp = mkdtempSync(join(tmpdir(), "check-types-"));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
-const LIBRARIES = TYPED_DIRS.filter((dir) => dir !== "cli");
+const LIBRARIES = PACKAGE_DIRS.filter((dir) => dir !== "cli");
 const NAMES = LIBRARIES.map(
   (dir) => JSON.parse(readFileSync(join(repo, "packages", dir, "package.json"), "utf8")).name,
 );
@@ -22,7 +23,7 @@ const NAMES = LIBRARIES.map(
  * Type-check a consumer of every library under node16 resolution, declaration files included.
  *
  * @param {"mts" | "cts"} ext the consumer's module kind
- * @returns {{ errors: string[], files: string[] }} the diagnostics, and the reader packages'
+ * @returns {{ errors: string[], files: string[] }} the diagnostics, and the packages' own
  *   declaration files the program loaded, relative to `packages/`
  */
 function consume(ext) {
@@ -34,11 +35,17 @@ function consume(ext) {
     lib: ["lib.es2022.d.ts", "lib.dom.d.ts"],
     types: ["node"],
     strict: true,
+    esModuleInterop: false,
+    allowSyntheticDefaultImports: false,
     noEmit: true,
   };
   const host = ts.createCompilerHost(options);
   const { fileExists, readFile, getSourceFile } = host;
-  const text = NAMES.map((name, i) => `export * as lib${i} from "${name}";\n`).join("");
+  // The decoder has a default export, which `export *` in a declaration file would lose (#446).
+  // `esModuleInterop` is off, or TypeScript makes one up for a CommonJS module without it.
+  const text =
+    NAMES.map((name, i) => `export * as lib${i} from "${name}";\n`).join("") +
+    'import decoder from "texture2ddecoder-wasm";\nexport const decode = decoder.decode_bc1;\n';
   host.fileExists = (file) => file === consumer || fileExists(file);
   host.readFile = (file) => (file === consumer ? text : readFile(file));
   host.getSourceFile = (file, target, ...rest) =>

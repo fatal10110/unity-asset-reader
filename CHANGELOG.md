@@ -1162,6 +1162,9 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
   the glue as URL assets, and `require.resolve()` finds them.
 - **Docs:** the snippet `texture2ddecoder-copy-wasm` prints and the `locateFile` example of
   `initialize()` pass the `wasmPath` a browser requires (#388).
+- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#446). `import`
+  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
+  `index.d.ts`, which stays in the package. The exported types are the same.
 
 ### 1.2.6 - 2026-10-16
 

@@ -1004,3 +1004,15 @@ The first three bullets are the owner's decisions; the PR for #392 fixes the res
 - `stripInternal` stays off: it would drop these exports from the types the feature packages compile
   against.
 - §3 updated.
+
+**Revision 2026-12-22e** (#446, owner's decision): the decoder's tarball gains two type files,
+`dist/index.d.mts` and `dist/index.d.cts`.
+
+- They are the one exception to "keeps its tarball file set" (R13). Every other file stays,
+  `dist/index.d.ts` included.
+- Reason: one `index.d.ts` served `import` and `require()` alike, so TypeScript read the types of the
+  ESM entry as CommonJS under `node16` / `nodenext` resolution. The reader packages had the same
+  problem (#393).
+- The name, the exports, the functions, the `wasm/` layout and the 1.x version line do not change
+  (D7).
+- `check:types` now covers the decoder too. R13 updated.
