@@ -258,9 +258,13 @@ export function indexContainers(
  * Run `read`, prefixing any error's message with where the object is: its
  * file (after the containers it came out of), class and path id. The error
  * is edited in place and rethrown, so its class and fields survive, as
- * `load()` does with its own errors.
+ * `load()` does with its own errors. Internal: not exported from the package.
+ * Not for {@link Asset.name} and {@link Asset.data}, which do it themselves.
+ *
+ * @param source as {@link makeAsset} takes it
+ * @param reader the object `read` reads
  */
-function inContext<T>(source: string, reader: ObjectReader, read: () => T): T {
+export function inContext<T>(source: string, reader: ObjectReader, read: () => T): T {
   try {
     return read();
   } catch (error) {

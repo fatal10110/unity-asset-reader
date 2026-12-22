@@ -92,6 +92,12 @@ versioning policy below explains when they ship in a minor version.
   - empty `children`, `targets`, `attributes` and `weights`.
 
   `addAccessor()` copies the data in bulk, 3 to 5 times as fast on a large array.
+- **`diff(oldEnv, newEnv, { onError })`** (#381) can leave out an asset it cannot compare (its
+  `.resS` was not loaded, its data is damaged) instead of failing the whole comparison. Pass a
+  function to learn which assets were left out: an unchanged asset is in no entry either. Without
+  the option `diff()` still throws, and the message now names the asset's file, class and path id.
+- **`diff()` lists a field named like an `Object.prototype` member** (#381), such as `constructor`
+  or `toString`, in `fields` when only one build has it.
 
 ### 2.0.0 - 2026-11-26
 

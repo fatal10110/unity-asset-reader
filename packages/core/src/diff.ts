@@ -1,12 +1,12 @@
-import type { Asset } from "./asset.js";
+import { inContext, type Asset } from "./asset.js";
 import { readAudioClip } from "./classes/AudioClip.js";
 import { readCubemap } from "./classes/Cubemap.js";
 import { readMesh } from "./classes/Mesh.js";
 import { readTexture2D } from "./classes/Texture2D.js";
 import { readTexture2DArray, readTexture3D } from "./classes/Texture2DArray.js";
 import { readVideoClip } from "./classes/VideoClip.js";
-import { containerOf, type Env, type ResourceRef } from "./env.js";
-import { CorruptError } from "./errors.js";
+import { containerOf, sourceOf, type Env, type ResourceRef } from "./env.js";
+import { CorruptError, failureReporter, type FailureWhere, type OnError } from "./errors.js";
 import { ClassID } from "./serialized/ClassID.js";
 import type { ObjectReader } from "./serialized/ObjectReader.js";
 import { readTypeTree, typeTreeOf } from "./serialized/TypeTreeReader.js";
@@ -50,6 +50,29 @@ export interface DiffEntry {
   fields?: string[];
 }
 
+/** Options of {@link diff}. */
+export interface DiffOptions {
+  /**
+   * What to do with an asset that cannot be compared: its streamed data is in
+   * a resource file that was not loaded (`ResourceNotFoundError`), or the
+   * object cannot be read. `"throw"` by default.
+   *
+   * An asset left out has no {@link DiffEntry}, and neither has one that did
+   * not change, so under `"skip"` the two look the same: pass a function to
+   * learn which assets were not compared. It is called once per asset, or per
+   * pair of matched assets, with `where` that of the side whose failure
+   * `error` is.
+   *
+   * An asset whose name cannot be read is matched by class, path id and
+   * bundle alone. Where that finds no match, its counterpart in the other
+   * build is listed as added or removed.
+   *
+   * So are all assets of a file that `load()` left out of one build under its
+   * own `onError`: check `Env.errors` of both builds.
+   */
+  onError?: OnError;
+}
+
 /** Classes whose streamed data a file without type trees has its hardcoded reader find. */
 // ponytail: without type trees, the streamed data of CubemapArray is neither
 // compared nor counted in sizeDelta (a same-size repaint at the same offset
@@ -70,6 +93,17 @@ interface Parsed {
   streams: string[];
   /** Read from its type tree, so its field names can be reported. */
   typeTree: boolean;
+}
+
+/**
+ * An asset that could not be read, and why. Thrown within this module, so that
+ * {@link diff} knows which of two assets it was; only `error` leaves it.
+ */
+class AssetFailure {
+  constructor(
+    readonly asset: Asset,
+    readonly error: Error,
+  ) {}
 }
 
 /**
@@ -109,16 +143,30 @@ interface Parsed {
  *   console.log(e.change, e.type, e.path ?? `${e.file}/${e.pathId}`, e.sizeDelta, e.fields);
  * }
  *
+ * @example
+ * // Go on past an asset that cannot be compared, and say which it was.
+ * diff(oldEnv, newEnv, {
+ *   onError: ({ where, error }) => console.warn(where.file, where.pathId, error.message),
+ * });
+ *
  * @param oldEnv the earlier build, made by `load()`
  * @param newEnv the later build, made by `load()`
+ * @param options `onError`
  * @returns the differences, see {@link DiffEntry}
  * @throws {ResourceNotFoundError} when an object's streamed data is in a
  *   resource file that was not loaded
  * @throws {UnsupportedError} / {CorruptError} as `Env.objects`,
  *   `Env.readResource`, `readTypeTree` and the class readers named above throw
- *   for an object they compare
+ *   for an object they compare. The message of these errors names the asset's
+ *   file, class and path id. Under `onError: "skip"` or a function, they throw
+ *   only for what is not one asset's own: a SerializedFile that does not
+ *   parse (unless its env was loaded with `onError`), or an `AssetBundle`
+ *   object that cannot be read, which leaves the container paths of the whole
+ *   build unknown
+ * @throws {TypeError} for an `onError` that is not `"throw"`, `"skip"` or a function
  */
-export function diff(oldEnv: Env, newEnv: Env): DiffEntry[] {
+export function diff(oldEnv: Env, newEnv: Env, options: DiffOptions = {}): DiffEntry[] {
+  const report = failureReporter(options.onError, "diff");
   const olds = [...oldEnv.assets()];
   const news = [...newEnv.assets()];
   const pairs = new Map<Asset, Asset>();
@@ -140,7 +188,21 @@ export function diff(oldEnv: Env, newEnv: Env): DiffEntry[] {
       matched.add(found);
     }
   };
-  pair((a) => (a.path === undefined ? undefined : `${a.path}\0${a.classId}\0${a.name}`));
+  /** The assets whose name cannot be read, reported with the pair they end up in. */
+  const unnamed = new Map<Asset, AssetFailure>();
+  pair((a) => {
+    // Outside the `try`: a path that cannot be read is no single asset's failure.
+    const path = a.path;
+    if (path === undefined) return undefined;
+    try {
+      return `${path}\0${a.classId}\0${nameOf(a)}`;
+    } catch (error) {
+      if (!(error instanceof AssetFailure)) throw error;
+      if (!report) throw error.error;
+      unnamed.set(a, error);
+      return undefined;
+    }
+  });
   const oldBundles = bundleNames(oldEnv, olds);
   const newBundles = bundleNames(newEnv, news);
   pair((a) => {
@@ -150,21 +212,61 @@ export function diff(oldEnv: Env, newEnv: Env): DiffEntry[] {
   });
 
   const out: DiffEntry[] = [];
-  for (const before of olds) {
-    const after = pairs.get(before);
-    if (!after) {
-      const size = sizeOf(before, streamedOnly(before));
-      out.push(entry("removed", before, undefined, -size, undefined));
-      continue;
+  /** List what differs between two matched assets, or an asset only one build has. */
+  const add = (before: Asset | undefined, after: Asset | undefined): void => {
+    const unread = (before && unnamed.get(before)) ?? (after && unnamed.get(after));
+    if (unread) throw unread;
+    if (before && after) {
+      const change = compare(before, after);
+      if (change) out.push(entry("modified", before, after, change.sizeDelta, change.fields));
+      return;
     }
-    const change = compare(before, after);
-    if (change) out.push(entry("modified", before, after, change.sizeDelta, change.fields));
-  }
-  for (const after of news) {
-    if (matched.has(after)) continue;
-    out.push(entry("added", undefined, after, sizeOf(after, streamedOnly(after)), undefined));
-  }
+    const only = (before ?? after)!;
+    const size = reading(only, () => sizeOf(only, streamedOnly(only)));
+    out.push(entry(before ? "removed" : "added", before, after, before ? -size : size, undefined));
+  };
+  const tryAdd = (before: Asset | undefined, after: Asset | undefined): void => {
+    let failure: AssetFailure;
+    try {
+      add(before, after);
+      return;
+    } catch (error) {
+      if (!(error instanceof AssetFailure)) throw error;
+      failure = error;
+    }
+    if (!report) throw failure.error;
+    report({ where: whereOf(failure.asset), error: failure.error });
+  };
+  for (const before of olds) tryAdd(before, pairs.get(before));
+  for (const after of news) if (!matched.has(after)) tryAdd(undefined, after);
   return out;
+}
+
+/** {@link inContext} for `asset`, throwing an {@link AssetFailure} with the error. */
+function reading<T>(asset: Asset, read: () => T): T {
+  try {
+    return inContext(sourceOf(asset.env, asset.reader) ?? asset.file, asset.reader, read);
+  } catch (error) {
+    throw new AssetFailure(asset, error as Error);
+  }
+}
+
+/** `asset.name`, which names the asset in its errors itself, throwing an {@link AssetFailure}. */
+function nameOf(asset: Asset): string {
+  try {
+    return asset.name;
+  } catch (error) {
+    throw new AssetFailure(asset, error as Error);
+  }
+}
+
+/** The {@link FailureWhere} of an asset. */
+function whereOf(asset: Asset): FailureWhere {
+  const where: FailureWhere = { file: asset.file, pathId: asset.pathId };
+  const source = sourceOf(asset.env, asset.reader);
+  const suffix = `: ${asset.file}`;
+  if (source?.endsWith(suffix)) where.container = source.slice(0, -suffix.length);
+  return where;
 }
 
 function entry(
@@ -179,7 +281,7 @@ function entry(
     change,
     type: a.typeName,
     path: a.path,
-    name: a.name,
+    name: nameOf(a),
     file: a.file,
     pathId: a.pathId,
     before,
@@ -213,10 +315,15 @@ function compare(
 ): { sizeDelta: number; fields?: string[] } | undefined {
   const a = before.reader;
   const b = after.reader;
-  const sameBytes = bytesEqual(objectBytes(a), objectBytes(b));
-  const pa = sameBytes ? streamedOnly(before) : parse(before);
-  const pb = sameBytes ? streamedOnly(after) : parse(after);
-  const sizeDelta = sizeOf(after, pb) - sizeOf(before, pa);
+  const sameBytes = bytesEqual(
+    reading(before, () => objectBytes(a)),
+    reading(after, () => objectBytes(b)),
+  );
+  const fieldsOf = sameBytes ? streamedOnly : parse;
+  const pa = reading(before, () => fieldsOf(before));
+  const pb = reading(after, () => fieldsOf(after));
+  const sizeA = reading(before, () => sizeOf(before, pa));
+  const sizeDelta = reading(after, () => sizeOf(after, pb)) - sizeA;
   // Equal bytes and no streamed data to read on one side: nothing else to compare.
   if (sameBytes && (pa === undefined || pb === undefined)) return undefined;
   if (pa === undefined || pb === undefined) {
@@ -224,21 +331,30 @@ function compare(
     return { sizeDelta };
   }
   const names = [...Object.keys(pa.values)];
-  for (const key of Object.keys(pb.values)) if (!(key in pa.values)) names.push(key);
+  for (const key of Object.keys(pb.values)) if (!hasOwn(pa.values, key)) names.push(key);
   const fields = names.filter((key) => {
     const streamA = pa.streams.includes(key);
     const streamB = pb.streams.includes(key);
     if (streamA || streamB) {
       if (!streamA || !streamB) return true;
-      return !bytesEqual(streamed(before, pa.values[key]), streamed(after, pb.values[key]));
+      return !bytesEqual(
+        reading(before, () => streamed(before, pa.values[key])),
+        reading(after, () => streamed(after, pb.values[key])),
+      );
     }
-    return !(key in pa.values && key in pb.values && same(pa.values[key], pb.values[key]));
+    const both = hasOwn(pa.values, key) && hasOwn(pb.values, key);
+    return !(both && same(pa.values[key], pb.values[key]));
   });
   // Only streamed data can make different bytes the same asset: its offset and
   // resource file name change with the build, not with the asset.
   const streams = pa.streams.length > 0 || pb.streams.length > 0;
   if (fields.length === 0 && (sameBytes || streams)) return undefined;
   return pa.typeTree && pb.typeTree ? { sizeDelta, fields } : { sizeDelta };
+}
+
+/** `Object.hasOwn` (ES2022): a field may have the name of an `Object.prototype` member. */
+function hasOwn(values: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(values, key);
 }
 
 /** {@link parse}, for an object that has streamed data; `undefined` for one that cannot. */
