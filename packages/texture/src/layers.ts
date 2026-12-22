@@ -14,7 +14,7 @@ import {
 import type { CubemapData, Texture2DArrayData, Texture3DData } from "unity-asset-reader";
 
 import type { RgbaImage } from "./convert.js";
-import { decodeTexture2D, levelLayout } from "./decode.js";
+import { decodeTexture2D, levelLayout, mipCountOf } from "./decode.js";
 
 /** Options of {@link decodeCubemap}, {@link decodeTexture2DArray} and {@link decodeTexture3D}. */
 export interface DecodeLayersOptions {
@@ -36,7 +36,7 @@ export interface DecodeLayersOptions {
  * @param cubemap what `obj.read()` returns for a Cubemap
  * @param options the mip level; see {@link DecodeLayersOptions}
  * @returns six new RGBA images, each `width * height * 4` bytes, top row first
- * @throws {Error} before `initTexture` has finished
+ * @throws {Error} for a block or Crunch format before `initTexture` has finished
  * @throws {TypeError} when `options` or `options.mip` has the wrong type
  * @throws {RangeError} when `options.mip` is not a whole number below the mip count
  * @throws {UnsupportedError} what `decodeTexture2D` throws for the format;
@@ -54,7 +54,7 @@ export async function decodeCubemap(
   cubemap: CubemapData,
   options: DecodeLayersOptions = {},
 ): Promise<RgbaImage[]> {
-  const mip = checkMip("decodeCubemap", options, cubemap.m_MipCount ?? 1);
+  const mip = checkMip("decodeCubemap", options, mipCountOf(cubemap));
   refusePlatform(cubemap.platform, "Cubemap");
   if (CRUNCH.has(cubemap.m_TextureFormat)) {
     throw new UnsupportedError(
@@ -78,7 +78,7 @@ export async function decodeCubemap(
  * @param array what `obj.read()` returns for a Texture2DArray
  * @param options the mip level; see {@link DecodeLayersOptions}
  * @returns `m_Depth` new RGBA images, each `width * height * 4` bytes, top row first
- * @throws {Error} before `initTexture` has finished
+ * @throws {Error} for a block or Crunch format before `initTexture` has finished
  * @throws {TypeError} when `options` or `options.mip` has the wrong type
  * @throws {RangeError} when `options.mip` is not a whole number below the mip count
  * @throws {UnsupportedError} for an `m_Format` `textureFormatOfGraphicsFormat`
@@ -120,7 +120,7 @@ export async function decodeTexture2DArray(
  * @param options the mip level; see {@link DecodeLayersOptions}
  * @returns the level's depth slices, new RGBA images of
  *   `width * height * 4` bytes each, top row first
- * @throws {Error} before `initTexture` has finished
+ * @throws {Error} for a block or Crunch format before `initTexture` has finished
  * @throws {TypeError} when `options` or `options.mip` has the wrong type
  * @throws {RangeError} when `options.mip` is not a whole number below the mip count
  * @throws {UnsupportedError} as {@link decodeTexture2DArray}

@@ -353,6 +353,27 @@ wasmTest("an array slice is the slice's bytes; a 3D level is its depth slices, l
   );
 });
 
+test("a Cubemap of before 5.2, with m_MipMap and no m_MipCount, has every level", async () => {
+  const face = (4 * 4 + 2 * 2 + 1) * 4;
+  const cubemap = {
+    m_Width: 4,
+    m_Height: 4,
+    m_TextureFormat: TextureFormat.RGBA32,
+    m_MipMap: true,
+    platform: BuildTarget.StandaloneWindows64,
+    imageData: new Uint8Array(face * 6).map((_, i) => i & 255),
+  } as unknown as CubemapData;
+  const faces = await decodeCubemap(cubemap, { mip: 2 });
+  assert.equal(faces.length, 6);
+  for (const [i, { data, width, height }] of faces.entries()) {
+    const last = (i + 1) * face; // the 1x1 level ends each face
+    assert.deepEqual([width, height], [1, 1]);
+    assert.deepEqual(data, cubemap.imageData.slice(last - 4, last));
+  }
+  await assert.rejects(decodeCubemap(cubemap, { mip: 3 }), RangeError);
+  await assert.rejects(decodeCubemap({ ...cubemap, m_MipMap: false }, { mip: 1 }), RangeError);
+});
+
 test("an unverified GraphicsFormat, a console build or a Crunch cubemap is refused", async () => {
   await assert.rejects(
     decodeTexture2DArray(array(1, GraphicsFormat.R8G8B8A8_UNorm + 1)),

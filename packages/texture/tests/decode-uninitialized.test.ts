@@ -5,16 +5,14 @@ import { loadFixture } from "../../../fixtures/helpers.js";
 import { decodeTexture2D } from "../src/decode.js";
 import { decodeSprite } from "../src/sprite.js";
 
-// Its own file, so its own process: nothing here has called initTexture().
+// The formats the WASM decodes. Its own file, so its own process: nothing here
+// has called initTexture(). The plain formats: plain-no-wasm.test.ts.
 
 const TEXTURES = [
   ["DXT1", TextureFormat.DXT1, 4, new Uint8Array(8)],
-  // Plain formats need no WASM, but the rule is the same, so it does not
-  // depend on the format whether decoding works without initTexture().
-  ["RGBA32", TextureFormat.RGBA32, 4, new Uint8Array(64)],
-  // Nor on the size: a 0x0 texture (a dynamic font's "Font Texture", #139)
-  // decodes nothing, but needs initTexture() all the same.
-  ["RGBA32 0x0", TextureFormat.RGBA32, 0, new Uint8Array(0)],
+  ["DXT1Crunched", TextureFormat.DXT1Crunched, 4, new Uint8Array(8)],
+  // A 0x0 texture (#139) decodes nothing, but the rule goes by the format only.
+  ["DXT1 0x0", TextureFormat.DXT1, 0, new Uint8Array(0)],
 ] as const;
 
 for (const [name, format, size, imageData] of TEXTURES) {
@@ -31,7 +29,7 @@ for (const [name, format, size, imageData] of TEXTURES) {
 }
 
 test("decodeSprite before initTexture() says to call initTexture", async () => {
-  const name = "editor/6000.3.25f1/sprite/sprites";
+  const name = "editor/2019.4.41f2/split-alpha/sprites"; // ETC1 atlases
   const env = load([{ name, data: loadFixture(name) }]);
   const sprite = env.objects.find((o) => o.type === ClassID.Sprite)!;
   await assert.rejects(decodeSprite(sprite, env), /not initialized/);

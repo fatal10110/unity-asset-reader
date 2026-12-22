@@ -41,7 +41,8 @@ for await (const image of images(env)) {
 
 `images` decodes every `Texture2D`, `Sprite` and Unity 6000.6 packed sprite of the files you
 loaded. In Node.js the WASM decoder loads by itself. In a browser, tell it where the WASM files
-are: see [Where the WASM files come from](#where-the-wasm-files-come-from).
+are, unless all your textures are in plain formats such as RGBA32: see
+[Where the WASM files come from](#where-the-wasm-files-come-from).
 
 ## Common tasks
 
@@ -74,9 +75,30 @@ for await (const image of images(env)) {    // every Texture2D and Sprite, decod
   At each Unity 6000.6 `SpriteAtlas` it also decodes the sprites that atlas holds itself (see
   [Unity 6000.6 packed sprites](#unity-60006-packed-sprites)).
   - An image that fails to decode throws (`onError: "throw"`, the default) or is left out
-    (`onError: "skip"`).
-  - It gives the event loop a turn between images, so a loop on a page's main thread keeps the
-    page responsive.
+    (`onError: "skip"`, or a function that is called with each one: see
+    [Skip the images that fail](#skip-the-images-that-fail)).
+  - It decodes an atlas once for the sprites that share it: see
+    [Reuse an atlas across sprites](#reuse-an-atlas-across-sprites).
+  - It gives the event loop a turn between images, at most every 8 ms, so a loop on a page's main
+    thread keeps the page responsive.
+
+### Skip the images that fail
+
+Pass `images` a function as `onError` to get the images that decode and learn which ones do not:
+
+```ts
+const decoded = images(env, {
+  onError: ({ where, error }) => console.warn(where.file, where.pathId, error.message),
+});
+for await (const image of decoded) show(image);
+```
+
+- It is called once per image left out, with the error that `onError: "throw"` throws for it.
+- `where` holds the image's `file` and `pathId`. For a sprite that a Unity 6000.6 atlas holds
+  itself they are the atlas', and `where.part` is `{ kind: "sprite", index }`, with the
+  `PackedSprite`'s `index`. An atlas that cannot be read is reported once, without a `part`.
+- What the function throws ends the loop.
+- A WASM decoder that does not load is no image's failure: it throws whatever `onError` is.
 
 ### Read image metadata without decoding
 
@@ -109,9 +131,10 @@ For a **Sprite** (`info.kind === "Sprite"` narrows to it):
 
 ### Draw an image on a canvas
 
-`decodeImage` and `images` load the WASM decoder on first use. In Node.js that needs nothing. A
-browser has to say where the WASM files are: pass `{ wasmPath }` to the first call, or call
-`initTexture({ wasmPath })` once before (see
+`decodeImage` and `images` load the WASM decoder for the first texture in a block-compressed or
+Crunch format; plain formats such as RGBA32 do not need it. In Node.js that needs nothing. A
+browser has to say where the WASM files are: call `initTexture({ wasmPath })` once before, or pass
+`{ wasmPath }` to every call, since any of them can be the first that needs the decoder (see
 [Where the WASM files come from](#where-the-wasm-files-come-from)).
 
 In a browser, put the pixels on a canvas:
@@ -182,9 +205,15 @@ for (const entry of diff(oldEnv, newEnv)) {
 
 ### Reuse an atlas across sprites
 
-The package keeps no decoded textures on its own. To decode each shared texture once across
-sequential calls, pass a `decodedTextures` map that you own to `decodeImage`, `images` or
-`decodeSprite`:
+`images` decodes each atlas once for the sprites that share it. While it runs, it keeps the
+decoded textures it used last, up to 128 MiB of pixels (or one larger texture), so do not edit a
+texture's bytes during the loop. An atlas that was dropped is decoded again when a later sprite
+needs it.
+
+`decodeImage` and `decodeSprite` keep nothing between calls. To decode each shared texture once
+across sequential calls, or to choose yourself what `images` keeps, pass a `decodedTextures` map
+that you own to `decodeImage`, `decodeSprite` or `images` (which then keeps no textures of its
+own):
 
 - Keys are the Texture2D `ObjectReader`s from `env.objects`.
 - Values are `RgbaImage`s from `decodeTexture2D`: RGBA, top row first.
@@ -217,8 +246,9 @@ Things to keep in mind:
 ### Use the low-level API
 
 `decodeTexture2D`, `decodeSprite` and `initTexture` work directly on the objects of
-`env.objects`. `decodeImage` is built on them. They do not load the WASM themselves: call
-`initTexture()` once, and wait for it, before the first decode.
+`env.objects`. `decodeImage` does the same on assets. They do not load the WASM themselves: call
+`initTexture()` once, and wait for it, before the first decode of a block-compressed or Crunch
+format. The plain formats do not need it.
 
 ```ts
 import { load, ClassID } from "unity-asset-reader";
@@ -263,12 +293,14 @@ original crunch. The ETC Crunch formats exist only in Unity's crunch.
 
 ### Where the WASM files come from
 
-`initTexture()` loads `texture2ddecoder.js` and `texture2ddecoder.wasm`. Every format needs
-them, the plain ones too.
+`initTexture()` loads `texture2ddecoder.js` and `texture2ddecoder.wasm`. The block-compressed and
+Crunch formats need them. The plain formats, those with `compression` `"none"`, do not: without
+the files, they still decode.
 
-- `decodeImage` and `images` call `initTexture()` on first use, with the `wasmPath` they were
-  given.
-- `decodeTexture2D` and `decodeSprite` need it called, and waited for, before the first decode.
+- `decodeImage` and `images` call `initTexture()` for the first texture that needs it, with the
+  `wasmPath` they were given.
+- `decodeTexture2D`, `decodeSprite` and the functions for cubemaps, arrays and 3D textures need it
+  called, and waited for, before the first such decode.
 
 Where the files are found:
 
@@ -376,7 +408,7 @@ Every export. Each one has full JSDoc (parameters, return values, what it throws
 |---|---|
 | `isImage(asset)` | Type guard: whether an asset is a `Texture2D` or `Sprite` (an `ImageAsset`) |
 | `imageInfo(asset)` | An image asset's (or a `PackedSprite`'s) `ImageInfo`, sync, no WASM, no image data read |
-| `decodeImage(asset, options?)` | An image asset (or a `PackedSprite`) decoded: its `ImageInfo` plus `rgba`, top row first. Loads the WASM on first use |
+| `decodeImage(asset, options?)` | An image asset (or a `PackedSprite`) decoded: its `ImageInfo` plus `rgba`, top row first. Loads the WASM when a texture first needs it |
 | `images(env, options?)` | Async generator: every `Texture2D`, `Sprite` and 6000.6 packed sprite of `env`, decoded |
 | `packedSprites(atlas)` | The sprites a Unity 6000.6 `SpriteAtlas` asset holds itself, as `PackedSprite`s; `[]` before 6000.6 |
 | `PackedSprite` | `{ type: "PackedSprite", name, atlas, index }`: one of them, by its `renderDataMap` index |
@@ -385,7 +417,7 @@ Every export. Each one has full JSDoc (parameters, return values, what it throws
 | `ImageCompression` | `compression`'s values |
 | `DecodedImage` | `ImageInfo & { rgba }` |
 | `DecodeImageOptions`, `ImagesOptions` | `{ wasmPath?, decodedTextures? }`, and `{ wasmPath?, decodedTextures?, onError? }` |
-| `initTexture(options?)` | Load the WASM decoder. Optional before `decodeImage` and `images`; call it once, and await it, before `decodeTexture2D` and `decodeSprite` |
+| `initTexture(options?)` | Load the WASM decoder. Optional before `decodeImage` and `images`, and for plain formats; call it once, and await it, before `decodeTexture2D` and `decodeSprite` of a block-compressed or Crunch format |
 | `InitTextureOptions` | `{ wasmPath?, locateFile? }`, passed to `texture2ddecoder-wasm`'s `initialize` |
 | `decodeTexture2D(texture, options?)` | A `Texture2D`, as `obj.read()` returns it or built by hand (only `m_Width`, `m_Height`, `m_TextureFormat`, `imageData` required), to RGBA, top row first |
 | `DecodeTexture2DOptions` | `{ crunch?, mip? }`: `"unity"` or `"original"`, the Crunch variant of hand-built DXT Crunch data; the mip level to decode (default 0) |

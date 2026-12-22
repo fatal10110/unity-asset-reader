@@ -38,7 +38,7 @@
     "texture2ddecoder-wasm": "^1.2.3"
   },
   "peerDependencies": {
-    "unity-asset-reader": "^2"
+    "unity-asset-reader": "^2.1.0"
   },
   "devDependencies": {
     "unity-asset-reader": "*"
