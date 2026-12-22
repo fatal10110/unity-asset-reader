@@ -128,11 +128,19 @@ export function writeScene(env: Env, root: ObjectReader, clips: SceneClip[]): Ui
   // (ModelConverter.cs:115) chains them; only the root's own hierarchy is named
   // for the clips' paths.
   const ancestors: { go: ObjectReader; transform: ObjectReader }[] = [];
+  const visited = new Set([rootTransform]);
   for (let at = rootTransform; ; ) {
     const father = scene.tryGet(scene.read<Transform>(at).m_Father, at, CLASS.Transform);
     if (!father) break;
     const go = scene.tryGet(scene.read<Transform>(father).m_GameObject, father, CLASS.GameObject);
     if (!go) break;
+    if (visited.has(father)) {
+      throw new CorruptError(
+        `Transform ${at.pathId} in ${at.fileName}: its m_Father ${father.pathId} is below it ` +
+          "already (a cycle)",
+      );
+    }
+    visited.add(father);
     ancestors.unshift({ go, transform: father });
     at = father;
   }
@@ -142,17 +150,22 @@ export function writeScene(env: Env, root: ObjectReader, clips: SceneClip[]): Ui
     if (parent) parent.children = [index];
     parent = nodes[index];
   }
-  const walk = (go: ObjectReader, transform: ObjectReader, path: string): number => {
+  const walk = (
+    go: ObjectReader,
+    transform: ObjectReader,
+    path: string,
+    depth: number,
+  ): number => {
     const index = addNode(go, transform);
     if (!byPath.has(path)) byPath.set(path, index);
-    const kids = children(scene, go).map((c) => {
+    const kids = children(scene, go, visited, depth).map((c) => {
       const name = scene.read<GameObject>(c.go).m_Name;
-      return walk(c.go, c.transform, path !== "" ? `${path}/${name}` : name);
+      return walk(c.go, c.transform, path !== "" ? `${path}/${name}` : name, depth + 1);
     });
     if (kids.length > 0) nodes[index]!.children = kids;
     return index;
   };
-  const rootIndex = walk(rootGo, rootTransform, "");
+  const rootIndex = walk(rootGo, rootTransform, "", 0);
   if (parent) parent.children = [rootIndex];
   const human = animator && humanTarget(scene, animator, nodes, byPath, rootIndex);
 
@@ -251,7 +264,7 @@ export function writeScene(env: Env, root: ObjectReader, clips: SceneClip[]): Ui
     };
     // A humanoid clip's human bones: their rotations from the muscles replace
     // any Transform curve of theirs, so that no node and path get two channels.
-    const humanoid = human ? humanoidChannels(human, curves, sampleRate) : [];
+    const humanoid = human ? humanoidChannels(human, curves, sampleRate, name) : [];
     const posed = new Set(humanoid.map((h) => h.node));
     for (const { node, sampled } of humanoid) add(node, "rotation", sampled);
     const rotated = new Set<string>();
@@ -373,8 +386,9 @@ function humanoidChannels(
   human: HumanTarget,
   curves: Curves,
   sampleRate: number,
+  clip: string,
 ): { node: number; sampled: Sampled }[] {
-  const sampled = sampleHumanoid(human.avatar, curves.float, sampleRate);
+  const sampled = sampleHumanoid(human.avatar, curves.float, sampleRate, clip);
   if (!sampled) return [];
   return sampled.bones.flatMap(({ node, rotations }) => {
     const target = human.nodes[node] ?? -1;

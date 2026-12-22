@@ -15,7 +15,7 @@
 // - HumanDescription (upperArmTwist, foreArmTwist, upperLegTwist, legTwist):
 //   https://docs.unity3d.com/ScriptReference/HumanDescription.html
 
-import type { Avatar, Axes, Hand, Human } from "unity-asset-reader";
+import { UnsupportedError, type Avatar, type Axes, type Hand, type Human } from "unity-asset-reader";
 import type { FloatCurve } from "./converter.js";
 import { evaluate } from "./cubic.js";
 import { MUSCLE_COUNT, muscleIndex } from "./muscle.js";
@@ -110,6 +110,12 @@ export function axesRotation(axes: Axes, angles: Vec3): Quat {
 /** The number of human bones `m_HumanBoneIndex` and `m_HumanBoneMass` list. */
 const BONES = 25;
 const HIPS = 0;
+/**
+ * The most samples a clip is taken at its rate, over 18 minutes at 60 per
+ * second: each holds a rotation per bone and costs about 0.1 ms, and the
+ * clip's end is only a number in the file.
+ */
+const MAX_SAMPLES = 65536;
 const LEFT_UPPER_LEG = 1;
 const RIGHT_UPPER_LEG = 2;
 const CHEST = 8;
@@ -395,13 +401,17 @@ export interface HumanoidSamples {
  * @param avatar the Avatar, with a human description
  * @param curves the clip's float curves ({@link clipCurves}'s `float`)
  * @param sampleRate the clip's `m_SampleRate`, samples per second
+ * @param clip the clip's name, for an error
  * @returns the samples, or `undefined` when the clip has no muscle or
  *   `RootQ` curve or the Avatar no Hips
+ * @throws {UnsupportedError} when the clip's length at its rate is over
+ *   {@link MAX_SAMPLES} samples
  */
 export function sampleHumanoid(
   avatar: Avatar,
   curves: FloatCurve[],
   sampleRate: number,
+  clip: string,
 ): HumanoidSamples | undefined {
   const human = avatar.m_Avatar.m_Human.data;
   if ((human.m_HumanBoneIndex[HIPS] ?? -1) < 0) return undefined;
@@ -427,6 +437,14 @@ export function sampleHumanoid(
     }
   }
   if (sampleRate > 0) {
+    // Negated, so that NaN (0 s at an infinite rate) is refused too.
+    if (!(end * sampleRate < MAX_SAMPLES)) {
+      throw new UnsupportedError(
+        "humanoid clip length",
+        `${end} s at ${sampleRate} samples per second`,
+        `AnimationClip ${JSON.stringify(clip)}: at most ${MAX_SAMPLES} samples`,
+      );
+    }
     for (let i = 0; i / sampleRate <= end; i++) times.add(Math.fround(i / sampleRate));
   }
   const sorted = [...times].sort((a, b) => a - b);
