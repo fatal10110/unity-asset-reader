@@ -49,17 +49,20 @@ npx unity-asset-reader-cli ls ui.bundle
 ```
 
 ```text
-Type         Name     Path                                 PathID                Size  File
-Texture2D    checker  assets/fixtures/texture/checker.png  -2731902148048136883  204   CAB-f04fab77212e693fb63bdad7458f66fe
-AssetBundle  texture                                       1                     148   CAB-f04fab77212e693fb63bdad7458f66fe
+Type         Name     Path                                 PathID                Size  File                                  FileIndex
+Texture2D    checker  assets/fixtures/texture/checker.png  -2731902148048136883  204   CAB-f04fab77212e693fb63bdad7458f66fe  0
+AssetBundle  texture                                       1                     148   CAB-f04fab77212e693fb63bdad7458f66fe  0
 ```
 
 One row per object: its class, its name, the path it had in the Unity project (from the bundle's
-container, empty when it has none), its path id, its size in bytes and the file holding it.
+container, empty when it has none), its path id, its size in bytes, the file holding it and that
+file's index. The index numbers the unpacked files from 0, in the order `info` lists them under
+"Files": two bundles can hold a file of the same name, and the index tells the two apart.
 
-- `--type Texture2D,Sprite` lists only those classes.
-- `--json` prints a JSON array of `{ type, name, path, pathId, size, file }` objects instead,
-  with the path id as a decimal string.
+- `--type Texture2D,Sprite` lists only those classes. The names are spelled as `ls` prints them; an
+  unknown one is a usage error (exit status 2).
+- `--json` prints a JSON array of `{ type, name, path, pathId, size, file, fileIndex }` objects
+  instead, with the path id as a decimal string.
 
 ### `info`: what is in it
 
@@ -69,7 +72,8 @@ npx unity-asset-reader-cli info ui.bundle
 
 Prints:
 
-- each input file's container (`UnityFS`, `UnityWeb`, ...), format version, Unity version and
+- each input file read, the sidecars, dependencies and split parts found next to a single file
+  included, with its container (`UnityFS`, `UnityWeb`, ...), format version, Unity version and
   compression: for a `UnityFS` bundle the codec of its data blocks (`uncompressed`, `LZMA`, `LZ4`
   or `LZ4HC`, each distinct one when they differ), for a `UnityWeb` or `UnityRaw` file from
   before format 6 `LZMA` or `uncompressed`;
@@ -142,7 +146,8 @@ Prints the object's fields as its type tree describes them (`readTypeTree()`), a
 
 A directory of several bundles can hold the same path id more than once (each bundle's
 `AssetBundle` object is path id 1). Then name the file with `--file`, as `ls` shows it:
-`--file CAB-f04fab77212e693fb63bdad7458f66fe`.
+`--file CAB-f04fab77212e693fb63bdad7458f66fe`. When the files share a name too, as in an old and a
+new build of one bundle, use the index `ls` shows instead: `--file-index 2`.
 
 ### `diff`: what changed between two builds
 
@@ -177,13 +182,17 @@ where the line above has none to list.
 `diff` has exit statuses of its own: 0 when the builds do not differ, 1 when they do, 2 on any
 error, so a script can test for changes as it would with the `diff` command.
 
+### `help` and `--version`
+
+`help`, `--help` and `-h` print the usage text, `--version` the version of this tool.
+
 ## Exit status
 
 | Status | When |
 |---|---|
 | 0 | Done. Skipped assets do not count as failures. |
 | 1 | The input could not be read, or an asset failed. |
-| 2 | The command line is wrong: an unknown command or option, a missing `-o` or `--path-id`, several inputs. |
+| 2 | The command line is wrong: an unknown command, option or `--type` class, a missing `-o` or `--path-id`, several inputs. |
 
 `diff` is the exception:
 
@@ -192,6 +201,9 @@ error, so a script can test for changes as it would with the `diff` command.
 | 0 | The two builds do not differ. |
 | 1 | They differ. |
 | 2 | An error: a build that cannot be read or compared, or a wrong command line. |
+
+A command whose output is cut off by its reader, as in `ls ui.bundle | head -1`, stops printing and
+exits with the status it would have had: `diff old/ new/ | head -8` still gives 1 when they differ.
 
 Messages go to standard error; results (the table, JSON, the files written) to standard output.
 
