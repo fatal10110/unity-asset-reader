@@ -451,6 +451,10 @@ WASM.
   - A sprite whose `downscaleMultiplier` makes it larger than 128 times its texture's pixels, or
     gives it a side over 16384 pixels and over the texture's. `decodeSprite`, `decodeImage` and
     `imageInfo` refuse it.
+- **`decodeSprite`'s `tightMesh` no longer multiplies a mesh's data by its sub-meshes** (#409):
+  sub-meshes with more indices in all than `m_IndexBuffer` holds throw `CorruptError` instead of
+  running out of memory, and only the vertices the indices name are read. Sub-meshes may still
+  share vertices.
 
 ### 2.0.0 - 2026-11-26
 
