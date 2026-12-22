@@ -1008,16 +1008,19 @@ test("compressed mesh: packed data short of its items, or too few signs: Corrupt
 
 // --- hostile counts (#373) --------------------------------------------------------------
 
-/** `read()` throws a `CorruptError` matching `message`, with under 64 MB of new buffers. */
+/** `read()` throws a `CorruptError` matching `message`, with under 64 MB of new buffers and of new objects. */
 function refusedCheaply(input: MeshInput, message: RegExp, label: string): void {
   const { reader } = handBuilt(input);
-  const before = process.memoryUsage().arrayBuffers;
+  const before = process.memoryUsage();
   assert.throws(
     () => reader.read(),
     (err: unknown) => err instanceof CorruptError && message.test(err.message),
     label,
   );
-  assert.ok(process.memoryUsage().arrayBuffers - before < 64 * 2 ** 20, `${label}: allocation`);
+  const after = process.memoryUsage();
+  for (const kind of ["arrayBuffers", "heapUsed"] as const) {
+    assert.ok(after[kind] - before[kind] < 64 * 2 ** 20, `${label}: ${kind}`);
+  }
 }
 
 test("hostile counts: items of 0 bits are capped, not refused", () => {
@@ -1040,18 +1043,45 @@ test("hostile counts: items of 0 bits are capped, not refused", () => {
   assert.deepStrictEqual(reader.read<MeshData>().indices, [new Uint32Array(6)]);
 });
 
-test("hostile counts: a vertex count the packed weights cannot cover", () => {
-  for (const vertexCount of [2, 5_000_000, 0xffffffff]) {
+test("hostile counts: packed weights that do not cover exactly the vertices", () => {
+  const cases: [vertexCount: number, weights: Packed, message: RegExp][] = [
+    ...[2, 5_000_000, 0xffffffff].map((count): [number, Packed, RegExp] => [
+      count,
+      { bits: 5, items: [31] },
+      new RegExp(`: m_Weights covers 1 vertices, and the mesh has ${count}$`),
+    ]),
+    // As many weights as vertices, or more, but up to three go to one vertex.
+    [3, { bits: 5, items: [10, 10, 5, 31] }, /: m_Weights covers 2 vertices, and the mesh has 3$/],
+    [
+      2 ** 20,
+      { bits: 0, items: [], numItems: 2 ** 20 },
+      /: m_Weights covers 349525 vertices and part of another, and the mesh has 1048576$/,
+    ],
+    [
+      2,
+      { bits: 5, items: [31, 10] },
+      /: m_Weights covers 1 vertices and part of another, and the mesh has 2$/,
+    ],
+    [
+      1,
+      { bits: 5, items: [31, 10] },
+      /: m_Weights covers 1 vertices and part of another, and the mesh has 1$/,
+    ],
+    // Every vertex covered, but the fourth weights lack their bone indices.
+    [
+      349_525,
+      { bits: 0, items: [], numItems: 349_525 * 3 },
+      /: the bone weights need 1398100 bone indices, and m_BoneIndices has 1048576$/,
+    ],
+  ];
+  for (const [vertexCount, m_Weights, message] of cases) {
     refusedCheaply(
       {
         vertexCount,
-        compressed: {
-          m_Weights: { bits: 5, items: [31] },
-          m_BoneIndices: { bits: 1, items: [0] },
-        },
+        compressed: { m_Weights, m_BoneIndices: { bits: 0, items: [], numItems: 2 ** 20 } },
       },
-      /^Mesh -?\d+ m_CompressedMesh: \d+ vertices need at least as many weights, and m_Weights has 1$/,
-      `${vertexCount} vertices`,
+      message,
+      `${vertexCount} vertices, ${m_Weights.numItems ?? m_Weights.items.length} weights`,
     );
   }
 });

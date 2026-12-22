@@ -409,10 +409,10 @@ function readBool(reader: ObjectReader): boolean {
  * @throws {CorruptError} when a vertex attribute, an index or a packed vector
  *   runs past the bytes that hold it, an index points past the vertices, a
  *   packed vector has fewer signs or bone indices than it needs, or its bone
- *   weights are fewer than the vertices or run past them; when the mesh claims
- *   far more than its bytes hold (more than 32 vertex channels, over a million
- *   items of 0 bits in a packed vector, submeshes that read over four million
- *   indices again); and as `readMesh` does
+ *   weights do not cover exactly the vertices; when the mesh claims far more
+ *   than its bytes hold (more than 32 vertex channels, over a million items of
+ *   0 bits in a packed vector, submeshes that read over four million indices
+ *   again); and as `readMesh` does
  */
 export function readMeshData(
   reader: ObjectReader,
@@ -766,53 +766,52 @@ class Decoder {
    * one more bone index.
    */
   private decompressSkin(packed: CompressedMesh): void {
-    // Every vertex takes at least one weight, which also bounds a vertex count
-    // that no vertex data backs.
-    if (packed.m_Weights.m_NumItems < this.vertexCount) {
-      throw new CorruptError(
-        `${this.owner} m_CompressedMesh: ${this.vertexCount} vertices need at least as many ` +
-          `weights, and m_Weights has ${packed.m_Weights.m_NumItems}`,
-      );
-    }
     const weights = this.unpackInts(packed.m_Weights, "m_Weights");
     const bones = this.unpackInts(packed.m_BoneIndices, "m_BoneIndices");
-    const skin = (this.skin = newSkin(this.vertexCount));
-    let vertex = 0;
-    let bone = 0;
+    // Counted before the skin is made: this also bounds a vertex count that no
+    // vertex data backs.
+    let vertices = 0;
+    let boneCount = weights.length;
     let j = 0;
     let sum = 0;
-    const next = (): number => {
-      if (bone >= bones.length) {
-        throw new CorruptError(
-          `${this.owner} m_CompressedMesh: the bone weights need more than the ` +
-            `${bones.length} bone indices of m_BoneIndices`,
-        );
-      }
-      return bones[bone++]!;
-    };
     for (const weight of weights) {
-      const at = skin[vertex];
-      if (!at) {
-        throw new CorruptError(
-          `${this.owner} m_CompressedMesh: m_Weights runs past the ${skin.length} vertices`,
-        );
-      }
-      at.weight[j] = f(weight / 31);
-      at.boneIndex[j] = next();
       j++;
       sum += weight;
-      if (sum >= 31) {
-        // The weights add up to one: the rest of this vertex's are zero.
-        for (; j < 4; j++) {
-          at.weight[j] = 0;
-          at.boneIndex[j] = 0;
-        }
-      } else if (j === 3) {
+      if (sum < 31) {
+        if (j < 3) continue;
+        boneCount++;
+      }
+      vertices++;
+      j = 0;
+      sum = 0;
+    }
+    if (vertices !== this.vertexCount || j > 0) {
+      throw new CorruptError(
+        `${this.owner} m_CompressedMesh: m_Weights covers ${vertices} vertices` +
+          `${j > 0 ? " and part of another" : ""}, and the mesh has ${this.vertexCount}`,
+      );
+    }
+    if (boneCount > bones.length) {
+      throw new CorruptError(
+        `${this.owner} m_CompressedMesh: the bone weights need ${boneCount} bone indices, and ` +
+          `m_BoneIndices has ${bones.length}`,
+      );
+    }
+    const skin = (this.skin = newSkin(vertices));
+    let vertex = 0;
+    let bone = 0;
+    for (const weight of weights) {
+      const at = skin[vertex]!;
+      at.weight[j] = f(weight / 31);
+      at.boneIndex[j] = bones[bone++]!;
+      j++;
+      sum += weight;
+      // Weights that add up to one end the vertex: the rest of it stays zero.
+      if (sum < 31) {
+        if (j < 3) continue;
         // Three weights short of one: the fourth is what they leave.
         at.weight[3] = f((31 - sum) / 31);
-        at.boneIndex[3] = next();
-      } else {
-        continue;
+        at.boneIndex[3] = bones[bone++]!;
       }
       vertex++;
       j = 0;
