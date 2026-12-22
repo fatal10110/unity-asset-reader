@@ -42,6 +42,17 @@ const nested = stored(
   inner.subarray(200),
 );
 
+/** The bundle as a body that arrives in many small chunks. */
+const inChunks = () =>
+  new ReadableStream<Uint8Array<ArrayBuffer>>({
+    start(controller) {
+      for (let at = 0; at < bundle.length; at += 97) {
+        controller.enqueue(bundle.slice(at, at + 97));
+      }
+      controller.close();
+    },
+  });
+
 /** Called when the client closes a connection that `/stall` keeps open. */
 let onClosed = (): void => {};
 let base = "";
@@ -250,8 +261,11 @@ test("progress counts the bytes fetched, then the blocks unpacked", async () => 
 });
 
 test("total is absent until the end when the length is unknown or that of other bytes", async () => {
-  for (const path of ["/chunked.bundle", "/encoded.bundle"]) {
-    const { fetched } = await openWatched(`${base}${path}`);
+  // Several chunks fit in the length of the last one's compressed bytes.
+  const headers = { "content-encoding": "gzip", "content-length": "500" };
+  const encoded = new Response(inChunks(), { headers });
+  for (const source of [`${base}/chunked.bundle`, `${base}/encoded.bundle`, encoded]) {
+    const { fetched } = await openWatched(source);
     const last = fetched.pop()!;
     assert.deepEqual([last.done, last.total], [bundle.length, bundle.length]);
     assert.ok(fetched.length > 0);
@@ -282,20 +296,19 @@ test("a Blob and a response without a stream are reported once, bytes not at all
   );
 });
 
-test("a Response already read still rejects, and a body in chunks is put together", async () => {
+test("a Response read before, whole or in part, still rejects, and a body in chunks is put together", async () => {
   const used = new Response(bundle);
   await used.arrayBuffer();
   await assert.rejects(openWatched(used), TypeError);
 
-  const chunks = new ReadableStream({
-    start(controller) {
-      for (let at = 0; at < bundle.length; at += 97) {
-        controller.enqueue(bundle.slice(at, at + 97));
-      }
-      controller.close();
-    },
-  });
-  const { env } = await openWatched(new Response(chunks));
+  // Its stream is open to a new reader, and would give the rest as if it were all.
+  const begun = new Response(inChunks());
+  const reader = begun.body!.getReader();
+  await reader.read();
+  reader.releaseLock();
+  await assert.rejects(openWatched(begun), TypeError);
+
+  const { env } = await openWatched(new Response(inChunks()));
   assert.deepEqual(env.files, load(bundle).files);
 });
 
