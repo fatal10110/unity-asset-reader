@@ -343,7 +343,7 @@ Not provided at all:
 git clone --recurse-submodules https://github.com/fatal10110/unity-asset-reader.git
 cd unity-asset-reader
 npm ci
-npm run verify   # build, test, check:browser, no-C# guard
+npm run verify   # build, test, check:browser, check:types, no-C# guard
 ```
 
 - Building the WASM decoder (`npm run build:wasm`) needs Docker.

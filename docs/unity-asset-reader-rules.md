@@ -89,6 +89,7 @@ Run it from the repo root. `verify` =
 - build every package (TS only, no Docker),
 - test,
 - `check:browser`,
+- `check:types` (`arethetypeswrong` on every packed reader package),
 - the no-C# guard (`git ls-files '*.cs' '*.csproj' '*.sln'` prints nothing).
 
 If `packages/decoder/` changed, also run its `npm test -w texture2ddecoder-wasm` with `wasm/` built

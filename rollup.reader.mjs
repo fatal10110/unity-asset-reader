@@ -43,7 +43,8 @@ export function declaredDependencies(manifest = "./package.json") {
 /**
  * Build the rollup config for one reader package. Run from the package
  * directory, it emits `dist/index.mjs`, `dist/index.cjs` and, through
- * `emitDeclarationOnly` in the package tsconfig, `dist/index.d.ts`.
+ * `emitDeclarationOnly` in the package tsconfig, `dist/index.d.ts`, plus the
+ * `.d.mts` / `.d.cts` files of {@link dualDeclarations}.
  *
  * @param {object} [options]
  * @param {boolean} [options.browser] Resolve the `browser` condition and refuse
@@ -66,7 +67,48 @@ export function readerConfig({ browser = true, external = [] } = {}) {
     plugins: [
       resolve({ browser, preferBuiltins: !browser }),
       typescript({ tsconfig: "./tsconfig.json", outputToFilesystem: true }),
+      dualDeclarations(),
     ],
+  };
+}
+
+/** A relative `./x.js` specifier in a declaration file: `from "./x.js"`, `import("./x.js")`. */
+const RELATIVE_JS = /(\bfrom\s*|\bimport\s*\(?\s*)(["'])(\.{1,2}\/[^"']+)\.js\2/g;
+
+/**
+ * Rollup plugin that gives `import` and `require()` consumers declarations of
+ * their own module kind (#393). The packages have no `"type"`, so TypeScript
+ * reads every `.d.ts` as CommonJS, also the ones an ESM entry re-exports.
+ *
+ * - ESM output: each `x.d.ts` gets an `x.d.mts` twin importing `./y.mjs`, so
+ *   nothing reachable from `index.d.mts` is a `.d.ts` of the same package.
+ * - CJS output: `index.d.cts` re-exports `index.d.ts`, whose graph is CommonJS
+ *   already.
+ *
+ * @returns {import("rollup").Plugin} to list after `typescript()`, which emits
+ *   the `.d.ts` assets this reads
+ */
+export function dualDeclarations() {
+  return {
+    name: "dual-declarations",
+    generateBundle: {
+      order: "post",
+      handler({ format }, bundle) {
+        if (format === "cjs") {
+          const source = 'export * from "./index.js";\n';
+          this.emitFile({ type: "asset", fileName: "index.d.cts", source });
+          return;
+        }
+        for (const asset of Object.values(bundle)) {
+          if (asset.type !== "asset" || !asset.fileName.endsWith(".d.ts")) continue;
+          this.emitFile({
+            type: "asset",
+            fileName: asset.fileName.replace(/\.ts$/, ".mts"),
+            source: String(asset.source).replace(RELATIVE_JS, "$1$2$3.mjs$2"),
+          });
+        }
+      },
+    },
   };
 }
 
