@@ -3,9 +3,10 @@
 // `document` and `process` do not), then loads the decoder, runs initialize() and optionally
 // one BC1 decode, and posts the outcome back.
 //
-// Plain JS, and the decoder arrives already transpiled: tsx does not hook worker threads, and
-// its require hook needs `process`, which is gone by the time the decoder loads (the decoder
-// detects its environment on load).
+// Plain JS, and the decoder arrives already transpiled: the Worker runs without tsx (the test
+// starts it with an empty `execArgv`). tsx's require hook reads `process`, which is gone by the
+// time the decoder loads (the decoder detects its environment on load), and tsx 4.23.1+ on
+// Node.js 22.22.3+ sends the WASM glue through that hook (#460).
 import { parentPort, workerData } from "node:worker_threads";
 import { readFile } from "node:fs/promises";
 
