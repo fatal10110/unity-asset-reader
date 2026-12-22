@@ -137,7 +137,13 @@ versioning policy below explains when they ship in a minor version.
   - LZ4 blocks made of short matches decode 2 to 4 times as fast;
   - a bundle of one compressed block, the usual LZMA shape, is no longer copied after decoding,
     which saves its unpacked size in peak memory;
-  - type trees, and the objects of files before Unity 5.5, take less time to read.
+  - type trees, and the objects of files before Unity 5.5, take less time to read;
+  - an `Asset` is built when it is first asked for: `env.assets("Texture2D")`, `env.get()` and
+    `asset.path` no longer build one for every object.
+- **`asset.release()`** (#395) drops the `data` an asset keeps, so that going through many assets
+  does not hold the data of all of them. The next `asset.data` reads the object again, into a new
+  object; without a release it is still the same one. Code that builds an `Asset` itself, such as a
+  test double, needs the new member.
 
 ### 2.0.0 - 2026-11-26
 

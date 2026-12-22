@@ -205,6 +205,7 @@ for (const asset of env.assets()) {            // every object, in env.objects o
   asset.name      // m_Name, '' when the class has none; reads only as far as m_Name
   asset.path      // first m_Container path pointing at it, or undefined
   asset.data      // obj.read() with camelCase names (#184), on first access, cached; narrowed by `switch (asset.type)`
+  asset.release() // drops the cached data; the next access reads it again (2026-12-22c)
 }
 env.assets('Texture2D', 'Sprite')              // filtered and narrowed
 env.get('Assets/UI/Icon.png')                  // by container path, case-insensitive, or undefined
@@ -216,6 +217,8 @@ env.get('Assets/UI/Icon.png')                  // by container path, case-insens
     (#184; `obj.read()` keeps Unity's).
   - Whatever an asset can be turned into is a free function taking it (#185: texture `isImage` /
     `decodeImage`), never a method on an asset class.
+  - The one method is `asset.release()`, which drops the cached `data` and converts nothing
+    (revision 2026-12-22c).
 - `type` is the class name for the classes with a hand reader and `'Other'` for the rest (a `string`
   fallback would stop `switch` from narrowing `data`); `typeName` names every class.
 - `load()` takes one input or an array; an input is bytes or `{ name?, data }`, a missing name
@@ -962,3 +965,14 @@ decision; the PR for #433 fixes the rest.
   the `AssetBundle` objects, except under `'throw'`. The alternative, a list that grows at the first
   `env.get()`, would look complete before it is.
 - §3 "Partial results" updated.
+
+**Revision 2026-12-22c** (#395): an asset gets one method, `asset.release()`. That it is a method,
+and that there is no `cache` option, is the owner's decision; the PR for #395 fixes the rest.
+
+- It drops the cached `data`, so that going through a large env does not hold the data of every
+  asset. The next access reads the object again, into a new object. Without a release, every access
+  still returns the same object.
+- `name` and `path` stay cached: they are small, and `data` is what takes the memory.
+- What an asset can be turned into is still a free function taking it.
+- `Env` builds an `Asset` when it is first asked for, not all of them at once.
+- §3 "High-level API" updated.

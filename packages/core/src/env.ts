@@ -2,6 +2,7 @@
 // Ported from AssetStudio/ResourceReader.cs (MIT, © Perfare / RazTools / Razviar)
 
 import {
+  assetType,
   indexContainers,
   makeAsset,
   type Asset,
@@ -348,7 +349,8 @@ export interface Env {
    * of those types, and the result type narrowed to them.
    *
    * Iterating reads nothing. An asset's `name`, `path` and `data` are read on
-   * first access and kept, and each call yields the same asset objects:
+   * first access and kept (`data` until {@link Asset.release}), and each call
+   * yields the same asset objects:
    *
    * - `name` reads the type tree only as far as `m_Name`. Without a type tree
    *   it reads the `NamedObject` header of the asset classes (every class with
@@ -618,18 +620,17 @@ export function loadWithin(
     return index;
   };
 
-  let assetIndex: { assets: Asset[]; assetOf: Map<ObjectReader, Asset> } | undefined;
-  const assetsIndexed = () => {
-    if (assetIndex) return assetIndex;
-    const { objects, sourceOf } = indexed();
-    const assetOf = new Map<ObjectReader, Asset>();
-    const assets = objects.map((object) => {
-      const asset = makeAsset(object, sourceOf.get(object)!.source, containersIndexed, env);
+  // Built when first asked for: a shell takes more memory than many a small
+  // object's data (#395).
+  const assetOf = new Map<ObjectReader, Asset>();
+  const toAsset = (object: ObjectReader): Asset => {
+    let asset = assetOf.get(object);
+    if (!asset) {
+      const { source } = indexed().sourceOf.get(object)!;
+      asset = makeAsset(object, source, containersIndexed, env);
       assetOf.set(object, asset);
-      return asset;
-    });
-    assetIndex = { assets, assetOf };
-    return assetIndex;
+    }
+    return asset;
   };
   let containers: (ContainerIndex & { errors: Failure[] }) | undefined;
   const containersIndexed = () => {
@@ -645,7 +646,7 @@ export function loadWithin(
       errors.push(failure);
       report(failure);
     });
-    const index = indexContainers(assetsIndexed().assets, env.resolve.bind(env), skip);
+    const index = indexContainers(env.assets("AssetBundle"), env.resolve.bind(env), skip);
     containers = { ...index, errors };
     return containers;
   };
@@ -661,14 +662,14 @@ export function loadWithin(
     },
     *assets<T extends AssetType>(...types: T[]) {
       const keep = types.length > 0 ? new Set<AssetType>(types) : undefined;
-      for (const asset of assetsIndexed().assets) {
+      for (const object of indexed().objects) {
         // `keep` holds `T`s only, so a kept asset is an `Asset<T>`.
-        if (!keep || keep.has(asset.type)) yield asset as Asset<T>;
+        if (!keep || keep.has(assetType(object))) yield toAsset(object) as Asset<T>;
       }
     },
     get(path) {
       const object = containersIndexed().byPath.get(path.toLowerCase());
-      return object && assetsIndexed().assetOf.get(object);
+      return object && toAsset(object);
     },
     resolve(pptr, from) {
       const { sourceOf, byName } = indexed();

@@ -71,8 +71,8 @@ interface AssetOf<T extends AssetType, D> {
    * reader, what `reader.read()` returns under camelCase names without the
    * `m_` prefix ({@link AssetDataMap}; each field's JSDoc names its Unity
    * field), and for `"Other"` the `readTypeTree()` result, under Unity's
-   * names. Read on first access and kept; a failed read is not kept, and
-   * throws again on the next access.
+   * names. Read on first access and kept until {@link release}; a failed read
+   * is not kept, and throws again on the next access.
    */
   readonly data: D;
   /** The low-level reader, for `readTypeTree()`, `Env.resolve` and `Env.readResource`. */
@@ -83,6 +83,13 @@ interface AssetOf<T extends AssetType, D> {
    * asset's pointers (a Sprite's texture, #185).
    */
   readonly env: Env;
+  /**
+   * Drop the kept {@link data}, so that its memory can be freed while the env
+   * is in use; the next access of `data` reads the object again, into a new
+   * object. What `data` returned before stays valid. `name` and `path` stay
+   * kept. Without kept `data` it does nothing.
+   */
+  release(): void;
 }
 
 /**
@@ -91,8 +98,8 @@ interface AssetOf<T extends AssetType, D> {
  * `data` to that class's shape ({@link AssetDataMap}), and to
  * `TypeTreeObject` for `"Other"`.
  *
- * There are no methods: what an asset can be turned into is a free function
- * taking it.
+ * Its one method, {@link AssetOf.release}, frees memory: what an asset can be
+ * turned into is a free function taking it.
  *
  * @typeParam T the types to narrow to, all of them by default
  */
@@ -139,9 +146,14 @@ export interface ContainerIndex {
   byPath: Map<string, ObjectReader>;
 }
 
+/** The {@link Asset.type} of an object, without building its {@link Asset}. Internal. */
+export function assetType(reader: ObjectReader): AssetType {
+  return classReaderName(reader.type) ?? "Other";
+}
+
 /**
- * Build the {@link Asset} of one object. Internal: `Env.assets()` builds one
- * per object, once.
+ * Build the {@link Asset} of one object. Internal: the env builds an object's
+ * once, when it is first asked for.
  *
  * @param reader the object
  * @param source the containers the object's file was found under, outermost
@@ -160,7 +172,7 @@ export function makeAsset(
   let data: unknown;
   let read = false;
   const asset = {
-    type: classReaderName(reader.type) ?? "Other",
+    type: assetType(reader),
     typeName,
     classId: reader.type,
     get name(): string {
@@ -182,6 +194,10 @@ export function makeAsset(
     },
     reader,
     env,
+    release(): void {
+      data = undefined;
+      read = false;
+    },
   };
   // `type` and `data` are paired by `classReaderName` and `readAssetData`,
   // which dispatch on the same list (`CLASS_READERS`).
@@ -231,7 +247,7 @@ function readName(reader: ObjectReader): string {
  * both in `env.objects` order, then `m_Container` order. An entry whose
  * pointer does not resolve (a bundle that is not loaded) is skipped.
  *
- * @param assets every asset of the env, in `env.objects` order
+ * @param bundles the env's `AssetBundle` assets, in `env.objects` order
  * @param resolve the env's `resolve`
  * @param skip called with each `AssetBundle` object that cannot be read and
  *   the error, its entries then being left out; without it the first one throws
@@ -239,14 +255,13 @@ function readName(reader: ObjectReader): string {
  *   unless `skip` is given; what `skip` throws
  */
 export function indexContainers(
-  assets: readonly Asset[],
+  bundles: Iterable<Asset<"AssetBundle">>,
   resolve: (pptr: PPtr, from: ObjectReader) => PPtrResolution,
   skip?: (bundle: ObjectReader, error: unknown) => void,
 ): ContainerIndex {
   const pathOf = new Map<ObjectReader, string>();
   const byPath = new Map<string, ObjectReader>();
-  for (const bundle of assets) {
-    if (bundle.type !== "AssetBundle") continue;
+  for (const bundle of bundles) {
     let container;
     try {
       container = bundle.data.container;
