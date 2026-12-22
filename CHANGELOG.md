@@ -1010,6 +1010,8 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
   and returned garbage pixels.
 - **Concurrent first calls load the module once** (#387). Each one loaded its own copy, and one
   that failed unloaded the module another had loaded.
+- **A failed `initialize()` no longer ends the Node.js process** (#415). The glue raised an
+  unhandled rejection next to the one the caller catches; now the caller can go on and retry.
 - **The WASM bindings return their own copy of the output** instead of a view of freed memory, and
   copy input and output in bulk instead of byte by byte (#387).
 - **`engines.node` is `^20.19.0 || >=22.12.0`** (#388), the range CI tests. It said `>=14.0.0`,
