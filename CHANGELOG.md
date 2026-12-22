@@ -1060,6 +1060,10 @@ see the entries marked **Behavior change**.
 
 Needs `unity-asset-reader-node` 2.1.0 (`readPath()`).
 
+- **`--skip-errors`** (#435) makes `ls`, `info`, `extract` and `dump` leave out a file that cannot be
+  read, such as a `.zip` in the folder, and go on with the others. Each one is reported on standard
+  error with its path and the error, and the exit status is then 1. Without the flag such a file
+  still fails the command. `diff` does not take it.
 - **A file that unpacks to more than 2147483647 bytes in total is refused** (#428). **Behavior
   change**: gzip had no limit. The error names `maxDecompressedBytes`, an option of `loadPath()`;
   the command line has no flag for it.

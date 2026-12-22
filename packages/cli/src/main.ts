@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import {
   BuildTarget,
@@ -13,6 +14,7 @@ import {
   type BundleFile,
   type DiffEntry,
   type Env,
+  type Failure,
   type ObjectReader,
 } from "unity-asset-reader";
 import { loadPath, readPath, type PathInput } from "unity-asset-reader-node";
@@ -71,10 +73,15 @@ Commands:
   help                         print this help
 
 Options:
+  --skip-errors                ls, info, extract and dump: leave out a file that
+                               cannot be read and go on with the others. Each one
+                               is reported on standard error, and the exit status
+                               is then 1. Without it, such a file fails the command
   -h, --help                   print this help
   --version                    print the version
 
-Exit status: 0 on success, 1 when an asset or the input failed, 2 on a usage error.
+Exit status: 0 on success, 1 when an asset or the input failed or --skip-errors
+left something out, 2 on a usage error.
 extract reports the assets it skips or does not support, and still exits 0.
 diff exits 0 when the builds do not differ, 1 when they do, 2 on any error.
 `;
@@ -89,6 +96,7 @@ const OPTIONS = {
   "path-id": { type: "string" },
   file: { type: "string" },
   "file-index": { type: "string" },
+  "skip-errors": { type: "boolean" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean" },
 } as const;
@@ -96,20 +104,24 @@ const OPTIONS = {
 type Command = "ls" | "info" | "extract" | "dump" | "diff";
 type Option = keyof typeof OPTIONS;
 
-/** The options each command takes, `--help` and `--version` aside. */
+/**
+ * The options each command takes, `--help` and `--version` aside. `diff` has no
+ * `--skip-errors`: a file left out of one build would show up as removed or added assets.
+ */
 const COMMAND_OPTIONS: Record<Command, Option[]> = {
-  ls: ["type", "json"],
-  info: [],
-  extract: ["type", "output", "mesh", "vorbis-headers", "manifest"],
-  dump: ["path-id", "file", "file-index"],
+  ls: ["type", "json", "skip-errors"],
+  info: ["skip-errors"],
+  extract: ["type", "output", "mesh", "vorbis-headers", "manifest", "skip-errors"],
+  dump: ["path-id", "file", "file-index", "skip-errors"],
   diff: ["json"],
 };
 
 /**
  * Run the command line `argv` (the arguments after the program name) and
- * return its exit status: 0 on success, 1 when the input or an asset failed,
- * 2 on a usage error. `diff` has its own: 0 when the builds do not differ, 1
- * when they do, 2 on any error. Reports go to `io.err`, results to `io.out`.
+ * return its exit status: 0 on success, 1 when the input or an asset failed or
+ * `--skip-errors` left something out, 2 on a usage error. `diff` has its own: 0
+ * when the builds do not differ, 1 when they do, 2 on any error. Reports go to
+ * `io.err`, results to `io.out`.
  *
  * @param argv the arguments, e.g. `["ls", "ui.bundle", "--json"]`
  * @param io where to write
@@ -212,35 +224,69 @@ async function run(argv: string[], io: Io): Promise<number> {
     }
   }
 
+  let leftOut = 0;
+  const report = (failure: Failure): void => {
+    leftOut++;
+    io.err(leftOutLine(failure));
+  };
+  const onError = values["skip-errors"] ? report : "throw";
+
   let env: Env;
   let files: PathInput[] = [];
   try {
     if (command === "info") {
       // loadPath() in two steps: info reports on the input files as well.
-      files = readPath(input);
-      env = load(files);
+      files = readPath(input, { onError });
+      // load() knows an input by its name only, loadPath() by its path on disk.
+      const root = statSync(input).isDirectory() ? input : dirname(input);
+      env = load(files, {
+        onError: onError === "throw" ? onError : (failure) => onError(onDisk(root, failure)),
+      });
     } else {
-      env = loadPath(input);
+      env = loadPath(input, { onError });
     }
   } catch (error) {
     io.err(`error: ${input}: ${describeError(error)}\n`);
     return 1;
   }
 
+  let status: number;
   switch (command) {
     case "ls":
-      return ls(env, types, values.json === true, io);
+      status = ls(env, types, values.json === true, io);
+      break;
     case "info":
-      return info(files, env, io);
+      status = info(files, env, io);
+      break;
     case "extract":
-      return extract(
+      status = await extract(
         env,
         { output: values.output!, types, mesh, vorbisHeaders, manifest: values.manifest },
         io,
       );
+      break;
     case "dump":
-      return dump(env, pathId!, values.file, fileIndex, io);
+      status = dump(env, pathId!, values.file, fileIndex, io);
+      break;
   }
+  // Only now: a file that does not parse is reported when the command reads its objects.
+  return leftOut > 0 ? 1 : status;
+}
+
+/** A failure of `load()` as `loadPath()` reports it: a loose file by its path on disk. */
+function onDisk(root: string, { where: at, error }: Failure): Failure {
+  if (at.container !== undefined || at.file === undefined) return { where: at, error };
+  return { where: { ...at, file: join(root, at.file) }, error };
+}
+
+/** The report of one file, or one AssetBundle object, that `--skip-errors` left out. */
+function leftOutLine({ where: at, error }: Failure): string {
+  const file = [at.container, at.file].filter((part) => part !== undefined).join(": ");
+  const what = at.pathId === undefined ? file : `${file}, path id ${at.pathId}`;
+  // Many messages start with the file already.
+  const message = describeError(error);
+  const why = message.startsWith(`${file}: `) ? message.slice(file.length + 2) : message;
+  return `left out: ${what}: ${why}\n`;
 }
 
 /** Whether `error` is one `parseArgs` throws for a bad command line. */
