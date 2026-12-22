@@ -24,6 +24,7 @@ import {
   UnsupportedError,
   failureReporter,
   type Failure,
+  type FailureWhere,
   type OnError,
 } from "./errors.js";
 import { SerializedFileFormatVersion as V } from "./serialized/FormatVersion.js";
@@ -156,10 +157,11 @@ export interface LoadOptions {
    */
   maxDecompressedBytes?: number;
   /**
-   * What to do with a file that cannot be read (#383): an input, or a file in
-   * one. `"throw"` by default. `"skip"` and a function leave it out, keep it
-   * in {@link Env.errors} and go on with the others, `where` holding its
-   * `file` and `container`.
+   * What to do with a file that cannot be read (#383), an input or a file in
+   * one, and with an `AssetBundle` object that cannot be (#433). `"throw"` by
+   * default. `"skip"` and a function leave it out, keep it in
+   * {@link Env.errors} and go on with the others, `where` holding its `file`
+   * and `container`, and the `pathId` of an object.
    *
    * - An input or a nested container that cannot be fetched, inflated or
    *   unpacked, or that unpacks to more than {@link maxDecompressedBytes}, is
@@ -170,11 +172,17 @@ export interface LoadOptions {
    *   access that parses the SerializedFiles (`objects`, `errors`, `assets()`,
    *   ...), so the function must not make one itself. What it throws comes out
    *   of that access, and the next one parses and reports them all again.
+   * - An `AssetBundle` object that cannot be read stays in
+   *   {@link Env.objects}, but {@link Env.get} and `asset.path` do without the
+   *   container paths it lists: `path` is `undefined` for an asset no other
+   *   `AssetBundle` lists. It is reported once, at the first `get()`, `path`
+   *   or {@link Env.errors}, which read these objects, so the function must
+   *   not call those either. What it throws comes out of that access, and the
+   *   next one reads and reports these objects again.
    *
    * A bad argument throws in every mode. So does reading one object
-   * (`asset.data`, `obj.read()`), which is not in {@link Env.errors} either.
-   * {@link Env.get} and `asset.path` read every `AssetBundle` object, so one
-   * that cannot be read makes both throw for the assets of every file.
+   * (`asset.data`, `obj.read()`), an `AssetBundle` left out here included; what
+   * that throws is not added to {@link Env.errors}.
    */
   onError?: OnError;
 }
@@ -232,12 +240,14 @@ export interface Env {
    */
   files: LoadedFile[];
   /**
-   * Every file left out under {@link LoadOptions.onError}: what could not be
-   * read or unpacked in input order, then the SerializedFiles that do not
-   * parse, in file order. Empty under `"throw"`.
+   * Everything left out under {@link LoadOptions.onError}: the files that
+   * could not be read or unpacked in input order, then the SerializedFiles
+   * that do not parse, in file order, then the `AssetBundle` objects that
+   * cannot be read, in {@link objects} order. Empty under `"throw"`.
    *
-   * Parses the SerializedFiles as {@link objects} does, so the list is
-   * complete.
+   * The list is complete whenever it is read: the first read parses the
+   * SerializedFiles as {@link objects} does and, unless `onError` is
+   * `"throw"`, reads every `AssetBundle` object as {@link get} does.
    *
    * @throws {UnsupportedError} / {CorruptError} as {@link objects} does
    */
@@ -352,7 +362,9 @@ export interface Env {
    *   milliseconds for a large game shader, and `data` reads it again. A
    *   Shader that reader refuses or cannot fit falls back to `m_Name` as above.
    * - `path` reads every `AssetBundle` object once, for its `m_Container`.
-   *   An asset listed under several paths takes the first one.
+   *   An asset listed under several paths takes the first one. With
+   *   {@link LoadOptions.onError}, one that cannot be read is in
+   *   {@link errors} instead of throwing, and the paths it lists are missing.
    * - `data` is `asset.reader.read()`.
    *
    * A failed read throws at the access, with the file (after the containers
@@ -380,7 +392,8 @@ export interface Env {
    * @returns the asset, or `undefined` when no loaded bundle lists the path,
    *   or its entries point into files that are not loaded
    * @throws {UnsupportedError} / {CorruptError} as {@link objects} does, and
-   *   what reading an `AssetBundle` throws, with its file and path id
+   *   what reading an `AssetBundle` throws, with its file and path id. With
+   *   {@link LoadOptions.onError}, that object is in {@link errors} instead
    */
   get(path: string): Asset | undefined;
 }
@@ -390,8 +403,10 @@ export interface Env {
  * Internal: not exported from the package.
  */
 export interface SerializedFileEntry {
-  /** Last component of the file's path, which is what an external names. */
+  /** Last component of {@link path}, which is what an external names. */
   name: string;
+  /** The file's own path, as {@link LoadedFile.path} has it. */
+  path: string;
   file: SerializedFile;
   /** Objects by path id, which are unique within a file. */
   objects: Map<bigint, ObjectReader>;
@@ -451,7 +466,7 @@ export interface OpenedInput {
 /** The parsed SerializedFiles of an env, indexed for {@link Env.resolve}. */
 interface EnvIndex {
   objects: ObjectReader[];
-  /** {@link Env.errors}. */
+  /** The files in {@link Env.errors}. */
   errors: Failure[];
   sourceOf: Map<ObjectReader, SerializedFileEntry>;
   /** Every entry by lower-cased name, in load order. */
@@ -616,16 +631,30 @@ export function loadWithin(
     assetIndex = { assets, assetOf };
     return assetIndex;
   };
-  let containers: ContainerIndex | undefined;
-  const containersIndexed = (): ContainerIndex => {
-    containers ??= indexContainers(assetsIndexed().assets, env.resolve.bind(env));
+  let containers: (ContainerIndex & { errors: Failure[] }) | undefined;
+  const containersIndexed = () => {
+    if (containers) return containers;
+    const { errors: files, sourceOf } = indexed();
+    // A copy, kept only once every AssetBundle was tried, so that a callback
+    // that throws leaves nothing behind for the next access to repeat.
+    const errors = [...files];
+    const skip = report && ((bundle: ObjectReader, error: unknown): void => {
+      const { source, path } = sourceOf.get(bundle)!;
+      const trail = source.slice(0, source.length - path.length);
+      const failure = fileFailure(trail, path, error, bundle.pathId);
+      errors.push(failure);
+      report(failure);
+    });
+    const index = indexContainers(assetsIndexed().assets, env.resolve.bind(env), skip);
+    containers = { ...index, errors };
     return containers;
   };
 
   const env: Env = {
     files: out.files,
     get errors() {
-      return indexed().errors;
+      // Under "throw" nothing is left out, so no AssetBundle is read for it.
+      return report ? containersIndexed().errors : indexed().errors;
     },
     get objects() {
       return indexed().objects;
@@ -880,7 +909,7 @@ function readEntry(
     }
     objects.set(info.pathId, new ObjectReader(data, file, info, name));
   }
-  return { name, file, objects, container, source };
+  return { name, path, file, objects, container, source };
 }
 
 /**
@@ -917,12 +946,20 @@ function ingest(
 }
 
 /**
- * The {@link Failure} of a whole file.
+ * The {@link Failure} of a whole file, or of one object in it.
  *
- * @param trail the containers it was found in, as for {@link ingest}
+ * @param trail the containers the file was found in, as for {@link ingest}
+ * @param pathId the object's; none for a whole file
  */
-export function fileFailure(trail: string, file: string, error: unknown): Failure {
-  const where = trail ? { file, container: trail.slice(0, -": ".length) } : { file };
+export function fileFailure(
+  trail: string,
+  file: string,
+  error: unknown,
+  pathId?: bigint,
+): Failure {
+  const where: FailureWhere = { file };
+  if (trail) where.container = trail.slice(0, -": ".length);
+  if (pathId !== undefined) where.pathId = pathId;
   return { where, error: error as Error };
 }
 

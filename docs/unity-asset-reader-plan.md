@@ -249,25 +249,35 @@ interface FailureWhere {
   fields cannot tell apart adds an optional field to `FailureWhere`.
 - **The callback is sync** (D4) and its return value is ignored. What it throws ends the call that
   ran it, and comes out of that call as it is.
-- **When it runs for an `Env`** (`load()`, `open()`, `loadPath()`): during the call for what fails
-  while reading or unpacking, and at the first access that parses the SerializedFiles
-  (`env.objects`, `env.errors`, ...) for one that does not parse. So a list filled by a callback is
-  complete only after such an access. What the callback throws then comes out of that access; as
-  with any failed parse nothing of it is kept, so the next access parses all the SerializedFiles
-  and reports from the first again. Once a parse has completed, nothing is reported again.
+- **When it runs for an `Env`** (`load()`, `open()`, `loadPath()`), in three steps:
+  - during the call, for what fails while reading or unpacking;
+  - at the first access that parses the SerializedFiles (`env.objects`, `env.errors`, ...), for one
+    that does not parse;
+  - at the first access that reads the `AssetBundle` objects (`env.get()`, `asset.path`,
+    `env.errors`), for one that cannot be read.
+
+  So a list filled by a callback is complete only after an access of the last kind. What the
+  callback throws in the last two steps comes out of that access. Nothing of that step is kept, so
+  the next such access does the step again and reports from its first item. Once a step has
+  completed, nothing of it is reported again.
 - **Only an item's own failure is skipped**, whatever its class. What is not one item's (a bad
   argument, the container of all items, a limit over the whole call) throws in every mode.
 - **Return types do not change.** Where a result is aligned with a list of the input, the item left
   out keeps its place, empty.
-- **`env.errors: Failure[]`**: an `Env` also keeps every file it left out, under `'skip'` and a
-  callback alike; it is empty under `'throw'`. It holds files only: `asset.data` and `obj.read()`
-  throw at the access as before. SerializedFiles are parsed on first access, so reading
-  `env.errors` parses them, as `env.objects` does, and the list is complete when read.
+- **An `AssetBundle` object that cannot be read** is an item of the `Env` (2026-12-22b), because
+  `env.get()` and `asset.path` read all of them for their container paths. Both skip it: the paths
+  it lists are missing. The object stays in `env.objects`.
+- **`env.errors: Failure[]`**: an `Env` also keeps every file and every `AssetBundle` object it left
+  out, under `'skip'` and a callback alike; it is empty under `'throw'`. It holds no other object:
+  `asset.data` and `obj.read()` throw at the access as before, for an `AssetBundle` too.
+  - **It is complete whenever it is read.** Reading it parses the SerializedFiles, as `env.objects`
+    does, and except under `'throw'` reads the `AssetBundle` objects, as `env.get()` does.
 
 | API | Item | `where` | Issue |
 |---|---|---|---|
 | `decodeMesh(reader, { onError })` | a submesh; its `indices[i]` is empty | `file`, `pathId`, `part` `submesh` | #399 |
 | `load()`, `open()` (`LoadOptions`) | an input or a file in it; also in `env.errors` | `file`, `container` | #383 |
+| `env.get()`, `asset.path` (`onError` of `load()`, `open()`, `loadPath()`) | an `AssetBundle` object; also in `env.errors` | `file`, `container`, `pathId` | #433 |
 | `loadPath()` | a file or folder entry, too; also in `env.errors` | `file` | #384 |
 | `diff()` | an asset that cannot be compared | `file`, `container`, `pathId` | #381 |
 | `shaderToText()` | a program or a property | `file`, `pathId`, `part` `program` or `property` | #390 |
@@ -941,3 +951,14 @@ through the platform's `CompressionStream`, amending 2026-10-16c.
 - First use: core's `decodeMesh(reader, { onError })`, which leaves out a submesh it cannot decode,
   such as lines or points. AssetStudio fails the whole mesh, and so does the default.
 - R9 stands: nothing is left out unless the caller asked for it.
+
+**Revision 2026-12-22b** (#433): under `onError`, one unreadable `AssetBundle` object no longer makes
+`env.get()` and `asset.path` throw for the assets of every file. The first bullet is the owner's
+decision; the PR for #433 fixes the rest.
+
+- Both skip the object. It is reported once, through the callback and in `env.errors`, with `file`,
+  `container` and `pathId`. Under `'throw'` nothing changes.
+- `env.errors` held files only. It stays complete whenever it is read, so reading it now also reads
+  the `AssetBundle` objects, except under `'throw'`. The alternative, a list that grows at the first
+  `env.get()`, would look complete before it is.
+- §3 "Partial results" updated.

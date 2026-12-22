@@ -126,6 +126,9 @@ env.errors; // the same failures, as a list
   part is left out whole.
 - A serialized file that does not parse is reported at the first access that parses it
   (`env.objects`, `env.errors`, ...), as with `load()`. It stays in `env.files`.
+- An `AssetBundle` object that cannot be read is left out too, as with `load()`: `env.get()` and
+  `asset.path` work without the paths it lists. It is reported at the first of them, or when
+  `env.errors` is read, and `where.pathId` is the object's.
 - The path you give still throws when it does not exist, is neither a file nor a folder, or is a
   folder that cannot be listed. For a file, so does its own folder.
 

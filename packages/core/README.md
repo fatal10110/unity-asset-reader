@@ -425,8 +425,9 @@ read and return the rest.
 In this package `load()`, `open()`, `decodeMesh` and [`diff`](#compare-two-builds) take it.
 
 `load()` and `open()` leave out a file: an input, or a file inside one. Without it, one damaged
-file makes `env.objects`, `env.assets()` and `env.get()` throw for all of them. **`env.errors`**
-lists every file left out, whether you pass `"skip"` or a function:
+file makes `env.objects`, `env.assets()` and `env.get()` throw for all of them. They also leave out
+an `AssetBundle` object that cannot be read, which would make `env.get()` and `asset.path` throw for
+all files. **`env.errors`** lists everything left out, whether you pass `"skip"` or a function:
 
 ```js
 const env = load(files, { onError: "skip" });
@@ -438,13 +439,18 @@ for (const { where, error } of env.errors) {
 
 - A function is called during `load()` for a file that cannot be unpacked, and at the first access
   that parses the SerializedFiles (`env.objects`, `env.errors`, `env.assets()`, ...) for one that
-  does not parse. Do not read those from inside the function.
+  does not parse. For an `AssetBundle` object it is called at the first `env.get()`, `asset.path` or
+  `env.errors`, with the object's `pathId` in `where`. Do not use any of those inside the function.
+- `env.errors` is complete whenever you read it: reading it parses every SerializedFile and reads
+  every `AssetBundle` object. What a function has collected is complete only after that.
 - A SerializedFile that does not parse is still in `env.files`. An input or a container that cannot
   be unpacked is not.
 - For `open()`, a source that cannot be fetched or read is left out too.
-- It covers whole files only: `asset.data` and `obj.read()` throw as before, and `env.errors` does
-  not list what they throw. `env.get()` and `asset.path` read the `AssetBundle` object of every
-  file, so one that cannot be read makes both throw for all files.
+- An `AssetBundle` object that cannot be read is still in `env.objects`. The container paths it lists
+  are missing: `env.get()` does not find them, and `asset.path` is `undefined` for an asset only it
+  lists.
+- No other object is covered: `asset.data` and `obj.read()` throw as before, and `env.errors` does
+  not list what they throw.
 
 `decodeMesh` leaves out a submesh. `obj.read()` and `asset.data` throw for a mesh with one
 submesh of lines or points; `decodeMesh` still gives its vertices and its other submeshes:
@@ -674,10 +680,10 @@ bundled `index.d.ts`, so your editor shows it on hover.
 | `open(sources, options?)` | Fetch or read files (URL, `Request`, `Response`, `Blob` / `File`, bytes), unwrap gzip, then `load()` them. Returns a promise of the `Env` |
 | `OpenSource`, `OpenOptions` | What `open()` takes; options include `LoadOptions` and a `fetch` replacing the global one |
 | `ResponseLike`, `RequestLike`, `BlobLike`, `URLLike` | The parts of the WHATWG types `open()` uses, which `Response`, `Request`, `Blob`, `File` and `URL` fit |
-| `Env` | `files`, `errors` (the files left out, see [Errors](#errors)), `objects`, `assets(...types)`, `get(path)`, `resolve(pptr, from)`, `readResource(ref, from)` |
+| `Env` | `files`, `errors` (what was left out, see [Errors](#errors)), `objects`, `assets(...types)`, `get(path)`, `resolve(pptr, from)`, `readResource(ref, from)` |
 | `LoadSource` | One input of `load()`: bytes, a `LoadInput`, or `{ data }` without a name (called `input <index>`) |
 | `LoadInput` | `{ name, data }`: one named file for `load()`; `data` is a `Uint8Array` or `ArrayBuffer`. `unpackedBytes` (optional): what you already unpacked to get it, counted against `maxDecompressedBytes` |
-| `LoadOptions` | `unityVersion`: fallback editor version for files that record none or have a stripped version; `typeTrees`: type trees for the MonoBehaviours of files built without them, by script ([details](#scripts-in-files-built-without-type-trees)); `maxDecompressedBytes`: the most one input may unpack to ([details](#limit-what-a-file-may-unpack-to)); `onError`: what to do with a file that cannot be read ([details](#errors)) |
+| `LoadOptions` | `unityVersion`: fallback editor version for files that record none or have a stripped version; `typeTrees`: type trees for the MonoBehaviours of files built without them, by script ([details](#scripts-in-files-built-without-type-trees)); `maxDecompressedBytes`: the most one input may unpack to ([details](#limit-what-a-file-may-unpack-to)); `onError`: what to do with a file or an `AssetBundle` object that cannot be read ([details](#errors)) |
 | `LoadedFile` | `{ path, data }`: one unpacked file |
 | `ResourceRef` | `{ path, offset, size }`: a byte range of a resource file (a `StreamingInfo`) |
 | `PPtr` | `{ m_FileID, m_PathID }`: a pointer as a type tree holds it |
