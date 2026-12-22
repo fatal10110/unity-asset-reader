@@ -68,12 +68,15 @@ for (const editor of ["2020.3.30f1", "6000.6.4f1"]) {
   });
 }
 
-test("extract --scene skips a root with neither a mesh nor a clip it plays", () => {
+test("extract --scene skips a root with no mesh and no animation to write", () => {
   // Its Animators have no controller, so its clips belong to neither.
   const { run, files } = extract(fixture(`${EDITOR}/humanoid2/lz4`), "--scene");
   assert.equal(run.status, 0, run.stderr);
   assert.equal(files.size, 0);
-  assert.match(run.stderr, /^skipped: scene "humanoid2" \(.*\): no mesh, and no clip it plays$/m);
+  assert.match(
+    run.stderr,
+    /^skipped: scene "humanoid2" \(.*\): no mesh and no animation to write$/m,
+  );
   assert.match(run.stderr, /extract: 0 written, 2 skipped, 0 unsupported, 0 failed/);
 });
 

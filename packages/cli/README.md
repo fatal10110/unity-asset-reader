@@ -159,7 +159,7 @@ one. The summary counts three cases:
 
 | Reported as | What it means | Exit status |
 |---|---|---|
-| `skipped` | There is nothing to write, or an option is missing: an empty texture (a dynamic font's, 0 x 0 pixels), a font without its font file, a GameObject with neither a mesh nor a clip, a Vorbis clip without `--vorbis-headers`. | 0 |
+| `skipped` | There is nothing to write, or an option is missing: an empty texture (a dynamic font's, 0 x 0 pixels), a font without its font file, a GameObject with no mesh and no animation to write, a Vorbis clip without `--vorbis-headers`. | 0 |
 | `unsupported` | The packages do not convert it, by design: a Direct3D shader, an MPEG clip, a class without a converter in a bundle without type trees. | 0 |
 | `failed` | Anything else went wrong, such as corrupt data or a missing `.resS` file. | 1 |
 
@@ -186,7 +186,9 @@ says what is converted. There are no materials or textures in the file.
   hierarchy and those clips. The root's file has it without them.
 - A clip that no loaded `Animator` or `Animation` plays is not written. When the controller or the
   clips are in other bundles, pass the directory that holds them all.
-- A GameObject with neither a mesh nor a clip it plays, such as a light, is reported as `skipped`.
+- **With an override controller, curves can be missing.** Those on nodes that no loaded `Avatar` names,
+  blend shapes included, are left out of the file without a message.
+- A GameObject with no mesh and no animation to write, such as a light, is reported as `skipped`.
 
 #### Spine skeletons: `--spine`
 

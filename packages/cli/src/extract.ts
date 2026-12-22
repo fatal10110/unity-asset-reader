@@ -318,7 +318,7 @@ function* sceneJobs(env: Env): Generator<Job> {
         name: () => asset.name,
         export: () => {
           const bytes = sceneGlb(env, gameObject);
-          return bytes ? { ext: "glb", bytes } : { skip: "no mesh, and no clip it plays" };
+          return bytes ? { ext: "glb", bytes } : { skip: "no mesh and no animation to write" };
         },
       };
     }
