@@ -535,9 +535,10 @@ export function sourceOf(env: Env, object: ObjectReader): string | undefined {
  * const env2 = load([bundleBytes, { name: "sharedassets0.assets.resS", data: resS }]);
  *
  * @param inputs one file or several, each as bytes or `{ name?, data }` ({@link LoadSource});
- *   an `ArrayBuffer` is wrapped, never copied. Files without a name are
- *   called `"input <index>"`, which is fine for a bundle but not for a loose
- *   file whose name is looked up (see {@link LoadInput.name}).
+ *   an `ArrayBuffer`, or a `Uint8Array` from another realm, is wrapped, never
+ *   copied. Files without a name are called `"input <index>"`, which is fine
+ *   for a bundle but not for a loose file whose name is looked up (see
+ *   {@link LoadInput.name}).
  * @param options a fallback editor version for files that record none, type
  *   trees for the MonoBehaviours of files built without them, a limit on what
  *   one input may unpack to, and what to do with a file that cannot be read
@@ -699,6 +700,21 @@ function isList(inputs: LoadSource | readonly LoadSource[]): inputs is readonly 
 }
 
 /**
+ * Whether `value` is a `Uint8Array`, from this realm or another one (a Node
+ * `vm` context, an iframe).
+ *
+ * %TypedArray%'s own `@@toStringTag` getter reads the type an array was made
+ * with, in any realm, and gives `undefined` for everything else. Unlike
+ * `Object.prototype.toString`, it ignores a `Symbol.toStringTag` property that
+ * the value carries.
+ */
+export function isUint8Array(value: unknown): value is Uint8Array {
+  const typedArray = Object.getPrototypeOf(Uint8Array.prototype) as object;
+  const tag = Object.getOwnPropertyDescriptor(typedArray, Symbol.toStringTag)!.get!;
+  return tag.call(value) === "Uint8Array";
+}
+
+/**
  * One input as a name, a `Uint8Array` and the bytes unpacked to get it, the
  * name defaulting to `"input <index>"`.
  *
@@ -722,7 +738,13 @@ export function toInput(
   if (!Number.isSafeInteger(unpackedBytes) || unpackedBytes < 0) {
     throw new RangeError(`${name}: unpackedBytes ${unpackedBytes} is not a byte count`);
   }
-  if (data instanceof Uint8Array) return { name, data, unpackedBytes };
+  if (isUint8Array(data)) {
+    // One from another realm is viewed through this realm's class, over the
+    // same bytes (R7), so that every later `instanceof` holds.
+    const { buffer, byteOffset, byteLength } = data;
+    const own = data instanceof Uint8Array ? data : new Uint8Array(buffer, byteOffset, byteLength);
+    return { name, data: own, unpackedBytes };
+  }
   // The tag, not `instanceof`: an ArrayBuffer from another realm (a Node `vm`
   // context, an iframe) is one too.
   if (Object.prototype.toString.call(data) === "[object ArrayBuffer]") {

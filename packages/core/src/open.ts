@@ -4,6 +4,7 @@ import { gunzipWithin } from "./codec/inflate.js";
 import {
   MAX_DEPTH,
   fileFailure,
+  isUint8Array,
   loadWithin,
   toInput,
   type Env,
@@ -215,7 +216,7 @@ function read(
   if (typeof source === "string") return fetched(source, source, options);
   if (typeof source !== "object" || source === null) throw notASource(index);
   // Bytes and `{ name, data }` go to `load()`, which checks them itself.
-  if (source instanceof Uint8Array || "data" in source || isArrayBuffer(source)) return source;
+  if (isUint8Array(source) || "data" in source || isArrayBuffer(source)) return source;
   // A `URL` is the only one with `href`; `Request` and `Response` have `url`.
   if (has(source, "href", "string") && has(source, "pathname", "string")) {
     const url = source as URLLike;
