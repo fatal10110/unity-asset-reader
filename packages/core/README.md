@@ -389,7 +389,32 @@ Three error classes let you tell the cases apart:
 | `CorruptError` | The input claims to be something this library reads, but it does not hold together: it is truncated, a size disagrees with its header, the magic number is wrong. | |
 | `ResourceNotFoundError` | An object's data is in a `.resS` / `.resource` file that was not passed to `load()`, or a pointer followed by `resolveOrThrow` leads into a SerializedFile (`CAB-<hash>`) of a bundle that was not. Load it too. For a bundle, the message ends with the dependencies the pointing bundle's `AssetBundle` object declares, when it declares any: `asset.data.dependencies` (`m_Dependencies`, Unity 5.0+). They are bundle names, not file names, so they narrow down which file to pass rather than name it. | `path`, `fileName` |
 
-Nothing returns partial or garbage data without an error.
+Nothing returns partial or garbage data without an error, unless you ask for it with `onError`.
+
+**Keep going past a failure:** an API with an `onError` option can leave out an item it cannot
+read and return the rest.
+
+| `onError` | An item that fails |
+|---|---|
+| `"throw"` (the default) | Its error is thrown |
+| `"skip"` | Is left out |
+| a function | Is left out, and the function is called with `{ where, error }`: the `file`, `container`, `pathId` and `part` it is, as far as they are known, and the error `"throw"` would throw |
+
+In this package `decodeMesh` takes it. `obj.read()` and `asset.data` throw for a mesh with one
+submesh of lines or points; `decodeMesh` still gives its vertices and its other submeshes:
+
+```ts
+import { decodeMesh, load } from "unity-asset-reader";
+
+for (const asset of load(bytes).assets("Mesh")) {
+  const mesh = decodeMesh(asset.reader, {
+    onError: ({ where, error }) =>
+      console.warn(asset.name, "submesh", where.part?.index, error.message),
+  });
+  // indices[i] belongs to m_SubMeshes[i]; a submesh left out is empty.
+  console.log(mesh.vertexCount, mesh.indices.map((part) => part.length / 3));
+}
+```
 
 ## Supported
 
@@ -652,7 +677,7 @@ you. Call one yourself only to read an object as a specific class.
 | `readVideoClip` | `VideoClip`, `StreamedResource`; `VideoClipData` is what `obj.read()` returns |
 | `readFont` | `Font`, `CharacterInfo`, `Rectf` |
 | `readMovieTexture` | `MovieTexture` |
-| `readMesh`, `GfxPrimitiveType` | `Mesh`, `CompressedMesh`, `PackedFloatVector`, `PackedIntVector`, `MinMaxAABB`, `VariableBoneCountWeights`, `MeshLodInfo`, `MeshLodRange`, `LodSelectionCurve`; `MeshData` (with `VertexBoneWeights`) is what `obj.read()` returns |
+| `readMesh`, `decodeMesh(reader, options?)`, `GfxPrimitiveType` | `Mesh`, `CompressedMesh`, `PackedFloatVector`, `PackedIntVector`, `MinMaxAABB`, `VariableBoneCountWeights`, `MeshLodInfo`, `MeshLodRange`, `LodSelectionCurve`; `MeshData` (with `VertexBoneWeights`) is what `obj.read()` and `decodeMesh` (`DecodeMeshOptions`: `{ onError? }`) return |
 | `readHumanPose`, `readValueArrayConstant` | `HumanPose`, `HumanGoal`, `HandPose`, `ValueArrayConstant`, `ValueConstant`, `OffsetPtr`: structs the animation classes share |
 | `readAvatar` | `Avatar`, `AvatarConstant`, `Skeleton`, `SkeletonNode`, `SkeletonPose`, `Axes`, `Limit`, `Human`, `Hand`, `HumanDescription`, `HumanBone`, `SkeletonBone`, `SkeletonBoneLimit` |
 | `readAnimatorController` | `AnimatorController`, `ControllerConstant`, `LayerConstant`, `HumanPoseMask`, `SkeletonMask`, `SkeletonMaskElement`, `StateMachineConstant`, `StateConstant`, `TransitionConstant`, `ConditionConstant`, `BlendTreeConstant`, `BlendTreeNodeConstant`, `Blend1dDataConstant`, `Blend2dDataConstant`, `BlendDirectDataConstant`, `MotionNeighborList`, `SelectorStateConstant`, `SelectorTransitionConstant`, `ValueArray`, `StateMachineBehaviourVectorDescription`, `StateKey`, `StateRange` |
@@ -703,6 +728,7 @@ For tools that work below `load()`:
 | `GltfWriter` | Build a binary glTF 2.0 file (`.glb`); see [glTF writer](#gltf-writer) |
 | `BinaryReader`, `Endian` | Bounds-checked reader over a `Uint8Array`, little- or big-endian |
 | `UnsupportedError`, `CorruptError`, `ResourceNotFoundError` | See [Errors](#errors) |
+| `OnError`, `Failure`, `FailureWhere` | The `onError` option, the `{ where, error }` it reports, and its `where`; see [Errors](#errors) |
 
 ### glTF writer
 
@@ -755,7 +781,8 @@ Each of these throws `UnsupportedError` naming what it found:
   `readTypeTree()` reads editor files.
 - A `Mesh` whose vertices or triangles cannot be decoded: a submesh of lines or points, a vertex
   format Unity does not define, bone weights in an integer format or more than four per vertex
-  (AssetStudio throws for each). `readMesh()` still reads its fields. An index past the
+  (AssetStudio throws for each). `readMesh()` still reads its fields, and `decodeMesh()` with
+  `onError` leaves out only the submeshes that cannot be decoded. An index past the
   vertices, with its submesh's `baseVertex` added, throws `CorruptError`, and so does a mesh that
   claims far more items, channels or indices than its bytes hold.
 

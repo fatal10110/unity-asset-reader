@@ -225,6 +225,58 @@ env.get('Assets/UI/Icon.png')                  // by container path, case-insens
   a non-OK response, then calls `load()`. Parsing stays sync (D4).
 - #184 gives `data` TypeScript-style field names; #185 adds the texture functions on top of `Asset`.
 
+### Partial results (2026-12-22)
+
+One option, the same everywhere, for an API that reads many items and can go on without one of
+them. Its types are core exports; every package uses them and defines none of its own.
+
+```ts
+type OnError = 'throw' | 'skip' | ((failure: Failure) => void)   // the option: onError?: OnError
+interface Failure { where: FailureWhere; error: Error }
+interface FailureWhere {
+  file?: string        // bundle node path or loose file name (Asset.file); a path on disk for loadPath()
+  container?: string   // containers it came out of, outermost first, joined by ': ' as in messages
+  pathId?: bigint      // absent when the item is a whole file
+  part?: { kind: string; index: number }   // when the item is less than an object
+}
+```
+
+- **Values.** `'throw'` is the default everywhere and is the behavior without the option (R9).
+  `'skip'` leaves the failed item out. A callback means skip and report: it is called once per
+  item left out. Any other value is a `TypeError`.
+- **`error`** is the error `'throw'` throws for that item, not wrapped.
+- **`where`** has every field the API knows and leaves the others out. An API whose items these
+  fields cannot tell apart adds an optional field to `FailureWhere`.
+- **The callback is sync** (D4) and its return value is ignored. What it throws ends the call that
+  ran it, and comes out of that call as it is.
+- **When it runs for an `Env`** (`load()`, `open()`, `loadPath()`): during the call for what fails
+  while reading or unpacking, and at the first access that parses the SerializedFiles
+  (`env.objects`, `env.errors`, ...) for one that does not parse. So a list filled by a callback is
+  complete only after such an access. What the callback throws then comes out of that access; as
+  with any failed parse nothing of it is kept, so the next access parses all the SerializedFiles
+  and reports from the first again. Once a parse has completed, nothing is reported again.
+- **Only an item's own failure is skipped**, whatever its class. What is not one item's (a bad
+  argument, the container of all items, a limit over the whole call) throws in every mode.
+- **Return types do not change.** Where a result is aligned with a list of the input, the item left
+  out keeps its place, empty.
+- **`env.errors: Failure[]`**: an `Env` also keeps every file it left out, under `'skip'` and a
+  callback alike; it is empty under `'throw'`. It holds files only: `asset.data` and `obj.read()`
+  throw at the access as before. SerializedFiles are parsed on first access, so reading
+  `env.errors` parses them, as `env.objects` does, and the list is complete when read.
+
+| API | Item | `where` | Issue |
+|---|---|---|---|
+| `decodeMesh(reader, { onError })` | a submesh; its `indices[i]` is empty | `file`, `pathId`, `part` `submesh` | #399 |
+| `load()`, `open()` (`LoadOptions`) | an input or a file in it; also in `env.errors` | `file`, `container` | #383 |
+| `loadPath()` | a file or folder entry, too; also in `env.errors` | `file` | #384 |
+| `diff()` | an asset that cannot be compared | `file`, `container`, `pathId` | #381 |
+| `shaderToText()` | a program or a property | `file`, `pathId`, `part` `program` or `property` | #390 |
+| `spineSkeletons()` | a skeleton | `file`, `pathId` of its skeleton data asset | #396 |
+| `images()` | an image; takes `'throw'` and `'skip'` today, the callback is to be added | `file`, `pathId` | #427 |
+
+`decodeMesh` is a function because `obj.read()` takes no options: it returns the `MeshData` that
+`obj.read()` returns.
+
 ## 4. Milestones
 
 Each milestone = shippable npm prerelease. "Port" lists the AssetStudio files that define behavior.
@@ -876,3 +928,16 @@ through the platform's `CompressionStream`, amending 2026-10-16c.
 - Tested by decoding its output with `node:zlib` (in the tests only) to the same pixels as
   `encodePng`'s and AssetStudio's PNG exports in `fixtures/assetstudio-export-goldens.json`.
 - §1 updated; R5 names `encodePngCompressed()`.
+
+**Revision 2026-12-22** (#399): one shape for partial results, for #399, #381, #383, #384, #390 and
+#396. The first bullet is the owner's decision; the PR for #399 fixes the rest.
+
+- An API that can go on without an item it cannot read takes
+  `onError?: "throw" | "skip" | ((failure: { where, error }) => void)`, default `"throw"`; a
+  callback means skip and report. It extends the option `images()` already has. Existing return
+  types do not change, and `Env` also keeps what it left out in `env.errors`.
+- §3 "Partial results" has the types, the rules and each API's items. Core exports `OnError`,
+  `Failure` and `FailureWhere`.
+- First use: core's `decodeMesh(reader, { onError })`, which leaves out a submesh it cannot decode,
+  such as lines or points. AssetStudio fails the whole mesh, and so does the default.
+- R9 stands: nothing is left out unless the caller asked for it.

@@ -152,7 +152,9 @@ valid, so it opens in any glTF viewer. Normals are never renormalised.
 - `CorruptError` when a submesh's indices are not whole triangles, or one is past the vertex
   count.
 
-Before either function runs, `obj.read()` throws whatever it throws for the mesh.
+Before either function runs, `obj.read()` throws whatever it throws for the mesh. To export a mesh
+with a submesh of lines or points, read it with core's `decodeMesh(obj, { onError: "skip" })`: the
+OBJ then has an empty group for that submesh, and the glTF no primitive.
 
 ## Limitations
 

@@ -50,6 +50,11 @@ export function setResourceReader(reader: ObjectReader, resources: ResourceReade
   resourceReaders.set(reader, resources);
 }
 
+/** What {@link setResourceReader} set, `undefined` for a reader not built by `load()`. Internal. */
+export function resourceReaderOf(reader: ObjectReader): ResourceReader | undefined {
+  return resourceReaders.get(reader);
+}
+
 /**
  * A reader over one object's data, in the file's byte order, carrying what a
  * class or typetree reader needs to know about the object and its file.
@@ -259,7 +264,8 @@ export class ObjectReader extends BinaryReader {
    *   `read()` reaches it only when the file has no type tree, and Unity
    *   always writes one into an editor file.
    * @throws {UnsupportedError} for a `Mesh` whose vertices or triangles cannot
-   *   be decoded: a submesh of lines or points (kind `"mesh topology"`), a
+   *   be decoded: a submesh of lines or points (kind `"mesh topology"`;
+   *   `decodeMesh` can leave it out), a
    *   vertex format Unity does not define or bone data in the wrong kind of
    *   format (`"vertex format"`), more than four bones per vertex
    *   (`"bones per vertex"`)
@@ -284,7 +290,7 @@ export class ObjectReader extends BinaryReader {
    */
   read<T extends ObjectData = ObjectData>(): T {
     // The caller's claim, per the JSDoc: `T` narrows the union unchecked.
-    return readObjectData(this, resourceReaders.get(this)) as T;
+    return readObjectData(this, resourceReaderOf(this)) as T;
   }
 }
 
