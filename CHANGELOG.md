@@ -980,7 +980,10 @@ scene readers.
 
 ## unity-asset-reader-cli
 
-### 1.1.0 - Unreleased
+### 2.0.0 - Unreleased
+
+A major version, because `extract` can now give a script another exit status and other file names:
+see the entries marked **Behavior change**.
 
 Needs `unity-asset-reader-node` 2.1.0 (`readPath()`).
 
