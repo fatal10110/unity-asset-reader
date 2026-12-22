@@ -125,6 +125,16 @@ test("cdn.html reads a bundle in a Worker and draws its Texture2D", async ({ pag
     expect(size).toEqual([4, 4]);
   });
 
+  await test.step("Fields shows what the Worker's `get` answers", async () => {
+    await page
+      .getByRole("row", { name: /Texture2D/ })
+      .getByRole("button", { name: "Fields" })
+      .click();
+    await expect(page.locator("#fields")).toContainText(`"width": ${checker.width}`);
+    const shown = JSON.parse((await page.locator("#fields").textContent())!);
+    expect([shown.name, shown.width, shown.height]).toEqual(["checker", 4, 4]);
+  });
+
   // D4's point is that the sync parse never runs on the page's thread. With
   // fixtures this small a frame-timing check could not fail either way, so
   // the proof is structural: a Worker ran, and the page loaded no package.
@@ -170,4 +180,82 @@ test("cdn.html reads a bundle in a Worker and draws its Texture2D", async ({ pag
   });
 
   await expect(page.locator("#status")).toHaveAttribute("data-state", "ready");
+});
+
+test("cdn-worker.js answers list, get and decode with buffers of their own", async ({ page }) => {
+  const name = "editor/6000.3.25f1/lz4/texture";
+  const checker = goldenTexture(name, "checker");
+  const { path } = GOLDENS[name]!.container![0]!;
+  await page.goto("/examples/cdn.html");
+  const seen = await page.evaluate(
+    async ({ worker, bundle, path }) => {
+      const reader = new Worker(worker, { type: "module" });
+      type Answer = { id: number; ok: boolean; result: any; error: string };
+      let id = 0;
+      const call = (type: string, args = {}, transfer: ArrayBuffer[] = []) =>
+        new Promise<any>((resolve, reject) => {
+          const own = id++;
+          reader.addEventListener("message", ({ data }: MessageEvent<Answer>) => {
+            if (data.id !== own) return;
+            if (data.ok) resolve(data.result);
+            else reject(new Error(data.error));
+          });
+          reader.addEventListener("error", (event) => reject(new Error(event.message)));
+          reader.postMessage({ id: own, type, ...args }, transfer);
+        });
+      const failure = (type: string, args = {}) =>
+        call(type, args).then(
+          () => "no error",
+          (error: Error) => error.message,
+        );
+
+      const data = await (await fetch(bundle)).arrayBuffer();
+      const { count } = await call("load", { files: [{ name: "a.bundle", data }] }, [data]);
+      const { assets } = await call("list");
+      const texture = assets.find((asset: any) => asset.path === path);
+      const { index } = texture;
+      const got = await call("get", { path });
+      // Twice: the answers' buffers are copies, so moving them leaves the bundle whole.
+      const again = await call("get", { index });
+      const image = await call("decode", { path });
+      const views: ArrayBufferView[] = Object.values(got.data).filter(ArrayBuffer.isView);
+      return {
+        sent: data.byteLength,
+        rows: [count, assets.length],
+        texture,
+        names: [got.type, got.name, again.name, image.name],
+        same: JSON.stringify(got.data, String) === JSON.stringify(again.data, String),
+        whole: views.map((view) => view.byteLength === view.buffer.byteLength),
+        image: { width: image.width, height: image.height, rgba: Array.from(image.rgba as number[]) },
+        errors: [
+          await failure("get", { path: "nope" }),
+          await failure("decode", { index: assets.findIndex((asset: any) => !asset.isImage) }),
+          await failure("nope"),
+        ],
+      };
+    },
+    {
+      worker: LIVE ? "/examples/cdn-worker.js" : "/examples/cdn-worker.js?local",
+      bundle: `/fixtures/bundles/${name}`,
+      path,
+    },
+  );
+
+  const objects = Object.values(GOLDENS[name]!.objects).flat();
+  expect(seen.sent, "the file's buffer was moved, not copied").toBe(0);
+  expect(seen.rows).toEqual([objects.length, objects.length]);
+  expect(seen.texture).toMatchObject({ type: "Texture2D", name: "checker", path, isImage: true });
+  expect(seen.names).toEqual(["Texture2D", "checker", "checker", "checker"]);
+  expect(seen.same).toBe(true);
+  // Its imageData is one; as a view it would bring the whole CAB's bytes along.
+  expect(seen.whole.length).toBeGreaterThan(0);
+  expect(seen.whole.every(Boolean)).toBe(true);
+  expect([seen.image.width, seen.image.height]).toEqual([checker.width, checker.height]);
+  const rgba = reverseRows(Uint8Array.from(seen.image.rgba), checker.width);
+  expect(createHash("sha256").update(rgba).digest("hex")).toBe(checker.rgbaSha256);
+  expect(seen.errors).toEqual([
+    "no asset nope in the loaded files",
+    expect.stringMatching(/^AssetBundle .* is not an image$/),
+    "unknown message type nope",
+  ]);
 });

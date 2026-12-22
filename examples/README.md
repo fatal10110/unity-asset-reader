@@ -3,8 +3,8 @@
 Browser pages that use the reader packages together, and their tests. Nothing here is published
 to npm.
 
-- **[`cdn.html`](cdn.html)** is the smallest complete example: pick a bundle, list its objects,
-  draw a Texture2D to a `<canvas>`. It needs no bundler and no install.
+- **[`cdn.html`](cdn.html)** is the smallest complete example: pick a bundle, list its objects, show
+  an object's fields, draw a Texture2D or Sprite to a `<canvas>`. It needs no bundler and no install.
 - **The GitHub Pages demo**, [`docs/index.html`](../docs/index.html), is a fuller page. Its test
   lives here too.
 
@@ -28,8 +28,8 @@ To run the page on this repo's own builds instead of the published packages, see
 
 | File | What |
 |---|---|
-| [`cdn.html`](cdn.html) | Pick a bundle, list its objects, draw a Texture2D to a `<canvas>`. No bundler, no install. |
-| [`cdn-worker.js`](cdn-worker.js) | The Worker `cdn.html` runs the reader in. |
+| [`cdn.html`](cdn.html) | Pick a bundle, list its objects, show their fields, draw an image to a `<canvas>`. No bundler, no install. |
+| [`cdn-worker.js`](cdn-worker.js) | The Worker `cdn.html` runs the reader in, made to be copied: answers `load`, `list`, `get` and `decode` messages. |
 | [`serve.mjs`](serve.mjs) | Static server with a local stand-in for jsDelivr, for trying the page on this repo's builds. |
 | [`tests/cdn.spec.mts`](tests/cdn.spec.mts) | The Playwright smoke test of `cdn.html` (plan §5). |
 | [`tests/demo.spec.mts`](tests/demo.spec.mts) | The Playwright test of the GitHub Pages demo, [`docs/index.html`](../docs/index.html). |
@@ -42,6 +42,23 @@ main thread a big bundle would freeze the page.
 The Worker imports the packages from jsDelivr, and sends the page plain data: the object list,
 and RGBA pixels that go straight into `ImageData`. The page itself imports nothing.
 
+The page and the Worker talk in messages `{ id, type, ...args }`, each answered by
+`{ id, ok: true, result }` or `{ id, ok: false, error }`:
+
+| `type` | Arguments | `result` |
+|---|---|---|
+| `load` | `files`: `[{ name, data: ArrayBuffer }]` | `{ count }` |
+| `list` | | `{ assets }`: `index`, `type`, `name`, `path`, `pathId`, `size` and `isImage` of each |
+| `get` | `index`, or `path` (the path in the Unity project) | `{ type, name, data }`: the asset's fields |
+| `decode` | `index` or `path` of a Texture2D or Sprite | `{ name, width, height, rgba }`, top row first |
+
+- **Buffers are moved, not copied.** The page transfers the files' buffers to the Worker, and the
+  Worker transfers the pixels back.
+- **`get` copies each byte array first.** In `asset.data` it is a view into the unpacked bundle, and
+  posting a view sends everything behind it.
+- **No progress and no cancel here.** `signal` and `onProgress` of `open()` are newer than the
+  published version the Worker loads. The
+  [core README](../packages/core/README.md#run-it-in-a-worker) shows a Worker with both.
 - **No import map.** Import maps do not apply inside Workers. So the Worker imports jsDelivr's
   `/+esm` builds. These also rewrite the packages' own bare imports (`lzma1`,
   `unity-asset-reader`, `texture2ddecoder-wasm`) to CDN URLs.
@@ -111,6 +128,8 @@ It checks that:
 - An LZ4 bundle with an RGBA32 texture in its `.resS` node is listed and drawn. Then an
   uncompressed bundle of block textures is loaded, and its DXT1 Crunch and DXT1 textures are
   drawn through the WASM.
+- The Worker answers `list`, `get` and `decode` by itself, by index and by path. The byte arrays
+  it posts have buffers of their own, and the file's buffer was moved to it.
 - The pixels handed to the canvas match the UnityPy goldens in `fixtures/goldens.json`.
   `decodeTexture2D` returns the top row first, and the goldens hash Unity's bottom-up rows, so
   the test reverses the rows before it hashes. The DXT1 texture is also read back from the

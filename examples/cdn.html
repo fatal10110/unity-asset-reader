@@ -84,8 +84,8 @@
     <h1>unity-asset-reader - CDN example</h1>
 
     <div class="info">
-      Pick a Unity AssetBundle: its objects are listed, and a Texture2D is drawn
-      to the canvas. No bundler and no install: the packages come from jsDelivr,
+      Pick a Unity AssetBundle: its objects are listed, and a Texture2D or Sprite
+      is drawn to the canvas. No bundler and no install: the packages come from jsDelivr,
       and the reader runs in a Worker, so the page stays responsive while a big
       bundle loads. No special headers (COOP/COEP) are needed; serve this folder
       over HTTP (not <code>file://</code>).
@@ -113,6 +113,7 @@
           <th>Path ID</th>
           <th>Bytes</th>
           <th></th>
+          <th></th>
         </tr>
       </thead>
       <tbody></tbody>
@@ -120,25 +121,36 @@
 
     <canvas id="canvas" width="0" height="0"></canvas>
     <p id="caption"></p>
+    <pre id="fields" hidden></pre>
 
     <div class="info">
       <strong>How this works</strong> (the Worker, <code>cdn-worker.js</code>):
       <pre><code>const CDN = "https://cdn.jsdelivr.net/npm";
-const { open, ClassID } = await import(`${CDN}/unity-asset-reader@2.0.0/+esm`);
-const { initTexture, decodeTexture2D } =
+const { open } = await import(`${CDN}/unity-asset-reader@2.0.0/+esm`);
+const { initTexture, isImage, decodeImage } =
   await import(`${CDN}/unity-asset-reader-texture@2.0.0/+esm`);
 // The decoder release the texture package imports; a Worker needs 1.2.3 or later (#149).
 await initTexture({ wasmPath: `${CDN}/texture2ddecoder-wasm@1.2.6/wasm` });
 
-// open(), not load(): it also unwraps a gzip-wrapped file.
-const env = await open([{ name: file.name, data: new Uint8Array(await file.arrayBuffer()) }]);
-for (const obj of env.objects) {
-  if (obj.type === ClassID.Texture2D) {
-    const { data, width, height } = await decodeTexture2D(obj.read()); // RGBA, top row first
-    // postMessage it to the page, which draws it:
-    // new ImageData(new Uint8ClampedArray(data.buffer), width, height)
+// Answer the page's messages; see the file for "get" and for errors.
+let env, assets;
+self.onmessage = async ({ data: { id, type, files, index } }) =&gt; {
+  if (type === "load") {
+    env = await open(files); // not load(): it also unwraps a gzip-wrapped file
+    assets = [...env.assets()];
+    self.postMessage({ id, result: { count: assets.length } });
+  } else if (type === "list") {
+    const rows = assets.map((a, index) =&gt; ({ index, name: a.name, isImage: isImage(a) }));
+    self.postMessage({ id, result: { assets: rows } });
+  } else if (type === "decode") {
+    const { rgba, width, height } = await decodeImage(assets[index]); // top row first
+    self.postMessage({ id, result: { rgba, width, height } }, [rgba.buffer]); // moved, not copied
   }
-}</code></pre>
+};</code></pre>
+      <code>cdn-worker.js</code> is written to be copied: it answers
+      <code>load</code>, <code>list</code>, <code>get</code> and
+      <code>decode</code> messages, which its first comment describes.
+      <br />
       Import maps do not apply inside a Worker, so the Worker imports jsDelivr's
       <code>/+esm</code> builds, which point the packages' own imports at the
       CDN too.
@@ -153,6 +165,7 @@ for (const obj of env.objects) {
       const table = document.getElementById("objects");
       const canvas = document.getElementById("canvas");
       const caption = document.getElementById("caption");
+      const fields = document.getElementById("fields");
 
       let worker;
       let nextId = 0;
@@ -178,7 +191,7 @@ for (const obj of env.objects) {
         return started;
       }
 
-      /** Ask the Worker to run one of its handlers; `transfer` moves buffers instead of copying. */
+      /** Send the Worker one of its messages; `transfer` moves buffers instead of copying. */
       function call(type, args, transfer = []) {
         worker ??= startWorker();
         const id = nextId++;
@@ -199,26 +212,45 @@ for (const obj of env.objects) {
         else td.textContent = content;
       }
 
-      function listObjects(objects) {
+      function button(text, onClick) {
+        const button = document.createElement("button");
+        button.textContent = text;
+        button.addEventListener("click", onClick);
+        return button;
+      }
+
+      function listAssets(assets) {
         const body = table.tBodies[0];
         body.replaceChildren();
-        for (const obj of objects) {
+        for (const { index, type, name, pathId, size, isImage } of assets) {
           const row = body.insertRow();
-          cell(row, String(obj.index));
-          cell(row, obj.className);
-          cell(row, obj.texture?.name ?? "");
-          cell(row, obj.pathId);
-          cell(row, obj.size.toLocaleString());
-          if (obj.texture === undefined) cell(row, "");
-          else if (obj.texture.error !== undefined) cell(row, obj.texture.error);
-          else {
-            const button = document.createElement("button");
-            button.textContent = "Show";
-            button.addEventListener("click", () => show(obj.index));
-            cell(row, button);
-          }
+          cell(row, String(index));
+          cell(row, type);
+          cell(row, name);
+          cell(row, pathId);
+          cell(row, size.toLocaleString());
+          cell(row, isImage ? button("Show", () => show(index)) : "");
+          cell(row, button("Fields", () => showFields(index)));
         }
         table.hidden = false;
+      }
+
+      /** JSON.stringify replacer: a bigint as a decimal string, bytes as their count. */
+      function readable(_key, value) {
+        if (typeof value === "bigint") return value.toString();
+        return ArrayBuffer.isView(value) ? `(${value.length} values)` : value;
+      }
+
+      async function showFields(index) {
+        setStatus("busy", "Reading...");
+        try {
+          const { type, name, data } = await call("get", { index });
+          fields.textContent = JSON.stringify(data, readable, 2);
+          fields.hidden = false;
+          setStatus("ready", `Read ${type} ${name}.`);
+        } catch (error) {
+          setStatus("error", error.message);
+        }
       }
 
       async function show(index) {
@@ -230,7 +262,7 @@ for (const obj of env.objects) {
           canvas.width = width;
           canvas.height = height;
           if (width > 0 && height > 0) {
-            const image = new ImageData(new Uint8ClampedArray(rgba), width, height);
+            const image = new ImageData(new Uint8ClampedArray(rgba.buffer), width, height);
             canvas.getContext("2d").putImageData(image, 0, 0);
           }
           // Small textures are scaled up, pixelated, to be visible.
@@ -252,15 +284,17 @@ for (const obj of env.objects) {
           const files = await Promise.all(
             picked.map(async (f) => ({ name: f.name, data: await f.arrayBuffer() })),
           );
-          const { objects } = await call(
+          await call(
             "load",
             { files },
             files.map((f) => f.data),
           );
+          const { assets } = await call("list");
           const ms = (performance.now() - started).toFixed(1);
-          listObjects(objects);
-          setStatus("ready", `${objects.length} objects in ${ms} ms.`);
-          const first = objects.find((obj) => obj.texture?.name !== undefined);
+          fields.hidden = true;
+          listAssets(assets);
+          setStatus("ready", `${assets.length} objects in ${ms} ms.`);
+          const first = assets.find((asset) => asset.isImage);
           if (first !== undefined) await show(first.index);
         } catch (error) {
           setStatus("error", error.message);
