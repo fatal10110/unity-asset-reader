@@ -137,7 +137,8 @@ Full JSDoc is in the bundled `index.d.ts`.
   - an optimized hierarchy: the Animator's `m_HasTransformHierarchy` false, or a skinned renderer
     with bind poses but no `m_Bones` (AssetStudio rebuilds those from the Avatar and
     `m_BoneNameHashes`);
-  - a skin glTF cannot hold (bones not one per bind pose, or outside the hierarchy);
+  - a skin glTF cannot hold: bones not one per bind pose, a bone outside the hierarchy, or a bone
+    listed twice with different bind poses (the error names its index);
   - a mesh without positions or triangles;
   - a humanoid clip of more than 65,536 samples (18 minutes at 60 per second);
 - `CorruptError` for indices past the data, or a cycle in the hierarchy or above the root.
@@ -208,8 +209,9 @@ What the file holds:
   root down (the ancestors' renderers are left out, as AssetStudio does), with `POSITION`, `NORMAL`
   and `TEXCOORD_0`. No materials, tangents, colours or other UV channels.
 - **Skins**: joints from the renderer's `m_Bones`, in order, inverse bind matrices from the mesh's
-  bind poses, `JOINTS_0` and `WEIGHTS_0` from its bone weights. A renderer without bones writes
-  its mesh unskinned when the mesh has no bind poses, and throws when it has some.
+  bind poses, `JOINTS_0` and `WEIGHTS_0` from its bone weights. A bone listed twice with equal bind
+  poses is one joint; a vertex weighted to both gets the sum of the weights. A renderer without
+  bones writes its mesh unskinned when the mesh has no bind poses, and throws when it has some.
 - **Blend shapes**: a morph target per channel, from its last (full weight) frame; glTF has no
   in-between frames. Weights are Unity's over that full weight, so 1 is the full shape.
 - **Animations**: `translation`, `rotation`, `scale` and blend shape `weights` channels.
