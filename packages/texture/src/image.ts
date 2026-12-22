@@ -217,7 +217,8 @@ export function isImage(asset: Asset): asset is ImageAsset {
  *   together; for a Sprite also what `decodeSprite`'s lookup throws (a
  *   pointer that is null or dangles, a texture or alpha texture of the wrong
  *   class, a sprite its atlas has no entry for, a `downscaleMultiplier` that
- *   resizes its texture to less than a pixel, a `textureRect` outside its
+ *   resizes its texture to less than a pixel or the sprite past
+ *   `decodeSprite`'s size cap, a `textureRect` outside its
  *   (resized) texture, a `Sprite` object packed into a 6000.6 atlas)
  * @throws {ResourceNotFoundError} for a Sprite whose texture, alpha texture
  *   or atlas is in a SerializedFile that is not loaded

@@ -45,7 +45,7 @@ export interface DecodeLayersOptions {
  *   build (kind `"texture platform"`: no upstream reads their console layout
  *   of a cubemap)
  * @throws {CorruptError} when the image data does not split into six faces,
- *   or a face is shorter than its levels need
+ *   a face has no pixels, or a face is shorter than its levels need
  * @example
  * await initTexture();
  * const [px, nx, py, ny, pz, nz] = await decodeCubemap(obj.read());
@@ -63,9 +63,8 @@ export async function decodeCubemap(
       "a Crunch Cubemap: no fixture shows how it stores its faces",
     );
   }
-  const faces = split(cubemap.imageData, 6, "Cubemap", "faces");
   const out: RgbaImage[] = [];
-  for (const face of faces) {
+  for (const face of split(cubemap, 6, "Cubemap", "faces")) {
     out.push(await decodeTexture2D({ ...cubemap, imageData: face }, { mip }));
   }
   return out;
@@ -86,7 +85,7 @@ export async function decodeCubemap(
  *   refuses (kind `"graphics format"`), and for a Switch, Xbox 360, PS4 or PS5
  *   build (kind `"texture platform"`)
  * @throws {CorruptError} when the image data does not split into `m_Depth`
- *   slices, or a slice is shorter than its levels need
+ *   slices, a slice has no pixels, or a slice is shorter than its levels need
  * @example
  * await initTexture();
  * const slices = await decodeTexture2DArray(obj.read(), { mip: 1 });
@@ -99,7 +98,7 @@ export async function decodeTexture2DArray(
   refusePlatform(array.platform, "Texture2DArray");
   const format = textureFormatOfGraphicsFormat(array.m_Format);
   const out: RgbaImage[] = [];
-  for (const slice of split(array.imageData, array.m_Depth, "Texture2DArray", "slices")) {
+  for (const slice of split(array, array.m_Depth, "Texture2DArray", "slices")) {
     const texture = {
       m_Width: array.m_Width,
       m_Height: array.m_Height,
@@ -230,13 +229,29 @@ function refusePlatform(platform: BuildTarget, owner: string): void {
   }
 }
 
-/** `data` cut into `count` equal parts, views (R7). */
-function split(data: Uint8Array, count: number, owner: string, what: string): Uint8Array[] {
+/**
+ * The image data cut into `count` equal parts, views (R7). They are made one
+ * at a time, so that a count the data cannot hold ends at the first part,
+ * which `decodeTexture2D` finds too short, and not after `count` views (#376).
+ */
+function* split(
+  { m_Width, m_Height, imageData: data }: CubemapData | Texture2DArrayData,
+  count: number,
+  owner: string,
+  what: string,
+): Generator<Uint8Array> {
   if (!Number.isInteger(count) || count < 1 || data.length % count !== 0) {
     throw new CorruptError(
       `${owner} image data is ${data.length} bytes, which does not split into ${count} ${what}`,
     );
   }
+  // Parts of no bytes or no pixels would decode to empty images, any number of them.
+  if (data.length === 0 || m_Width === 0 || m_Height === 0) {
+    throw new CorruptError(
+      `${owner} of ${count} ${what} of ${m_Width} x ${m_Height} pixels in ${data.length} bytes ` +
+        `of image data: its ${what} are empty`,
+    );
+  }
   const size = data.length / count;
-  return Array.from({ length: count }, (_, i) => data.subarray(i * size, (i + 1) * size));
+  for (let i = 0; i < count; i++) yield data.subarray(i * size, (i + 1) * size);
 }
