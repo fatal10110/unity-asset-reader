@@ -1002,36 +1002,38 @@ function usable(platform: number, type: number): boolean {
   );
 }
 
+/** `GetPlatformString`'s names. */
+const PLATFORM_NAMES: Readonly<Record<number, string>> = {
+  [Platform.GL]: "openGL",
+  [Platform.D3D9]: "d3d9",
+  [Platform.Xbox360]: "xbox360",
+  [Platform.PS3]: "ps3",
+  [Platform.D3D11]: "d3d11",
+  [Platform.GLES20]: "gles",
+  [Platform.NaCl]: "glesdesktop",
+  [Platform.Flash]: "flash",
+  [Platform.D3D11_9x]: "d3d11_9x",
+  [Platform.GLES3Plus]: "gles3",
+  [Platform.PSP2]: "psp2",
+  [Platform.PS4]: "ps4",
+  [Platform.XboxOne]: "xboxone",
+  [Platform.PSM]: "psm",
+  [Platform.Metal]: "metal",
+  [Platform.OpenGLCore]: "glcore",
+  [Platform.N3DS]: "n3ds",
+  [Platform.WiiU]: "wiiu",
+  [Platform.Vulkan]: "vulkan",
+  [Platform.Switch]: "switch",
+  [Platform.XboxOneD3D12]: "xboxone_d3d12",
+  [Platform.GameCoreXboxOne]: "xboxone",
+  [Platform.GameCoreScarlett]: "xbox_scarlett",
+  [Platform.PS5]: "ps5",
+  [Platform.PS5NGGC]: "ps5_nggc",
+};
+
 /** `GetPlatformString`. */
 function platformName(platform: number): string {
-  const names: Record<number, string> = {
-    [Platform.GL]: "openGL",
-    [Platform.D3D9]: "d3d9",
-    [Platform.Xbox360]: "xbox360",
-    [Platform.PS3]: "ps3",
-    [Platform.D3D11]: "d3d11",
-    [Platform.GLES20]: "gles",
-    [Platform.NaCl]: "glesdesktop",
-    [Platform.Flash]: "flash",
-    [Platform.D3D11_9x]: "d3d11_9x",
-    [Platform.GLES3Plus]: "gles3",
-    [Platform.PSP2]: "psp2",
-    [Platform.PS4]: "ps4",
-    [Platform.XboxOne]: "xboxone",
-    [Platform.PSM]: "psm",
-    [Platform.Metal]: "metal",
-    [Platform.OpenGLCore]: "glcore",
-    [Platform.N3DS]: "n3ds",
-    [Platform.WiiU]: "wiiu",
-    [Platform.Vulkan]: "vulkan",
-    [Platform.Switch]: "switch",
-    [Platform.XboxOneD3D12]: "xboxone_d3d12",
-    [Platform.GameCoreXboxOne]: "xboxone",
-    [Platform.GameCoreScarlett]: "xbox_scarlett",
-    [Platform.PS5]: "ps5",
-    [Platform.PS5NGGC]: "ps5_nggc",
-  };
-  return names[platform] ?? "unknown";
+  return PLATFORM_NAMES[platform] ?? "unknown";
 }
 
 /** `ConvertSerializedShaderState`: what differs from ShaderLab's defaults. */

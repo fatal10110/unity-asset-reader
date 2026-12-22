@@ -109,8 +109,14 @@ const CLASS_NAMES: Record<SpvType["kind"], string> = {
  * A C# cast of a type to one of `kinds` (`null` casts to anything): an
  * `InvalidCastException` for any other.
  */
-function cast(t: SpvType | null, to: string, ...kinds: SpvType["kind"][]): SpvType | null {
-  if (t === null || kinds.includes(t.kind)) return t;
+function cast<K extends SpvType["kind"]>(
+  t: SpvType | null,
+  to: string,
+  ...kinds: K[]
+): Extract<SpvType, { kind: K }> | null {
+  const isKind = (type: SpvType): type is Extract<SpvType, { kind: K }> =>
+    (kinds as string[]).includes(type.kind);
+  if (t === null || isKind(t)) return t;
   throw new DisassemblyError(
     `Unable to cast object of type 'SpirV.${CLASS_NAMES[t.kind]}' to type 'SpirV.${to}'.`,
   );
@@ -556,7 +562,6 @@ function resolve(instructions: Parsed[]): void {
       const member = operand(p, 1).value as number;
       const name = operand(p, 2).value as string;
       if (t === null) throw new DisassemblyError(NULL_REFERENCE);
-      if (t.kind !== "struct") continue; // unreachable: cast() checked it
       if (member >= t.names.length) throw new DisassemblyError(INDEX_OUT_OF_RANGE);
       t.names[member] = name;
     } else if (p.name === "OpName") {
