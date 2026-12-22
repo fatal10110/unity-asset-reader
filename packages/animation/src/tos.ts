@@ -1,6 +1,6 @@
 // Ported from AssetStudio.Utility/YAML/AnimationClipExtensions.cs (MIT, © Perfare / RazTools / Razviar)
 import {
-  CorruptError,
+  walk,
   type Animation,
   type AnimationClip,
   type Animator,
@@ -10,7 +10,7 @@ import {
   type GameObject,
   type ObjectReader,
   type PPtr,
-  type Transform,
+  type SceneNode,
 } from "unity-asset-reader";
 import { crc32 } from "./crc.js";
 
@@ -135,63 +135,29 @@ function avatarTOS(scene: Scene, avatar: ObjectReader): Map<number, string> {
 }
 
 /**
- * How many levels below its root a hierarchy may go. Each level is a recursive
- * call of the walks, so a deeper one would end in a stack overflow.
- */
-const MAX_HIERARCHY_DEPTH = 1024;
-
-/**
- * A GameObject's children, in `m_Children` order: each child Transform that
- * loads, with its GameObject. Shared by {@link buildTOS} and the glTF scene
- * export, so both walk the same hierarchy.
+ * A GameObject's hierarchy (core's `walk`) with each node's path: the names
+ * from the GameObject down joined with `/`, the GameObject itself `""`. Shared
+ * by {@link buildTOS} and the glTF scene export; reads through `scene`, so what
+ * a clip's lookup read is not read again for the next.
  *
- * In a Unity hierarchy a Transform has one parent, which lists it once. A walk
- * that reaches one again is in a cycle, or would repeat a whole subtree per
- * listing, so it ends in an error.
- *
- * @param visited the Transforms this walk reached before; the GameObject's and
- *   its children's are added
- * @param depth how many levels the GameObject is below the walk's root
- * @throws {CorruptError} when a child was reached before, or lies more than
- *   {@link MAX_HIERARCHY_DEPTH} levels deep
- * @throws {Error} when the GameObject has no Transform, where upstream throws
- *   `NullReferenceException`
+ * @throws {Error} / {CorruptError} as core's `walk` does: a GameObject without
+ *   a Transform, a cycle, a hierarchy that is too deep
  */
-export function children(
+export function* hierarchy(
   scene: Scene,
   go: ObjectReader,
-  visited: Set<ObjectReader>,
-  depth: number,
-): { go: ObjectReader; transform: ObjectReader }[] {
-  const transform = scene.component(go, CLASS.Transform);
-  if (!transform) throw new Error(`GameObject ${go.pathId} has no Transform`);
-  visited.add(transform);
-  const found: { go: ObjectReader; transform: ObjectReader }[] = [];
-  for (const childPtr of scene.read<Transform>(transform).m_Children) {
-    const childTransform = scene.tryGet(childPtr, transform, CLASS.Transform);
-    if (!childTransform) continue;
-    const child = scene.tryGet(
-      scene.read<Transform>(childTransform).m_GameObject,
-      childTransform,
-      CLASS.GameObject,
-    );
-    if (!child) continue;
-    if (visited.has(childTransform)) {
-      throw new CorruptError(
-        `Transform ${transform.pathId} in ${transform.fileName}: its child ` +
-          `${childTransform.pathId} is in the hierarchy already (a cycle, or a child listed twice)`,
-      );
+): Generator<{ node: SceneNode; path: string }, void, undefined> {
+  const paths = new Map<SceneNode, string>();
+  for (const node of walk(scene.env, go, { read: (obj) => scene.read(obj) })) {
+    const parentPath = node.parent && paths.get(node.parent);
+    let path = "";
+    if (node.parent) {
+      const name = scene.read<GameObject>(node.gameObject).m_Name;
+      path = parentPath ? `${parentPath}/${name}` : name;
     }
-    if (depth >= MAX_HIERARCHY_DEPTH) {
-      throw new CorruptError(
-        `Transform ${transform.pathId} in ${transform.fileName}: the hierarchy is over ` +
-          `${MAX_HIERARCHY_DEPTH} levels deep`,
-      );
-    }
-    visited.add(childTransform);
-    found.push({ go: child, transform: childTransform });
+    paths.set(node, path);
+    yield { node, path };
   }
-  return found;
 }
 
 /**
@@ -203,20 +169,13 @@ export function children(
  * @throws {Error} when a GameObject on the way has no Transform, where
  *   upstream throws `NullReferenceException`
  * @throws {CorruptError} when the hierarchy has a cycle or is too deep (see
- *   {@link children})
+ *   {@link hierarchy})
  */
 export function buildTOS(scene: Scene, go: ObjectReader): Map<number, string> {
   const tos = new Map<number, string>([[0, ""]]);
-  const visited = new Set<ObjectReader>();
-  const walk = (parent: ObjectReader, parentPath: string, depth: number) => {
-    for (const { go: child } of children(scene, parent, visited, depth)) {
-      const name = scene.read<GameObject>(child).m_Name;
-      const path = parentPath !== "" ? `${parentPath}/${name}` : name;
-      tos.set(crc32(path), path);
-      walk(child, path, depth + 1);
-    }
-  };
-  walk(go, "", 0);
+  for (const { node, path } of hierarchy(scene, go)) {
+    if (node.parent) tos.set(crc32(path), path);
+  }
   return tos;
 }
 

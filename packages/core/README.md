@@ -221,6 +221,26 @@ the file name to load, ...). A dangling pointer is a result, never an exception.
 `resolveOrThrow()` is the variant for a pointer that must lead somewhere (see
 [Loading](#loading)).
 
+### Walk a scene or prefab
+
+**`sceneRoots(env)`** lists the GameObjects at the top of every loaded hierarchy, and
+**`walk(env, root)`** goes through one, a parent before its children:
+
+```ts
+import { sceneRoots, walk, classIdName, type GameObject } from "unity-asset-reader";
+
+for (const root of sceneRoots(env)) {
+  for (const { gameObject, components } of walk(env, root)) {
+    const { m_Name } = gameObject.read<GameObject>();
+    console.log(m_Name, components.map((c) => classIdName(c.type)));
+  }
+}
+```
+
+- Each node also has its `transform` and its `parent` node.
+- A cycle, a child listed twice or more than 1024 levels throws a `CorruptError`.
+- A child or component whose object is not loaded is left out.
+
 ### Read objects at the low level
 
 Below `env.assets()` sit the unpacked files and the raw objects themselves:
@@ -717,6 +737,9 @@ bundled `index.d.ts`, so your editor shows it on hover. All of it is stable API 
 | `PPtr` | `{ m_FileID, m_PathID }`: a pointer as a type tree holds it |
 | `PPtrResolution` | What `env.resolve` returns: `found` with the object, or why not |
 | `resolveOrThrow(env, pptr, from, what, classId?)` | `env.resolve` for a pointer that must lead somewhere: the object, optionally checked to be of class `classId`, or an error naming the field (`what`): `ResourceNotFoundError` for a file not loaded, its message ending with the dependencies the `AssetBundle` of `from`'s bundle declares (`(this bundle declares dependencies: a, b)`) when there are any, `CorruptError` otherwise |
+| `sceneRoots(env)` | The `GameObject`s at the top of every loaded hierarchy ([details](#walk-a-scene-or-prefab)). `CorruptError` for a cycle in `m_Father` |
+| `walk(env, root, options?)` | Yields a `GameObject` and everything below it, depth first in `m_Children` order. `CorruptError` for a cycle, a child listed twice or more than 1024 levels |
+| `SceneNode`, `WalkOptions` | What `walk` yields: `{ gameObject, transform, components, parent }`; and its options: `{ read? }`, a function to read objects with instead of `obj.read()`, such as one that keeps what it read |
 
 ### Objects
 
