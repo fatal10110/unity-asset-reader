@@ -16,12 +16,16 @@
  */
 
 import { CorruptError, UnsupportedError } from "../errors.js";
+import { spend, type Budget } from "./budget.js";
 
 // The package compiles with `lib: ["ES2020"]` and no DOM types (R4), so the
 // WHATWG `DecompressionStream` is declared here by the members used.
 declare const DecompressionStream: new (format: "gzip" | "deflate") => {
   readonly readable: {
-    getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }> };
+    getReader(): {
+      read(): Promise<{ done: boolean; value?: Uint8Array }>;
+      cancel(): Promise<void>;
+    };
   };
   readonly writable: {
     getWriter(): { write(chunk: Uint8Array): Promise<void>; close(): Promise<void> };
@@ -47,6 +51,17 @@ const SKIPPED_HINT = "no sync browser-safe decoder is bundled; decompress the fi
  */
 export function gunzip(data: Uint8Array): Promise<Uint8Array> {
   return inflate(data, "gzip", "gzip");
+}
+
+/**
+ * {@link gunzip} for `open()`: counts the output against `budget` while it
+ * arrives, and stops the stream at the first chunk that does not fit.
+ *
+ * @throws {UnsupportedError} (as a rejection) when the output does not fit
+ * @throws {CorruptError} as {@link gunzip}
+ */
+export function gunzipWithin(data: Uint8Array, budget: Budget): Promise<Uint8Array> {
+  return inflate(data, "gzip", "gzip", budget);
 }
 
 /**
@@ -94,14 +109,18 @@ export function lzhamDecompress(_data: Uint8Array): never {
  *
  * The input is written while the output is read: the stream applies
  * backpressure, so writing everything first would stall on a large input.
+ *
+ * @param budget what the output is counted against; unlimited without one
  */
 async function inflate(
   data: Uint8Array,
   format: "gzip" | "deflate",
   label: string,
+  budget?: Budget,
 ): Promise<Uint8Array> {
   // Outside the `try`: a platform without the stream is not corrupt input.
   const stream = new DecompressionStream(format);
+  const reader = stream.readable.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
   try {
@@ -110,17 +129,22 @@ async function inflate(
     // A corrupt stream rejects the write side as well as the read side; the
     // read side reports it first, so this one must not go unhandled meanwhile.
     written.catch(() => {});
-    const reader = stream.readable.getReader();
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       if (value) {
+        if (budget) spend(budget, value.length);
         chunks.push(value);
         size += value.length;
       }
     }
     await written;
   } catch (cause) {
+    // Over the budget, which is not corruption: stop inflating the rest.
+    if (cause instanceof UnsupportedError) {
+      reader.cancel().catch(() => {});
+      throw cause;
+    }
     throw new CorruptError(
       `${label} stream of ${data.length} bytes failed to inflate: ${reason(cause)}`,
     );

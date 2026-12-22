@@ -8,10 +8,11 @@ import {
   type AssetType,
   type ContainerIndex,
 } from "./asset.js";
-import { readBundle } from "./bundle/BundleFile.js";
+import { readBundleWithin } from "./bundle/BundleFile.js";
 import { detectContainer, detectFileType, type FileType } from "./bundle/detect.js";
 import { readWebFile } from "./bundle/WebFile.js";
 import { resolvePPtr, type PPtr, type PPtrResolution } from "./classes/PPtr.js";
+import { readLimitOption, type Budget } from "./codec/budget.js";
 import { CorruptError, ResourceNotFoundError, UnsupportedError } from "./errors.js";
 import { SerializedFileFormatVersion as V } from "./serialized/FormatVersion.js";
 import { ObjectReader, setResourceReader } from "./serialized/ObjectReader.js";
@@ -120,6 +121,20 @@ export interface LoadOptions {
    * stripped too.
    */
   typeTrees?: Readonly<Record<string, readonly TypeTreeNodeData[]>>;
+  /**
+   * The most bytes one input may unpack to, 2147483647 by default (#374).
+   * Pass a lower one for files you do not trust: a bundle of a hundred bytes
+   * can declare gigabytes, and unpacking them blocks the thread.
+   *
+   * Counted per input, over everything unpacked from it: every gzip layer
+   * `open()` inflates, and every bundle, nested ones included, compressed or
+   * stored. There is no limit on several inputs together. A size a file
+   * declares is checked before it is allocated.
+   *
+   * A higher limit lets nested containers add up to more; one bundle still
+   * unpacks to at most 2147483647 bytes.
+   */
+  maxDecompressedBytes?: number;
 }
 
 /** One unpacked file, as {@link Env.files} yields it. */
@@ -422,25 +437,44 @@ export function containerOf(env: Env, object: ObjectReader): number | undefined 
  *   an `ArrayBuffer` is wrapped, never copied. Files without a name are
  *   called `"input <index>"`, which is fine for a bundle but not for a loose
  *   file whose name is looked up (see {@link LoadInput.name}).
- * @param options a fallback editor version for files that record none, and
- *   type trees for the MonoBehaviours of files built without them
+ * @param options a fallback editor version for files that record none, type
+ *   trees for the MonoBehaviours of files built without them, and a limit on
+ *   what one input may unpack to
  * @returns an {@link Env} whose `files` hold every unpacked file
  * @throws {TypeError} for an input that is neither bytes nor `{ name, data }`,
- *   a `unityVersion` that is not a string, or `typeTrees` that are not an
- *   object of node arrays with string and integer fields
+ *   a `unityVersion` that is not a string, `typeTrees` that are not an
+ *   object of node arrays with string and integer fields, or a
+ *   `maxDecompressedBytes` that is not a number
  * @throws {RangeError} for a `unityVersion` that is not `major.minor.patch`
  *   with an optional build suffix and custom postfix, or whose major version
  *   is 0; for a `typeTrees` key that is neither `"<assembly>:<class>"` nor a
  *   32-digit hex script id, an empty node list, or node levels that do not
- *   form one tree under a level-0 root
+ *   form one tree under a level-0 root; for a `maxDecompressedBytes` that is
+ *   not a whole number of bytes
  * @throws {UnsupportedError} for a container, compression type or nesting depth
  *   this library does not implement, its message naming the containers it was
- *   found under, outermost first; and for a gzip-wrapped input (`found`
- *   `"gzip"`), its message naming `open()` and `gunzip()`
+ *   found under, outermost first; for an input that unpacks to more than
+ *   `maxDecompressedBytes` (`kind` `"decompressed size"`); and for a
+ *   gzip-wrapped input (`found` `"gzip"`), its message naming `open()` and
+ *   `gunzip()`
  * @throws {CorruptError} when a file claims to be a container but does not hold
  *   together, named the same way
  */
 export function load(inputs: LoadSource | readonly LoadSource[], options: LoadOptions = {}): Env {
+  return loadWithin(inputs, options);
+}
+
+/**
+ * {@link load} for `open()`, which has already unpacked part of the inputs.
+ *
+ * @param budgets one per input, holding what its gzip layers took; without
+ *   them every input starts at 0
+ */
+export function loadWithin(
+  inputs: LoadSource | readonly LoadSource[],
+  options: LoadOptions,
+  budgets?: readonly Budget[],
+): Env {
   const { unityVersion, typeTrees } = options;
   if (unityVersion !== undefined) {
     if (typeof unityVersion !== "string") throw new TypeError("unityVersion must be a string");
@@ -449,11 +483,13 @@ export function load(inputs: LoadSource | readonly LoadSource[], options: LoadOp
     }
   }
   const supplied = typeTrees === undefined ? undefined : readTypeTreesOption(typeTrees);
+  const limit = readLimitOption(options.maxDecompressedBytes);
   const out: Collected = { files: [], serialized: [], byName: new Map(), lastContainer: 0 };
   const list: readonly LoadSource[] = isList(inputs) ? inputs : [inputs];
   list.forEach((input, index) => {
     const { name, data } = toInput(input, index);
-    ingest(name, data, 0, false, "", undefined, 0, out);
+    const budget = budgets?.[index] ?? { limit, used: 0 };
+    ingest(name, data, 0, false, "", undefined, 0, budget, out);
   });
 
   let index: EnvIndex | undefined;
@@ -731,6 +767,7 @@ function readEntry(
  * @param revision `unityRevision` of the bundle this file is a node of;
  *   `undefined` for an input and for a node of anything else
  * @param container the container this file came out of; 0 for an input
+ * @param budget what the input this file is or came from may still unpack to
  */
 function ingest(
   name: string,
@@ -740,10 +777,11 @@ function ingest(
   trail: string,
   revision: string | undefined,
   container: ContainerId,
+  budget: Budget,
   out: Collected,
 ): void {
   try {
-    openFile(name, data, depth, packed, trail, revision, container, out);
+    openFile(name, data, depth, packed, trail, revision, container, budget, out);
   } catch (error) {
     throw withSource(name, error);
   }
@@ -757,6 +795,7 @@ function ingest(
  *   caller, which is what decides how far a sniff may be trusted
  * @param revision as for {@link ingest}
  * @param container as for {@link ingest}
+ * @param budget as for {@link ingest}
  */
 function openFile(
   name: string,
@@ -766,6 +805,7 @@ function openFile(
   trail: string,
   revision: string | undefined,
   container: ContainerId,
+  budget: Budget,
   out: Collected,
 ): void {
   if (depth > MAX_DEPTH) {
@@ -814,16 +854,16 @@ function openFile(
     case "UnityWebData": {
       const own = ++out.lastContainer;
       for (const file of readWebFile(data).files) {
-        ingest(file.path, file.data, depth + 1, true, inner, undefined, own, out);
+        ingest(file.path, file.data, depth + 1, true, inner, undefined, own, budget, out);
       }
       return;
     }
     default: {
-      const bundle = readBundle(data);
+      const bundle = readBundleWithin(data, budget);
       const { unityRevision } = bundle.header;
       const own = ++out.lastContainer;
       for (const file of bundle.files) {
-        ingest(file.path, file.data, depth + 1, true, inner, unityRevision, own, out);
+        ingest(file.path, file.data, depth + 1, true, inner, unityRevision, own, budget, out);
       }
     }
   }
