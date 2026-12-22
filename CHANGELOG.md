@@ -158,6 +158,10 @@ versioning policy below explains when they ship in a minor version.
   `asset.release()`.
 - The `CorruptError` for a negative or impossibly large offset in a SerializedFile says "byte count"
   instead of "byte offset", as the one for a bundle does (#392).
+- **`load()` and `open()` accept a `Uint8Array` from another realm** (#462): one made in a Node `vm`
+  context or an iframe was refused as if it were not bytes, while an `ArrayBuffer` from there was
+  accepted. It is viewed through this realm's `Uint8Array`, over the same bytes. Other typed arrays
+  and `DataView` are still refused with a `TypeError`.
 
 ### 2.0.0 - 2026-11-26
 
