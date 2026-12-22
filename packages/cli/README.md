@@ -42,6 +42,30 @@ To read several bundles together, put them in one directory and pass the directo
 paths and glob patterns are refused. The loading is
 [`loadPath()`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/node/README.md)'s.
 
+### Files that cannot be read: `--skip-errors`
+
+One file that cannot be read, such as a `.zip` in the folder or a damaged bundle, fails the whole
+command. With `--skip-errors`, `ls`, `info`, `extract` and `dump` leave it out and go on with the
+others:
+
+```bash
+npx unity-asset-reader-cli ls build/ --skip-errors
+```
+
+```text
+left out: build/notes.zip: notes.zip: unsupported container: zip
+```
+
+- Each file left out is reported on standard error, with its path and the error. A file inside a
+  bundle is named by the bundle and its path in there: `ui.bundle: CAB-f04fab77212e693fb63bdad7458f66fe`.
+- The exit status is then 1, even when everything else worked. When nothing is left out, the flag
+  changes nothing.
+- An `AssetBundle` object that cannot be read is reported the same way, with its path id, by a
+  command that needs the container paths (`ls`, `extract --manifest`). The assets it lists have an
+  empty path.
+- The path you give still fails the command when it does not exist or cannot be listed.
+- `diff` refuses the flag: a file left out of one build would show up as removed or added assets.
+
 ## Commands
 
 ### `ls`: list the objects
@@ -201,10 +225,10 @@ npx unity-asset-reader-cli diff old/ new/
 ```
 
 ```text
-modified  Texture2D    assets/fixtures/diff/changed.png        +2048  m_Width,m_CompleteImageSize,m_TextureFormat,m_StreamData
-modified  AssetBundle  CAB-b6ec7271e16d6169fe23b363bfe34b24/1  0      m_PreloadTable,m_Container
-removed   Texture2D    assets/fixtures/diff/removed.png        -1216
-added     Texture2D    assets/fixtures/diff/added.png          +1216
+modified  Texture2D    assets/fixtures/diff/changed.png        +2048  old:2/-3296593717592453596,new:2/-3296593717592453596  m_Width,m_CompleteImageSize,m_TextureFormat,m_StreamData
+modified  AssetBundle  CAB-b6ec7271e16d6169fe23b363bfe34b24/1  0      old:2/1,new:2/1                                        m_PreloadTable,m_Container
+removed   Texture2D    assets/fixtures/diff/removed.png        -1216  old:2/4239150573417926503
+added     Texture2D    assets/fixtures/diff/added.png          +1216  new:2/-4259366202166429128
 ```
 
 Each side is one file or directory, read as above. The assets are matched up and compared by the
@@ -216,13 +240,19 @@ which says how. One line per asset that was added, removed or modified, with no 
 - its class;
 - its container path, or, for an asset without one, its file and path id as `<file>/<path id>`;
 - its size in the new build less its size in the old one, in bytes, streamed data included;
+- where each build holds it, as `old:<file index>/<path id>` and `new:<file index>/<path id>`, comma
+  separated: both for a modified asset, one for an added or removed one. The file index tells files
+  of the same name apart, and is that of `ls` on the same build. `old:2/-3296593717592453596` is
+  `dump old/ --file-index 2 --path-id -3296593717592453596`;
 - for a modified asset whose two sides have type trees, the top-level fields that differ, comma
   separated. Empty when only bytes no field shows differ.
 
 Two builds that do not differ print nothing. `--json` prints a JSON array of
-`{ change, type, name, path, file, pathId, sizeDelta, fields }` objects instead, with the path id
-as a decimal string, `path` `""` when the asset has none, as in `ls --json`, and `fields` left out
-where the line above has none to list.
+`{ change, type, name, path, file, pathId, sizeDelta, old, new, fields }` objects instead, with path
+ids as decimal strings, `path` `""` when the asset has none, as in `ls --json`, and `fields` left out
+where the line above has none to list. `old` and `new` are `{ fileIndex, pathId }`, left out for a
+build without the asset; `file` and `pathId` beside them are the new build's, except for a removed
+asset.
 
 `diff` has exit statuses of its own: 0 when the builds do not differ, 1 when they do, 2 on any
 error, so a script can test for changes as it would with the `diff` command.
@@ -236,7 +266,7 @@ error, so a script can test for changes as it would with the `diff` command.
 | Status | When |
 |---|---|
 | 0 | Done. Assets `extract` skips or does not support do not count as failures. |
-| 1 | The input could not be read, an asset failed, or an output file could not be written. |
+| 1 | The input could not be read, an asset failed, an output file could not be written, or [`--skip-errors`](#files-that-cannot-be-read---skip-errors) left something out. |
 | 2 | The command line is wrong: an unknown command, option or `--type` class, a missing `-o` or `--path-id`, several inputs. |
 
 `diff` is the exception:
