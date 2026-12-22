@@ -139,11 +139,13 @@ low-level `reader` and the `env` that loaded it.
   `"Other"` for the rest. Their name is in `typeName`.
 - A `switch (asset.type)` narrows `data`.
 - `env.assets("Texture2D", "Sprite")` keeps only those types, and narrows too.
-- Assets have no methods. What you can turn one into is a function that takes it.
+- What you can turn an asset into is a function that takes it. Its one method, `release()`,
+  [frees memory](#free-the-data-of-an-asset).
 
 ### Read an asset's name, path and data
 
-`name`, `path` and `data` are read when you first use them, then kept.
+`name`, `path` and `data` are read when you first use them, then kept (`data` until
+[`asset.release()`](#free-the-data-of-an-asset)).
 
 - **`name`** is `m_Name`, read only as far as that field (`""` for a class without one).
   - Without type trees, a `GameObject` is named from its header, and is `""` where the
@@ -170,6 +172,24 @@ Unity documentation still applies.
 - A field that only some Unity versions have is optional.
 - The low-level `obj.read()` keeps Unity's names. The `toXFields` functions
   (`toTexture2DFields(obj.read())`, ...) turn its result into the same shape as `asset.data`.
+
+### Free the data of an asset
+
+`asset.data` stays in memory as long as the `env` does. To go through many assets without holding
+the data of all of them, call **`asset.release()`** when you are done with one:
+
+```js
+for (const asset of env.assets("Mesh")) {
+  console.log(asset.name, asset.data.vertexCount);
+  asset.release();
+}
+```
+
+- The next `asset.data` reads the object again and returns a new object. Without a `release()`,
+  every access returns the same one.
+- What `asset.data` returned before stays valid; its memory is freed once your code drops it too.
+- `name` and `path` stay kept.
+- The bytes of the loaded files stay in memory. Drop the `env` to free them.
 
 ### Find an asset by its project path
 
