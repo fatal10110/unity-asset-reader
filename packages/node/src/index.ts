@@ -117,7 +117,8 @@ type Report = (failure: Failure) => void;
  *   - What cannot be listed, read, merged or inflated is reported while the
  *     files are read, before what `load()` reports; `env.errors` has the same
  *     order. A SerializedFile that does not parse is reported at the first
- *     access that parses it, as `load()` does.
+ *     access that parses it, and an `AssetBundle` object that cannot be read
+ *     at the first `get()`, `path` or `errors`, as `load()` does.
  *   - `fileOrDir` itself throws in every mode when it does not exist, is
  *     neither a file nor a directory, or is a directory that cannot be listed;
  *     so does a file's own directory.

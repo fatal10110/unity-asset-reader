@@ -233,17 +233,29 @@ function readName(reader: ObjectReader): string {
  *
  * @param assets every asset of the env, in `env.objects` order
  * @param resolve the env's `resolve`
- * @throws what reading an `AssetBundle` throws, with its file and path id
+ * @param skip called with each `AssetBundle` object that cannot be read and
+ *   the error, its entries then being left out; without it the first one throws
+ * @throws what reading an `AssetBundle` throws, with its file and path id,
+ *   unless `skip` is given; what `skip` throws
  */
 export function indexContainers(
   assets: readonly Asset[],
   resolve: (pptr: PPtr, from: ObjectReader) => PPtrResolution,
+  skip?: (bundle: ObjectReader, error: unknown) => void,
 ): ContainerIndex {
   const pathOf = new Map<ObjectReader, string>();
   const byPath = new Map<string, ObjectReader>();
   for (const bundle of assets) {
     if (bundle.type !== "AssetBundle") continue;
-    for (const [path, info] of bundle.data.container) {
+    let container;
+    try {
+      container = bundle.data.container;
+    } catch (error) {
+      if (!skip) throw error;
+      skip(bundle.reader, error);
+      continue;
+    }
+    for (const [path, info] of container) {
       const target = resolve(info.asset, bundle.reader);
       if (target.status !== "found") continue;
       if (!pathOf.has(target.object)) pathOf.set(target.object, path);

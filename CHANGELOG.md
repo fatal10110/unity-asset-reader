@@ -67,6 +67,9 @@ versioning policy below explains when they ship in a minor version.
   cannot be read, instead of failing every file loaded with it. `env.errors` lists the files left
   out, each with its name, the containers it came out of and the error. The default is still
   `"throw"`.
+  - An `AssetBundle` object that cannot be read is left out too (#433), instead of making
+    `env.get()` and `asset.path` throw for the assets of every file. They work without the paths it
+    lists, and `env.errors` lists the object with its `pathId`.
 - **A `.resS` or `.resource` input that starts like a gzip or zip file loads** (#383). `load()` and
   `open()` refused it because of two or four bytes that are asset data. So `open()` no longer
   unwraps gzip from a file with such a name; one named `.resS.gz` still is unwrapped.
@@ -659,7 +662,8 @@ First release. Peer: `unity-asset-reader@^1`; depends on `texture2ddecoder-wasm@
   (#385). `loadPath(path)` is now `load(readPath(path))` and behaves as before.
 - **`loadPath(fileOrDir, { onError })`** (#384): `"skip"` or a function leaves out a file or
   subfolder that cannot be read, instead of failing the whole call. `env.errors` lists what was left
-  out, each with its path on disk and the error. The default is still `"throw"`.
+  out, each with its path on disk and the error. The default is still `"throw"`. An `AssetBundle`
+  object that cannot be read is left out too, as with `load()` (#433).
 - **`loadPath()` and `readPath()` take `maxDecompressedBytes`** (#428), the most bytes one file may
   unpack to, over all its gzip layers and everything `load()` unpacks from it. Pass a low one for
   files you do not trust. A file over it throws an `UnsupportedError` (`kind`
