@@ -936,6 +936,13 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
   that failed unloaded the module another had loaded.
 - **The WASM bindings return their own copy of the output** instead of a view of freed memory, and
   copy input and output in bulk instead of byte by byte (#387).
+- **`engines.node` is `^20.19.0 || >=22.12.0`** (#388), the range CI tests. It said `>=14.0.0`,
+  but Node.js 18 cannot load the WASM glue, an ES module (`Cannot use 'import.meta' outside a
+  module`).
+- **The package exports `./wasm/*`** (#388), so a bundler can import `texture2ddecoder.wasm` and
+  the glue as URL assets, and `require.resolve()` finds them.
+- **Docs:** the snippet `texture2ddecoder-copy-wasm` prints and the `locateFile` example of
+  `initialize()` pass the `wasmPath` a browser requires (#388).
 
 ### 1.2.6 - 2026-10-16
 

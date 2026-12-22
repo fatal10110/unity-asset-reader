@@ -128,7 +128,7 @@ The `public/compressed_etc2_rgba_400x400.bin` file is a real 400x400 PNG image c
 
 ## Requirements
 
-- Node.js >= 14.0.0
+- Node.js 20.19+ or 22.12+
 - Modern browser with WebAssembly support
 
 ## Next Steps
