@@ -598,6 +598,16 @@ First release. Peer: `unity-asset-reader@^1`; depends on `texture2ddecoder-wasm@
 - **New: `readPath(fileOrDir)`** returns the files `loadPath()` would load, as `PathInput[]` (name,
   bytes with split parts merged and gzip unwrapped, number of split parts), without loading them
   (#385). `loadPath(path)` is now `load(readPath(path))` and behaves as before.
+- **`loadPath(fileOrDir, { onError })`** (#384): `"skip"` or a function leaves out a file or
+  subfolder that cannot be read, instead of failing the whole call. `env.errors` lists what was left
+  out, each with its path on disk and the error. The default is still `"throw"`.
+- **A `.resS` or `.resource` file that starts like a gzip file loads** (#384). `loadPath()` tried to
+  unwrap it because of two bytes that are asset data. One named `.resS.gz` is still unwrapped.
+- **A file of 2 GiB or more throws an `UnsupportedError`** (`kind` `"file size"`) that names the file
+  and the limit (#384), instead of Node's error without the name. Every other error names its file
+  too.
+- **A folder with more than about 120,000 files no longer overflows the stack** (#384).
+- Needs `unity-asset-reader` 2.1.0 (`onError`, `isResourceFileName()`).
 
 ### 2.0.0 - 2026-11-26
 
