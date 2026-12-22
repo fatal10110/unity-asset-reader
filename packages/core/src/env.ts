@@ -9,7 +9,7 @@ import {
   type ContainerIndex,
 } from "./asset.js";
 import { readBundleWithin } from "./bundle/BundleFile.js";
-import { detectContainer, detectFileType, type FileType } from "./bundle/detect.js";
+import { detectContainer, detectFileType, isResourceFileName, type FileType } from "./bundle/detect.js";
 import { readWebFile } from "./bundle/WebFile.js";
 import { resolvePPtr, type PPtr, type PPtrResolution } from "./classes/PPtr.js";
 import { readLimitOption, type Budget } from "./codec/budget.js";
@@ -826,8 +826,10 @@ function openFile(
   // hit this - `LoadBundleFile` caches every node that is not a SerializedFile
   // as an opaque resource stream and never dispatches on the sniff - and stock
   // Unity gzips whole files for web delivery, never a node inside a bundle, so
-  // nothing real is left unopened.
-  if (type === "resource" || (packed && !SIGNED_CONTAINERS.includes(type))) {
+  // nothing real is left unopened. An input whose name says it is a resource
+  // file is as opaque (#383).
+  const opaque = packed || isResourceFileName(name);
+  if (type === "resource" || (opaque && !SIGNED_CONTAINERS.includes(type))) {
     keep(name, data, type, trail, revision, container, out);
     return;
   }

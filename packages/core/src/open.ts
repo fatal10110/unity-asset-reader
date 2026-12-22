@@ -1,4 +1,4 @@
-import { detectFileType } from "./bundle/detect.js";
+import { detectFileType, isResourceFileName } from "./bundle/detect.js";
 import { readLimitOption, type Budget } from "./codec/budget.js";
 import { gunzipWithin } from "./codec/inflate.js";
 import {
@@ -132,6 +132,7 @@ async function unwrapGzip(
   data: Uint8Array,
   budget: Budget,
 ): Promise<Uint8Array> {
+  if (isResourceFileName(name)) return data;
   for (let depth = 1; detectFileType(data) === "gzip"; depth++) {
     try {
       // A gzip quine inflates to itself; this ends it the way `load()` ends

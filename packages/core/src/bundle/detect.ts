@@ -55,6 +55,20 @@ const SERIALIZED_MIN_LENGTH = 20;
 /** Format version 22+ moved size and offset to 64-bit fields, growing the header. */
 const SERIALIZED_LARGE_MIN_LENGTH = 48;
 
+/**
+ * Whether a file's name says it is a resource file: a `.resS` or `.resource`
+ * sidecar, ignoring case, as resource files are matched by name.
+ *
+ * Such a file is raw asset bytes, so a magic number of two or four bytes in
+ * front (gzip, zip) is chance and says nothing about it. `load()` and `open()`
+ * keep one as it is unless Unity's own signature is in it.
+ *
+ * @param name file name or path
+ */
+export function isResourceFileName(name: string): boolean {
+  return /\.(?:resS|resource)$/i.test(name);
+}
+
 function hasMagic(data: Uint8Array, magic: readonly number[], offset = 0): boolean {
   return (
     data.length >= offset + magic.length && magic.every((byte, i) => data[offset + i] === byte)
