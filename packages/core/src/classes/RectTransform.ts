@@ -4,8 +4,7 @@
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import { animationLayoutVersion } from "./animation.js";
 import { readEditorExtension } from "./EditorExtension.js";
-import type { Vector2 } from "./Material.js";
-import { assumingLayout, endOfObject } from "./Sprite.js";
+import { assumingLayout, endOfObject, readVector2, type Vector2 } from "./shared.js";
 import { readTransformFields, type Transform } from "./Transform.js";
 
 /**
@@ -61,8 +60,4 @@ export function readRectTransform(reader: ObjectReader): RectTransform {
   });
   // Every field was set above.
   return out as RectTransform;
-}
-
-function readVector2(reader: ObjectReader): Vector2 {
-  return { x: reader.readFloat32(), y: reader.readFloat32() };
 }

@@ -4,7 +4,7 @@ import type { ObjectReader } from "../serialized/ObjectReader.js";
 import { animationLayoutVersion } from "./animation.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
-import { assumingLayout, endOfObject, readArray } from "./Sprite.js";
+import { assumingLayout, endOfObject, readArray } from "./shared.js";
 
 /** One clip an override controller replaces (Unity's `AnimationClipOverride`). */
 export interface AnimationClipOverride {

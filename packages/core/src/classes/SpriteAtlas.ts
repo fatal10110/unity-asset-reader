@@ -2,34 +2,36 @@
 
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import { readCount } from "../serialized/TypeTree.js";
-import type { Rectf } from "./Font.js";
-import type { Vector2 } from "./Material.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
 import type { UnityVersion } from "../serialized/SerializedFile.js";
 import {
   assumingLayout,
   endOfObject,
-  isPatchFrom,
-  layoutVersion,
   readArray,
-  readBlendShapeData,
-  readBone,
   readGUID,
   readMatrix,
   readRectf,
-  readSecondaryTextures,
-  readSubMesh,
   readVector2,
   readVector4,
-  readVertexData,
-  type BlendShapeData,
   type GUID,
   type Matrix4x4,
+  type Rectf,
+  type Vector2,
+  type Vector4,
+} from "./shared.js";
+import {
+  isPatchFrom,
+  readBlendShapeData,
+  readBone,
+  readSecondaryTextures,
+  readSubMesh,
+  readVertexData,
+  spriteLayoutVersion,
+  type BlendShapeData,
   type SecondarySpriteTexture,
   type SpriteBone,
   type SubMesh,
-  type Vector4,
   type VertexData,
 } from "./Sprite.js";
 import { readStringField } from "./strings.js";
@@ -144,7 +146,7 @@ export interface SpriteAtlas extends NamedObject {
  *   field, with the version known; with it unknown, only inside `m_Name`
  */
 export function readSpriteAtlas(reader: ObjectReader): SpriteAtlas {
-  const version = layoutVersion(reader, "SpriteAtlas", 2017, 1);
+  const version = spriteLayoutVersion(reader, "SpriteAtlas", 2017, 1);
   // Filled in field order, so the keys come out in the order Unity wrote them.
   const out: Partial<SpriteAtlas> & NamedObject = readNamedObject(reader);
   assumingLayout(reader, "SpriteAtlas", () => readAtlasFields(reader, version, out));
@@ -225,7 +227,7 @@ function readInstanceData(reader: ObjectReader, version: UnityVersion): SpriteIn
   reader.align();
   out.m_VertexData = readVertexData(reader, version, owner);
   out.m_Bindpose = readArray(reader, owner, "m_Bindpose", readMatrix);
-  out.m_BlendShapes = readBlendShapeData(reader, version, owner);
+  out.m_BlendShapes = readBlendShapeData(reader, owner);
   out.spriteBones = readArray(reader, owner, "spriteBones", (r) =>
     readBone(r, version, owner, "spriteBones"),
   );

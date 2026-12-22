@@ -5,7 +5,6 @@ import type { UnityVersion } from "../serialized/SerializedFile.js";
 import { readCount } from "../serialized/TypeTree.js";
 import {
   animationLayoutVersion,
-  readBool,
   readFloat3,
   readFloat4,
   readFloats,
@@ -19,7 +18,7 @@ import {
 import type { PackedFloatVector, PackedIntVector } from "./Mesh.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
-import { assumingLayout, endOfObject, readArray, type AABB } from "./Sprite.js";
+import { assumingLayout, endOfObject, readArray, readBool, type AABB } from "./shared.js";
 import { readStringField } from "./strings.js";
 import { atLeast, patchFrom } from "./version.js";
 

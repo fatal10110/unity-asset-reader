@@ -1,21 +1,24 @@
 // Ported from AssetStudio/Classes/Material.cs (MIT, © Perfare / RazTools / Razviar)
 
-import { CorruptError, UnsupportedError } from "../errors.js";
+import { UnsupportedError } from "../errors.js";
 import { BuildTarget } from "../serialized/BuildTarget.js";
-import { SerializedFileFormatVersion as V } from "../serialized/FormatVersion.js";
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import type { UnityVersion } from "../serialized/SerializedFile.js";
-import { readCount } from "../serialized/TypeTree.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
+import {
+  assumingLayout,
+  endOfObject,
+  readArray,
+  readVector2,
+  refuse,
+  versionOr2019,
+  type Vector2,
+} from "./shared.js";
 import { readStringField } from "./strings.js";
 import { atLeast } from "./version.js";
 
-/** A 2D vector (upstream's `Vector2`; `Vector2f` in Unity's type trees). */
-export interface Vector2 {
-  x: number;
-  y: number;
-}
+export type { Vector2 } from "./shared.js";
 
 /**
  * A color (upstream's `Color`; `ColorRGBA` in Unity's type trees): linear
@@ -95,13 +98,6 @@ export interface Material extends NamedObject {
 }
 
 /**
- * What a file of unknown version and format 18 to 21 is read as: those
- * formats are Unity 2019.1 to 2019.4 (`SerializedFileFormatVersion`), and the
- * Material layout of Unity's type trees is the same from 2017.1 to 2020.1.0a12.
- */
-const UNITY_2019: UnityVersion = [2019, 4, 0, 0];
-
-/**
  * Read a `Material` from the object's first byte: every field Unity's own type
  * trees give for its version (as UnityPy's TPK data records them), in their
  * order. Upstream reads `m_Shader` and `m_SavedProperties` and skips the rest
@@ -154,7 +150,8 @@ const UNITY_2019: UnityVersion = [2019, 4, 0, 0];
  *   `m_Shader`, which every layout starts with
  */
 export function readMaterial(reader: ObjectReader): Material {
-  const version = layoutVersion(reader);
+  const version = versionOr2019(reader, "Material");
+  if (!atLeast(version, 3, 4)) throw refuse(reader, "no known Material layout before Unity 3.4");
   if (reader.platform === BuildTarget.NoTarget && atLeast(version, 2022, 1)) {
     throw new UnsupportedError(
       "build target",
@@ -166,24 +163,7 @@ export function readMaterial(reader: ObjectReader): Material {
   // Filled in field order, so the keys come out in the order Unity wrote them.
   const out: Partial<Material> & NamedObject = readNamedObject(reader);
   out.m_Shader = readPPtr(reader);
-  // #36 rule, as for AssetBundle's readUnversionedTail: with the layout assumed
-  // (an unknown version, which layoutVersion let through only for formats 18
-  // to 21), a misfit past the fields every layout shares means "not 2019's
-  // layout", which the file cannot tell apart from corruption.
-  if (reader.version.every((part) => part === 0)) {
-    try {
-      readFields(reader, version, out);
-    } catch (error) {
-      if (!(error instanceof CorruptError)) throw error;
-      throw refuse(
-        reader,
-        `the object does not fit 2019's Material layout, the only one formats 18 to 21 allow ` +
-          `(${error.message})`,
-      );
-    }
-  } else {
-    readFields(reader, version, out);
-  }
+  assumingLayout(reader, "Material", () => readFields(reader, version, out));
   // Every required field was set above.
   return out as Material;
 }
@@ -215,7 +195,7 @@ function readFields(reader: ObjectReader, version: UnityVersion, out: Partial<Ma
   }
   if (atLeast(version, 4, 3)) out.m_CustomRenderQueue = reader.readInt32();
   if (atLeast(version, 5, 1)) {
-    out.stringTagMap = readArray(reader, "stringTagMap", (r): [string, string] => [
+    out.stringTagMap = readArray(reader, "Material", "stringTagMap", (r): [string, string] => [
       readStringField(r, "Material", "stringTagMap tag"),
       readStringField(r, "Material", "stringTagMap value"),
     ]);
@@ -225,62 +205,34 @@ function readFields(reader: ObjectReader, version: UnityVersion, out: Partial<Ma
   }
   out.m_SavedProperties = readPropertySheet(reader, version);
   if (atLeast(version, 2020, 1)) {
-    out.m_BuildTextureStacks = readArray(reader, "m_BuildTextureStacks", (r) => ({
+    out.m_BuildTextureStacks = readArray(reader, "Material", "m_BuildTextureStacks", (r) => ({
       groupName: readStringField(r, "Material", "m_BuildTextureStacks groupName"),
       itemName: readStringField(r, "Material", "m_BuildTextureStacks itemName"),
     }));
   }
 
-  if (reader.remaining !== 0) {
-    throw new CorruptError(
-      `Material ${reader.pathId} ends at ${reader.position} of its ${reader.byteSize} bytes`,
-    );
-  }
-}
-
-/**
- * The version whose layout the object has: the file's own, or 2019's for an
- * unknown version in a format only 2019 writes (see `readMaterial`).
- *
- * @throws {UnsupportedError} when no layout can be picked
- */
-function layoutVersion(reader: ObjectReader): UnityVersion {
-  const { version, format } = reader;
-  // Rule for version-gated class readers (#36, amended on #123/#126): an
-  // unknown version is read only where the layout is certain without it.
-  if (version.every((part) => part === 0)) {
-    if (format >= V.RefactorShareableTypeTreeData && format <= V.StoresTypeDependencies) {
-      return UNITY_2019;
-    }
-    throw refuse(
-      reader,
-      `a Material's layout depends on the Unity version, which this format ${format} file ` +
-        "does not record, and its bytes cannot decide it",
-    );
-  }
-  if (!atLeast(version, 3, 4)) throw refuse(reader, "no known Material layout before Unity 3.4");
-  return version;
+  endOfObject(reader, "Material");
 }
 
 /** The property sheet: texture slots, then (2021.1+) ints, floats and colors. */
 function readPropertySheet(reader: ObjectReader, version: UnityVersion): UnityPropertySheet {
   // Filled in field order, so the keys come out in the order Unity wrote them.
   const out: Partial<UnityPropertySheet> = {};
-  out.m_TexEnvs = readArray(reader, "m_TexEnvs", (r): [string, UnityTexEnv] => [
+  out.m_TexEnvs = readArray(reader, "Material", "m_TexEnvs", (r): [string, UnityTexEnv] => [
     readName(r, "m_TexEnvs"),
     { m_Texture: readPPtr(r), m_Scale: readVector2(r), m_Offset: readVector2(r) },
   ]);
   if (atLeast(version, 2021, 1)) {
-    out.m_Ints = readArray(reader, "m_Ints", (r): [string, number] => [
+    out.m_Ints = readArray(reader, "Material", "m_Ints", (r): [string, number] => [
       readName(r, "m_Ints"),
       r.readInt32(),
     ]);
   }
-  out.m_Floats = readArray(reader, "m_Floats", (r): [string, number] => [
+  out.m_Floats = readArray(reader, "Material", "m_Floats", (r): [string, number] => [
     readName(r, "m_Floats"),
     r.readFloat32(),
   ]);
-  out.m_Colors = readArray(reader, "m_Colors", (r): [string, Color] => [
+  out.m_Colors = readArray(reader, "Material", "m_Colors", (r): [string, Color] => [
     readName(r, "m_Colors"),
     { r: r.readFloat32(), g: r.readFloat32(), b: r.readFloat32(), a: r.readFloat32() },
   ]);
@@ -296,25 +248,9 @@ function readName(reader: ObjectReader, what: string): string {
   return readStringField(reader, "Material", `${what} name`);
 }
 
-function readVector2(reader: ObjectReader): Vector2 {
-  return { x: reader.readFloat32(), y: reader.readFloat32() };
-}
-
 /** A `vector<string>`. */
 function readStrings(reader: ObjectReader, what: string): string[] {
-  return readArray(reader, what, (r) => readStringField(r, "Material", `${what} element`));
-}
-
-/** An `Int32` count, then that many elements. */
-function readArray<T>(reader: ObjectReader, what: string, element: (r: ObjectReader) => T): T[] {
-  const count = readCount(reader, `Material ${reader.pathId} ${what}`);
-  const out: T[] = [];
-  for (let i = 0; i < count; i++) out.push(element(reader));
-  return out;
-}
-
-/** Refuse a version this reader has no layout for, naming the file's own version string. */
-function refuse(reader: ObjectReader, why: string): UnsupportedError {
-  const hint = `object ${reader.pathId}: ${why}`;
-  return new UnsupportedError("Unity version", reader.unityVersion, hint);
+  return readArray(reader, "Material", what, (r) =>
+    readStringField(r, "Material", `${what} element`),
+  );
 }

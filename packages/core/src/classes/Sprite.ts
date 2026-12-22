@@ -1,35 +1,36 @@
 // Ported from AssetStudio/Classes/Sprite.cs (MIT, © Perfare / RazTools / Razviar)
 // Ported from AssetStudio/Classes/Mesh.cs (MIT, © Perfare / RazTools / Razviar)
 
-import { CorruptError, UnsupportedError } from "../errors.js";
-import { BuildTarget } from "../serialized/BuildTarget.js";
-import { SerializedFileFormatVersion as V } from "../serialized/FormatVersion.js";
 import type { ObjectReader, Quaternion, Vector3 } from "../serialized/ObjectReader.js";
 import type { UnityVersion } from "../serialized/SerializedFile.js";
 import { readCount } from "../serialized/TypeTree.js";
-import type { Rectf } from "./Font.js";
-import type { Vector2 } from "./Material.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
+import {
+  assumingLayout,
+  endOfObject,
+  layoutVersion,
+  readArray,
+  readBool,
+  readGUID,
+  readMatrix,
+  readRectf,
+  readVector2,
+  readVector3,
+  readVector4,
+  refuse,
+  versionOr2019,
+  type AABB,
+  type GUID,
+  type Matrix4x4,
+  type Rectf,
+  type Vector2,
+  type Vector4,
+} from "./shared.js";
 import { readStringField } from "./strings.js";
 import { atLeast } from "./version.js";
 
-/** Four floats (Unity's `Vector4f`). */
-export interface Vector4 {
-  x: number;
-  y: number;
-  z: number;
-  w: number;
-}
-
-/**
- * A GUID in the shape `readTypeTree()` gives it: four `UInt32` words, keyed
- * `"data[0]"` to `"data[3]"` in that order.
- */
-export type GUID = { [word: `data[${number}]`]: number };
-
-/** A 4x4 matrix (Unity's `Matrix4x4f`), keyed `e00` to `e33`, row by row. */
-export type Matrix4x4 = { [element in `e${0 | 1 | 2 | 3}${0 | 1 | 2 | 3}`]: number };
+export type { AABB, GUID, Matrix4x4, Vector4 } from "./shared.js";
 
 /** One texture a sprite adds to its main one (Unity's `SecondarySpriteTexture`). */
 export interface SecondarySpriteTexture {
@@ -43,12 +44,6 @@ export interface SpriteVertex {
   pos: Vector3;
   /** Unity 4.3 only. */
   uv?: Vector2;
-}
-
-/** A bounding box (Unity's `AABB`): its centre and half its size. */
-export interface AABB {
-  m_Center: Vector3;
-  m_Extent: Vector3;
 }
 
 /** A run of a mesh's index buffer (Unity's `SubMesh`). */
@@ -291,7 +286,7 @@ export const SpritePackingRotation = {
  *   field, with the version known; with it unknown, only inside `m_Name`
  */
 export function readSprite(reader: ObjectReader): Sprite {
-  const version = layoutVersion(reader, "Sprite", 4, 3);
+  const version = spriteLayoutVersion(reader, "Sprite", 4, 3);
   // Filled in field order, so the keys come out in the order Unity wrote them.
   const out: Partial<Sprite> & NamedObject = readNamedObject(reader);
   assumingLayout(reader, "Sprite", () => readSpriteFields(reader, version, out));
@@ -367,7 +362,7 @@ function readSpriteRenderData(reader: ObjectReader, version: UnityVersion): Spri
       out.m_SourceSkin = readArray(reader, "Sprite", "m_SourceSkin", readBoneWeights);
     }
   }
-  if (atLeast(version, 6000, 5)) out.m_BlendShapes = readBlendShapeData(reader, version, "Sprite");
+  if (atLeast(version, 6000, 5)) out.m_BlendShapes = readBlendShapeData(reader, "Sprite");
   out.textureRect = readRectf(reader);
   out.textureRectOffset = readVector2(reader);
   // 5.4.6+, 5.5.3+ and 5.6+ (TPK; upstream reads it from 5.6 only).
@@ -385,10 +380,10 @@ function readSpriteRenderData(reader: ObjectReader, version: UnityVersion): Spri
   return out as SpriteRenderData;
 }
 
-/** Upstream `SpriteVertex(ObjectReader)`: the position is a Vector3 as `readVector3` reads it. */
+/** Upstream `SpriteVertex(ObjectReader)`, for the versions a sprite has one (before 5.6). */
 function readSpriteVertex(reader: ObjectReader, version: UnityVersion): SpriteVertex {
   // Upstream `Sprite.cs:70`: four floats before 5.4 (see readSprite's ponytail).
-  const pos = reader.readVector3();
+  const pos = readVector3(reader, atLeast(version, 5, 4) ? 3 : 4);
   // 4.3 and down.
   return atLeast(version, 4, 5) ? { pos } : { pos, uv: readVector2(reader) };
 }
@@ -407,7 +402,7 @@ export function readSubMesh(reader: ObjectReader, version: UnityVersion): SubMes
   if (atLeast(version, 2017, 3)) out.baseVertex = reader.readUInt32();
   out.firstVertex = reader.readUInt32();
   out.vertexCount = reader.readUInt32();
-  out.localAABB = { m_Center: vector3(reader, version), m_Extent: vector3(reader, version) };
+  out.localAABB = { m_Center: readVector3(reader, 3), m_Extent: readVector3(reader, 3) };
   return out as SubMesh;
 }
 
@@ -437,17 +432,6 @@ export function readVertexData(
   return out as VertexData;
 }
 
-/** A `Matrix4x4f`, `e00` to `e33`. Internal: shared with `SpriteAtlas.ts` and `Mesh.ts`. */
-export function readMatrix(reader: ObjectReader): Matrix4x4 {
-  const out: Partial<Matrix4x4> = {};
-  for (let row = 0; row < 4; row++) {
-    for (let column = 0; column < 4; column++) {
-      out[`e${row}${column}` as keyof Matrix4x4] = reader.readFloat32();
-    }
-  }
-  return out as Matrix4x4;
-}
-
 /** Upstream `BoneWeights4(ObjectReader)`. */
 function readBoneWeights(reader: ObjectReader): BoneWeights4 {
   return {
@@ -463,8 +447,8 @@ function readBoneWeights(reader: ObjectReader): BoneWeights4 {
 }
 
 /**
- * Upstream `BlendShapeData(ObjectReader)`, as Unity 4.3 and later write it: a
- * sprite's from 6000.5, a mesh's `m_Shapes`. Internal: shared with
+ * Upstream `BlendShapeData(ObjectReader)`: a sprite's from 6000.5, a mesh's
+ * `m_Shapes` from 2019.1, the floor of its reader. Internal: shared with
  * `SpriteAtlas.ts` and `Mesh.ts`.
  *
  * @param owner the class, for error messages
@@ -472,15 +456,14 @@ function readBoneWeights(reader: ObjectReader): BoneWeights4 {
  */
 export function readBlendShapeData(
   reader: ObjectReader,
-  version: UnityVersion,
   owner: string,
   field = "m_BlendShapes",
 ): BlendShapeData {
   const out: BlendShapeData = {
     vertices: readArray(reader, owner, `${field} vertices`, (r) => ({
-      vertex: vector3(r, version),
-      normal: vector3(r, version),
-      tangent: vector3(r, version),
+      vertex: readVector3(r, 3),
+      normal: readVector3(r, 3),
+      tangent: readVector3(r, 3),
       index: r.readUInt32(),
     })),
     shapes: readArray(reader, owner, `${field} shapes`, (r) => {
@@ -521,7 +504,7 @@ export function readBone(
   const v2021 = atLeast(version, 2021, 1);
   const out: Partial<SpriteBone> = { name: readStringField(reader, owner, `${field} name`) };
   if (v2021) out.guid = readStringField(reader, owner, `${field} guid`);
-  out.position = vector3(reader, version);
+  out.position = readVector3(reader, 3);
   out.rotation = {
     x: reader.readFloat32(),
     y: reader.readFloat32(),
@@ -549,59 +532,6 @@ export function readSecondaryTextures(
   }));
 }
 
-/** A `Rectf`. Internal: shared with `SpriteAtlas.ts`. */
-export function readRectf(reader: ObjectReader): Rectf {
-  return {
-    x: reader.readFloat32(),
-    y: reader.readFloat32(),
-    width: reader.readFloat32(),
-    height: reader.readFloat32(),
-  };
-}
-
-/** A `Vector2f`. Internal: shared with `SpriteAtlas.ts`. */
-export function readVector2(reader: ObjectReader): Vector2 {
-  return { x: reader.readFloat32(), y: reader.readFloat32() };
-}
-
-/** A `Vector4f`. Internal: shared with `SpriteAtlas.ts`. */
-export function readVector4(reader: ObjectReader): Vector4 {
-  return {
-    x: reader.readFloat32(),
-    y: reader.readFloat32(),
-    z: reader.readFloat32(),
-    w: reader.readFloat32(),
-  };
-}
-
-/**
- * A `GUID`: four `UInt32` words. Internal: shared with `SpriteAtlas.ts` and
- * `Shader.ts`.
- */
-export function readGUID(reader: ObjectReader): GUID {
-  const out: GUID = {};
-  for (let i = 0; i < 4; i++) out[`data[${i}]`] = reader.readUInt32();
-  return out;
-}
-
-/**
- * An `Int32` count, then that many elements. Internal: shared with
- * `SpriteAtlas.ts`, `Mesh.ts` and `Shader.ts`.
- *
- * @throws {CorruptError} when the count is negative or larger than the bytes left
- */
-export function readArray<T>(
-  reader: ObjectReader,
-  owner: string,
-  what: string,
-  element: (r: ObjectReader) => T,
-): T[] {
-  const count = readCount(reader, `${owner} ${reader.pathId} ${what}`);
-  const out: T[] = [];
-  for (let i = 0; i < count; i++) out.push(element(reader));
-  return out;
-}
-
 /**
  * Whether the version is `major.minor.patch` patch release `p<build>` or any
  * later release, as upstream's `IsPatch` gates put it (`5.4.1p3 and up`).
@@ -619,114 +549,21 @@ export function isPatchFrom(
 }
 
 /**
- * What a file of unknown version and format 18 to 21 is read as: those formats
- * are Unity 2019.1 to 2019.4 (`SerializedFileFormatVersion`), and Unity's type
- * trees give one Sprite layout from 2019.1.0a10 to 2021.1.0a2, one
- * SpriteAtlas layout from 2017.2.0b9 to 2020.2.0a7 and one Mesh layout from
- * 2019.1.0a10 to 2020.1.0a19.
- */
-const UNITY_2019: UnityVersion = [2019, 4, 0, 0];
-
-/**
- * The version whose layout the object has, after the refusals every sprite
- * class reader shares: the file's own, or 2019's for an unknown version in a
- * format only 2019 writes (rule for version-stripped files, #36, as amended;
- * the same choice as `readMaterial`'s). Internal: shared with `SpriteAtlas.ts`
- * and `Mesh.ts`.
+ * `layoutVersion`, with the refusal of a version before the class existed
+ * ahead of it. Internal: shared with `SpriteAtlas.ts`.
  *
  * @param major the first Unity version that has the class, with `minor`
- * @throws {UnsupportedError} of kind `"Unity version"` for an unknown version
- *   in any other format, or one before the class existed; of kind
- *   `"build target"` for an editor file
+ * @throws {UnsupportedError} of kind `"Unity version"` before `major.minor`,
+ *   and as `layoutVersion` does
  */
-export function layoutVersion(
+export function spriteLayoutVersion(
   reader: ObjectReader,
   owner: string,
   major: number,
   minor: number,
 ): UnityVersion {
-  let { version } = reader;
-  const { format } = reader;
-  if (version.every((part) => part === 0)) {
-    if (format < V.RefactorShareableTypeTreeData || format > V.StoresTypeDependencies) {
-      throw new UnsupportedError(
-        "Unity version",
-        reader.unityVersion,
-        `object ${reader.pathId}: a ${owner}'s layout depends on the Unity version, which ` +
-          `this format ${format} file does not record, and its bytes cannot decide it`,
-      );
-    }
-    version = UNITY_2019;
-  } else if (!atLeast(version, major, minor)) {
-    throw new UnsupportedError(
-      "Unity version",
-      reader.unityVersion,
-      `object ${reader.pathId}: Unity has no ${owner} before ${major}.${minor}`,
-    );
+  if (!atLeast(versionOr2019(reader, owner), major, minor)) {
+    throw refuse(reader, `Unity has no ${owner} before ${major}.${minor}`);
   }
-  if (reader.platform === BuildTarget.NoTarget) {
-    throw new UnsupportedError(
-      "build target",
-      "NoTarget",
-      `object ${reader.pathId}: an editor file's ${owner} holds editor-only fields`,
-    );
-  }
-  return version;
-}
-
-/**
- * Run `read`, which reads the fields after `m_Name`. With the file's version
- * unknown the layout is only assumed (see {@link layoutVersion}), so a misfit
- * there means "not 2019's layout", which the file cannot tell apart from
- * corruption: it is refused, as `readMaterial` does. Internal: shared with
- * `SpriteAtlas.ts` and `Mesh.ts`.
- *
- * @throws {UnsupportedError} of kind `"Unity version"` for such a misfit
- * @throws {CorruptError} what `read` throws, with the version known
- */
-export function assumingLayout(reader: ObjectReader, owner: string, read: () => void): void {
-  if (!reader.version.every((part) => part === 0)) {
-    read();
-    return;
-  }
-  try {
-    read();
-  } catch (error) {
-    if (!(error instanceof CorruptError)) throw error;
-    throw new UnsupportedError(
-      "Unity version",
-      reader.unityVersion,
-      `object ${reader.pathId}: the object does not fit 2019's ${owner} layout, the only ` +
-        `one formats 18 to 21 allow (${error.message})`,
-    );
-  }
-}
-
-/**
- * A Vector3 as `ObjectReader.readVector3` reads it for `version`: three floats
- * from 5.4 on. The version is the file's own or, for a stripped file, 2019's,
- * which `readVector3`, going by the file's `[0, 0, 0, 0]`, would take for pre-5.4.
- */
-function vector3(reader: ObjectReader, version: UnityVersion): Vector3 {
-  if (version === reader.version) return reader.readVector3();
-  return { x: reader.readFloat32(), y: reader.readFloat32(), z: reader.readFloat32() };
-}
-
-/**
- * The end-of-object check. Internal: shared with `SpriteAtlas.ts`, `Mesh.ts`
- * and `Shader.ts`.
- *
- * @throws {CorruptError} when bytes are left over after the last field
- */
-export function endOfObject(reader: ObjectReader, owner: string): void {
-  if (reader.remaining !== 0) {
-    throw new CorruptError(
-      `${owner} ${reader.pathId} ends at ${reader.position} of its ${reader.byteSize} bytes`,
-    );
-  }
-}
-
-/** A one-byte bool, as Unity writes it. */
-function readBool(reader: ObjectReader): boolean {
-  return reader.readUInt8() !== 0;
+  return layoutVersion(reader, owner);
 }

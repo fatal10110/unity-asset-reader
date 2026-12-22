@@ -1,15 +1,25 @@
 // Ported from AssetStudio/Classes/Shader.cs (MIT, © Perfare / RazTools / Razviar)
 
-import { CorruptError, UnsupportedError } from "../errors.js";
+import { UnsupportedError } from "../errors.js";
 import { BuildTarget } from "../serialized/BuildTarget.js";
 import { SerializedFileFormatVersion as V } from "../serialized/FormatVersion.js";
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import type { UnityVersion } from "../serialized/SerializedFile.js";
 import { readCount } from "../serialized/TypeTree.js";
-import { readHash128, type Hash128 } from "./MonoScript.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
-import { endOfObject, readArray, readGUID, type GUID } from "./Sprite.js";
+import {
+  assumingFit,
+  endOfObject,
+  readArray,
+  readBool,
+  readGUID,
+  readHash128,
+  refuse,
+  versionOr2019,
+  type GUID,
+  type Hash128,
+} from "./shared.js";
 import { readStringField } from "./strings.js";
 import { atLeast } from "./version.js";
 
@@ -465,25 +475,12 @@ export interface Shader extends NamedObject {
  *   field, with the version known; with it unknown, only inside `m_Name`
  */
 export function readShader(reader: ObjectReader): Shader {
-  const version = layoutVersion(reader);
+  const version = shaderLayoutVersion(reader);
   // Filled in field order, so the keys come out in the order Unity wrote them.
   const out: Partial<Shader> & NamedObject = readNamedObject(reader);
-  if (!reader.version.every((part) => part === 0)) {
-    readFields(reader, version, out);
-  } else {
-    // #36 rule, as readMaterial: with the layout assumed, a misfit means
-    // "not 2019's layout", which the file cannot tell apart from corruption.
-    try {
-      readFields(reader, version, out);
-    } catch (error) {
-      if (!(error instanceof CorruptError)) throw error;
-      throw refuse(
-        reader,
-        `the object does not fit 2019's Shader layout, the only one format 21 allows ` +
-          `(${error.message})`,
-      );
-    }
-  }
+  assumingFit(reader, "2019's Shader layout, the only one format 21 allows", () =>
+    readFields(reader, version, out),
+  );
   // Every required field was set above.
   return out as Shader;
 }
@@ -508,7 +505,7 @@ function readFields(reader: ObjectReader, v: UnityVersion, out: Partial<Shader>)
     readString(r, "m_NonModifiableTextures name"),
     readPPtr(r),
   ]);
-  out.m_ShaderIsBaked = readBool(reader, true);
+  out.m_ShaderIsBaked = readAlignedBool(reader);
   if (atLeast(v, 6000, 0)) out.m_AssetGUID = readGUID(reader);
   if (atLeast(v, 6000, 3)) out.m_AssetLocalIdentifierInFile = reader.readInt64();
   endOfObject(reader, "Shader");
@@ -520,19 +517,9 @@ function readFields(reader: ObjectReader, v: UnityVersion, out: Partial<Shader>)
  *
  * @throws {UnsupportedError} when no layout can be picked, or for an editor file
  */
-function layoutVersion(reader: ObjectReader): UnityVersion {
-  const { version, format } = reader;
-  let layout = version;
-  if (version.every((part) => part === 0)) {
-    if (format !== V.StoresTypeDependencies) {
-      throw refuse(
-        reader,
-        `a Shader's layout depends on the Unity version, which this format ${format} file ` +
-          "does not record, and its bytes cannot decide it",
-      );
-    }
-    layout = [2019, 4, 0, 0];
-  } else if (!atLeast(version, 2019, 1)) {
+function shaderLayoutVersion(reader: ObjectReader): UnityVersion {
+  const version = versionOr2019(reader, "Shader", V.StoresTypeDependencies);
+  if (!atLeast(version, 2019, 1)) {
     // Plan revision 2026-10-16 (§4 M2): nothing older than Unity 2019 is supported.
     throw refuse(reader, "Shaders before Unity 2019.1 are not supported");
   }
@@ -543,7 +530,7 @@ function layoutVersion(reader: ObjectReader): UnityVersion {
       `object ${reader.pathId}: an editor file's Shader has another layout`,
     );
   }
-  return layout;
+  return version;
 }
 
 /**
@@ -599,7 +586,7 @@ function readSerializedShader(reader: ObjectReader, v: UnityVersion): Serialized
       }),
     );
   }
-  out.m_DisableNoSubshadersMessage = readBool(reader, true);
+  out.m_DisableNoSubshadersMessage = readAlignedBool(reader);
   return out as SerializedShader;
 }
 
@@ -647,8 +634,8 @@ function readPass(reader: ObjectReader, v: UnityVersion): SerializedPass {
   out.progHull = readProgram(reader, v);
   out.progDomain = readProgram(reader, v);
   if (atLeast(v, 2019, 3)) out.progRayTracing = readProgram(reader, v);
-  out.m_HasInstancingVariant = readBool(reader, false);
-  out.m_HasProceduralInstancingVariant = readBool(reader, false);
+  out.m_HasInstancingVariant = readBool(reader);
+  out.m_HasProceduralInstancingVariant = readBool(reader);
   reader.align();
   out.m_UseName = readString(reader, "m_UseName");
   out.m_Name = readString(reader, "m_Name");
@@ -689,7 +676,7 @@ function readState(reader: ObjectReader, v: UnityVersion): SerializedShaderState
     rtBlend6: blend(),
     rtBlend7: blend(),
   };
-  out.rtSeparateBlend = readBool(reader, true);
+  out.rtSeparateBlend = readAlignedBool(reader);
   out.zClip = value();
   out.zTest = value();
   out.zWrite = value();
@@ -718,7 +705,7 @@ function readState(reader: ObjectReader, v: UnityVersion): SerializedShaderState
   out.gpuProgramID = reader.readInt32();
   out.m_Tags = readTagMap(reader);
   out.m_LOD = reader.readInt32();
-  out.lighting = readBool(reader, true);
+  out.lighting = readAlignedBool(reader);
   return out as SerializedShaderState;
 }
 
@@ -837,7 +824,7 @@ function readTexture(reader: ObjectReader, v: UnityVersion): TextureParameter {
     out.m_Index = reader.readInt32();
     out.m_SamplerIndex = reader.readInt32();
   }
-  out.m_MultiSampled = readBool(reader, false);
+  out.m_MultiSampled = readBool(reader);
   out.m_Dim = readInt8Aligned(reader);
   return out as TextureParameter;
 }
@@ -866,7 +853,7 @@ function readConstantBuffer(reader: ObjectReader, v: UnityVersion): ConstantBuff
     m_MatrixMembers: readList(r, "m_MatrixMembers", (m) => readMatrix(m, v)),
   }) as StructParameter);
   out.m_Size = reader.readInt32();
-  if (hasProgramParameters(v)) out.m_IsPartialCB = readBool(reader, true);
+  if (hasProgramParameters(v)) out.m_IsPartialCB = readAlignedBool(reader);
   return out as ConstantBuffer;
 }
 
@@ -925,22 +912,16 @@ function readUInt32s(reader: ObjectReader, what: string): number[] {
   return readList(reader, what, (r) => r.readUInt32());
 }
 
+/** A one-byte bool the type tree aligns after. */
+function readAlignedBool(reader: ObjectReader): boolean {
+  const value = readBool(reader);
+  reader.align();
+  return value;
+}
+
 /** An `SInt8` the type tree aligns after. */
 function readInt8Aligned(reader: ObjectReader): number {
   const value = reader.readInt8();
   reader.align();
   return value;
-}
-
-/** A one-byte bool, aligned after when the type tree says so. */
-function readBool(reader: ObjectReader, aligned: boolean): boolean {
-  const value = reader.readUInt8() !== 0;
-  if (aligned) reader.align();
-  return value;
-}
-
-/** Refuse a version this reader has no layout for, naming the file's own version string. */
-function refuse(reader: ObjectReader, why: string): UnsupportedError {
-  const hint = `object ${reader.pathId}: ${why}`;
-  return new UnsupportedError("Unity version", reader.unityVersion, hint);
 }
