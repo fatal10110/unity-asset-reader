@@ -423,7 +423,9 @@ for (const { where, error } of env.errors) {
 - A SerializedFile that does not parse is still in `env.files`. An input or a container that cannot
   be unpacked is not.
 - For `open()`, a source that cannot be fetched or read is left out too.
-- It covers whole files only: `asset.data` and `obj.read()` throw as before.
+- It covers whole files only: `asset.data` and `obj.read()` throw as before, and `env.errors` does
+  not list what they throw. `env.get()` and `asset.path` read the `AssetBundle` object of every
+  file, so one that cannot be read makes both throw for all files.
 
 `decodeMesh` leaves out a submesh. `obj.read()` and `asset.data` throw for a mesh with one
 submesh of lines or points; `decodeMesh` still gives its vertices and its other submeshes:

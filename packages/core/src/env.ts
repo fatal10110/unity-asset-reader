@@ -165,7 +165,9 @@ export interface LoadOptions {
    *   of that access, and the next one parses and reports them all again.
    *
    * A bad argument throws in every mode. So does reading one object
-   * (`asset.data`, `obj.read()`).
+   * (`asset.data`, `obj.read()`), which is not in {@link Env.errors} either.
+   * {@link Env.get} and `asset.path` read every `AssetBundle` object, so one
+   * that cannot be read makes both throw for the assets of every file.
    */
   onError?: OnError;
 }
