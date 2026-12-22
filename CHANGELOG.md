@@ -45,6 +45,8 @@ versioning policy below explains when they ship in a minor version.
   original error's `message`. A `DOMException` has a getter-only `message`, so the prefix threw
   `TypeError` in strict mode (the built ESM and CJS entries) and was silently lost under sloppy
   CommonJS. Aborts, timeouts and callers' own error classes are rethrown untouched.
+- **`open()` names the URL when a download fails mid-body** (#405): a dropped connection rejected
+  with a bare `TypeError: terminated`. It is now wrapped like a failed `fetch`.
 - **`decodeMesh(reader, { onError })`** (#399) reads a `Mesh` as `obj.read()` does, but can leave
   out a submesh it cannot decode (lines, points, indices out of range) instead of failing the
   whole mesh. The submesh left out is empty in `indices`, which stays aligned with `m_SubMeshes`.

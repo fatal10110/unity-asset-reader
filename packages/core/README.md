@@ -115,6 +115,8 @@ The sections below cover each step in more detail.
 - A file is named after the last segment of its URL's path (decoded, without the query) or its
   `File.name`.
 - A response that is not OK throws an `Error` naming the URL and the status.
+- A failed download, before or during the body, throws a `TypeError` naming the URL, with the
+  original error as `cause`. An abort or a timeout keeps its `AbortError` or `TimeoutError`.
 
 To fetch with your own headers or credentials, pass `{ fetch }`:
 
