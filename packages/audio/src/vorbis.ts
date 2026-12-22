@@ -1,7 +1,7 @@
 // Ported from Fmod5Sharp/Fmod5Sharp/CodecRebuilders/FmodVorbisRebuilder.cs and Fmod5Sharp/Util/FmodVorbisData.cs (MIT, © 2021 Sam Byass)
 
 import { CorruptError, UnsupportedError } from "unity-asset-reader";
-import { Fsb5Codec, readFsb5 } from "./fsb5.js";
+import { codecName, Fsb5Codec, readFsb5 } from "./fsb5.js";
 import { writeOggStream, type OggPacket } from "./ogg.js";
 
 /**
@@ -73,10 +73,8 @@ export function fsb5ToOgg(
 ): Uint8Array {
   const { codec, samples } = readFsb5(bytes);
   if (codec !== Fsb5Codec.VORBIS) {
-    const names = Object.keys(Fsb5Codec) as (keyof typeof Fsb5Codec)[];
-    const name = names.find((key) => Fsb5Codec[key] === codec);
     const hint = "Ogg is written for Vorbis only; fsb5ToWav converts PCM and ADPCM";
-    throw new UnsupportedError("FSB5 codec", name ?? codec, hint);
+    throw new UnsupportedError("FSB5 codec", codecName(codec), hint);
   }
   const sample = samples[0];
   if (!sample) throw new CorruptError("FSB5 sound bank has no sample");

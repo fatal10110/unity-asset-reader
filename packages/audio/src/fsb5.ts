@@ -31,6 +31,12 @@ export const Fsb5Codec = {
 /** A value of {@link Fsb5Codec}. */
 export type Fsb5Codec = (typeof Fsb5Codec)[keyof typeof Fsb5Codec];
 
+/** What an error calls `codec`: its {@link Fsb5Codec} name, or the number when it has none. */
+export function codecName(codec: Fsb5Codec): string | number {
+  const names = Object.keys(Fsb5Codec) as (keyof typeof Fsb5Codec)[];
+  return names.find((key) => Fsb5Codec[key] === codec) ?? codec;
+}
+
 /** One sample (FMOD: subsound) of an FSB5 sound bank. */
 export interface Fsb5Sample {
   /** From the bank's name table; absent when the bank has none (Unity writes none). */
