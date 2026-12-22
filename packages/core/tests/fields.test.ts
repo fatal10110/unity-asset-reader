@@ -9,11 +9,7 @@ import { test } from "node:test";
 
 import { fixtureNames, golden, loadFixture } from "../../../fixtures/helpers.js";
 import type { AudioClipData } from "../src/classes/AudioClip.js";
-import {
-  toAudioClipFields,
-  toMonoBehaviourFields,
-  toMovieTextureFields,
-} from "../src/classes/fields.js";
+import { toAudioClipFields, toMovieTextureFields } from "../src/classes/fields.js";
 import { readMonoBehaviour } from "../src/classes/MonoBehaviour.js";
 import { readMovieTexture } from "../src/classes/MovieTexture.js";
 import type { MonoBehaviourData, Texture2DData } from "../src/classes/registry.js";
@@ -226,31 +222,12 @@ test("the #184 usage fields: Texture2D, TextAsset and MonoBehaviour", () => {
   assert.equal("m_Script" in behaviour.data.fields, false);
 });
 
-test("MonoBehaviour: no fields without a type tree; editor header fields stay header", () => {
+test("MonoBehaviour: no fields without a type tree", () => {
   const bare = load(loadFixture("editor/6000.3.25f1/lz4-notypetree/main"));
   const noTree = [...bare.assets("MonoBehaviour")][0]!;
   assert.equal(noTree.reader.serializedType?.nodes ?? null, null);
   assert.equal("fields" in noTree.data, false);
   assert.equal(noTree.data.name, "data");
-
-  // An editor file's type tree puts editor fields around the header.
-  const typed = load(loadFixture("editor/6000.3.25f1/lz4/main"));
-  const asset = [...typed.assets("MonoBehaviour")][0]!;
-  const editor = {
-    m_ObjectHideFlags: 0,
-    m_CorrespondingSourceObject: { m_FileID: 0, m_PathID: 0n },
-    m_PrefabInstance: { m_FileID: 0, m_PathID: 0n },
-    m_PrefabAsset: { m_FileID: 0, m_PathID: 0n },
-    m_EditorHideFlags: 0,
-    m_EditorClassIdentifier: "",
-    ...(asset.reader.read() as MonoBehaviourData),
-  };
-  const fields = toMonoBehaviourFields(editor, asset.reader);
-  assert.equal(fields.objectHideFlags, 0);
-  assert.deepStrictEqual(fields.prefabAsset, { m_FileID: 0, m_PathID: 0n });
-  assert.equal(fields.editorHideFlags, 0);
-  assert.equal(fields.editorClassIdentifier, "");
-  assert.deepStrictEqual(fields.fields, asset.data.fields);
 });
 
 test("AudioClip before 5.0: m_3D is is3D, the inline m_AudioData is audioData", () => {

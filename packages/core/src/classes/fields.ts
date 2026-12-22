@@ -6,7 +6,7 @@
 // Naming: `<UnityType>Fields` is the friendly form of the low-level
 // `<UnityType>`. Every renamed field cites its Unity name in its JSDoc.
 
-import type { BuildTarget } from "../serialized/BuildTarget.js";
+import { BuildTarget } from "../serialized/BuildTarget.js";
 import type { ObjectReader, Quaternion, Vector3, XForm } from "../serialized/ObjectReader.js";
 import { typeTreeOf, type TypeTreeObject } from "../serialized/TypeTreeReader.js";
 import type {
@@ -160,6 +160,7 @@ import type { GLTextureSettings, StreamingInfo } from "./Texture2D.js";
 import type { TextureFormat } from "./TextureFormat.js";
 import type { Transform } from "./Transform.js";
 import type { StreamedResource, VideoClipData } from "./VideoClip.js";
+import { atLeast } from "./version.js";
 
 // ---------------------------------------------------------------------------
 // Shared bases
@@ -336,22 +337,44 @@ export interface MonoBehaviourFields extends EditorExtensionFields {
   fields?: TypeTreeObject;
 }
 
-/** The {@link MonoBehaviourData} keys that are header, not the script's fields. */
-const MONO_BEHAVIOUR_HEADER: ReadonlySet<string> = new Set([
-  "m_ObjectHideFlags",
-  "m_ExtensionPtr",
-  "m_PrefabParentObject",
-  "m_CorrespondingSourceObject",
-  "m_PrefabInternal",
-  "m_PrefabInstance",
-  "m_PrefabAsset",
-  "m_GameObject",
-  "m_Enabled",
-  "m_EditorHideFlags",
-  "m_Script",
-  "m_Name",
-  "m_EditorClassIdentifier",
-]);
+/** The {@link MonoBehaviourData} keys that are header in every build. */
+const PLAYER_HEADER = ["m_GameObject", "m_Enabled", "m_Script", "m_Name"];
+
+/**
+ * The {@link MonoBehaviourData} keys that are header, not the script's fields.
+ * Only a file built for the editor has the editor's names in its header, the
+ * prefab pointers by Unity version as `readEditorExtension()` has them; any
+ * other build leaves these names to the script (#382).
+ */
+function monoBehaviourHeader({ platform, version }: ObjectReader): ReadonlySet<string> {
+  if (platform !== BuildTarget.NoTarget) return new Set(PLAYER_HEADER);
+
+  const names = [...PLAYER_HEADER, "m_ObjectHideFlags", "m_EditorHideFlags"];
+  if (atLeast(version, 2018, 3)) {
+    names.push("m_CorrespondingSourceObject", "m_PrefabInstance", "m_PrefabAsset");
+  } else if (atLeast(version, 2018, 2)) {
+    names.push("m_CorrespondingSourceObject", "m_PrefabInternal");
+  } else if (atLeast(version, 3, 5)) {
+    names.push("m_PrefabParentObject", "m_PrefabInternal");
+  } else if (atLeast(version, 3, 4)) {
+    names.push("m_ExtensionPtr");
+  } else {
+    // An unknown version (all 0) or one before 3.4: the type tree still reads
+    // the object, but nothing says which of the names its header has.
+    names.push(
+      "m_ExtensionPtr",
+      "m_PrefabParentObject",
+      "m_CorrespondingSourceObject",
+      "m_PrefabInternal",
+      "m_PrefabInstance",
+      "m_PrefabAsset",
+      "m_EditorClassIdentifier",
+    );
+  }
+  // 4.2+
+  if (atLeast(version, 4, 2)) names.push("m_EditorClassIdentifier");
+  return new Set(names);
+}
 
 /**
  * A `MonoBehaviour` as {@link MonoBehaviourFields}.
@@ -359,27 +382,30 @@ const MONO_BEHAVIOUR_HEADER: ReadonlySet<string> = new Set([
  * @param data what `obj.read()` returns for the object
  * @param reader the object it was read from: its type tree, or the lack of
  *   one, tells whether `data` holds the script's fields (a script with no
- *   fields and a file without type trees give the same keys)
+ *   fields and a file without type trees give the same keys), and its build
+ *   target and Unity version tell which names are header
  */
 export function toMonoBehaviourFields(
   data: MonoBehaviourData,
   reader: ObjectReader,
 ): MonoBehaviourFields {
+  const names = monoBehaviourHeader(reader);
+  const entries = Object.entries(data);
+  const header = Object.fromEntries(entries.filter(([key]) => names.has(key))) as MonoBehaviourData;
   const out: MonoBehaviourFields = defined({
-    ...editorExtension(data),
-    gameObject: data.m_GameObject,
-    enabled: data.m_Enabled !== 0,
-    editorHideFlags: data.m_EditorHideFlags as number | undefined,
-    script: data.m_Script,
-    name: data.m_Name,
-    editorClassIdentifier: data.m_EditorClassIdentifier as string | undefined,
+    ...editorExtension(header),
+    gameObject: header.m_GameObject,
+    enabled: header.m_Enabled !== 0,
+    editorHideFlags: header.m_EditorHideFlags as number | undefined,
+    script: header.m_Script,
+    name: header.m_Name,
+    editorClassIdentifier: header.m_EditorClassIdentifier as string | undefined,
   });
   // The file's own type tree or a supplied one (#339).
   if (typeTreeOf(reader)) {
     // With a type tree, `data` is `readTypeTree()`'s result: every value past
     // the header is a TypeTreeValue.
-    const entries = Object.entries(data).filter(([key]) => !MONO_BEHAVIOUR_HEADER.has(key));
-    out.fields = Object.fromEntries(entries) as TypeTreeObject;
+    out.fields = Object.fromEntries(entries.filter(([key]) => !names.has(key))) as TypeTreeObject;
   }
   return out;
 }
