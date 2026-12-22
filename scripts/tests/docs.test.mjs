@@ -140,6 +140,40 @@ for (const [pkg, readme] of Object.entries(PACKAGE_READMES)) {
   });
 }
 
+/** The exports of packages/core's index.ts whose own JSDoc says `@internal`. */
+function internalExports() {
+  const index = read("packages/core/src/index.ts");
+  const names = [];
+  for (const [, list, from] of index.matchAll(/^export (?:type )?\{([^}]*)\} from "\.\/(.+)\.js";/gm)) {
+    const source = read(`packages/core/src/${from}.ts`);
+    for (const name of exportsOf(`export {${list}}`)) {
+      const doc = source.match(
+        new RegExp(
+          `/\\*\\*((?:(?!\\*/)[\\s\\S])*)\\*/\\nexport (?:async )?(?:function|class|const|interface|type) ${name}\\b`,
+        ),
+      );
+      if (doc?.[1].includes("@internal")) names.push(name);
+    }
+  }
+  return names;
+}
+
+test("core README: Internal exports lists exactly the exports marked @internal (#392)", () => {
+  const internal = internalExports();
+  assert.ok(internal.length > 0, "no @internal export found");
+  const cells = tableCells(section(read(PACKAGE_READMES.core), "### Internal exports"));
+  const listed = cells.flatMap((cell) => [...cell.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+  assert.deepEqual(sorted(new Set(listed)), sorted(internal));
+});
+
+test("core README: the API reference lists only exports of index.ts (#392)", () => {
+  const exported = new Set(exportsOf(read("packages/core/src/index.ts")));
+  const cells = tableCells(section(read(PACKAGE_READMES.core), "## API reference"));
+  const listed = cells.flatMap((cell) => [...cell.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+  assert.ok(listed.length > 0, "no table rows found");
+  assert.deepEqual(listed.filter((name) => !exported.has(name)), []);
+});
+
 // #44 comment: the decoder README moved into packages/ with #55, where a
 // relative CONTRIBUTING.md link has no file behind it.
 test("decoder README links CONTRIBUTING.md through the repo URL", () => {

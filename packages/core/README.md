@@ -162,6 +162,10 @@ low-level `reader` and the `env` that loaded it.
   type tree reads, under Unity's names.
 - **A read that fails** throws when you access it, with the file, class and path id in the
   message. It is tried again on the next access.
+- **Treat `data` as read-only.** Every access returns the same object, so a change to it shows in
+  all of them; [`asset.release()`](#free-the-data-of-an-asset) gives you a fresh one. Its byte
+  arrays are views into the loaded file: copy one before writing into it, because `release()` does
+  not undo such a write.
 
 **`asset.data` field names are camelCase, without Unity's `m_` prefix**: `width` for `m_Width`,
 `format` for `m_TextureFormat`. Each field's JSDoc names the Unity field it comes from, so the
@@ -246,6 +250,9 @@ for (const obj of env.objects) {
   - Nested containers are opened too: a bundle inside a `UnityWebData` file.
   - A SerializedFile or a `.resS` is kept under its own path.
 - **`env.objects`** lists every object of every SerializedFile in `env.files`.
+  - The array is yours: sorting or emptying it does not change what `env.assets()`, `env.get()`
+    and `env.resolve()` give. Functions of the feature packages that go through `env.objects` do
+    see the change, so sort a copy if you call them too.
   - The files are parsed the first time you read `env.objects` (or call `env.resolve` /
     `env.readResource`), not by `load()`.
   - So a file this library cannot parse does not stop you from unpacking. To read the objects of
@@ -690,7 +697,8 @@ for (const asset of env.assets("MonoBehaviour")) console.log(asset.data.fields);
 ## API reference
 
 Every export, grouped. Each one has full JSDoc (parameters, return values, what it throws) in the
-bundled `index.d.ts`, so your editor shows it on hover.
+bundled `index.d.ts`, so your editor shows it on hover. All of it is stable API except the
+[internal exports](#internal-exports).
 
 ### Loading
 
@@ -795,15 +803,25 @@ For tools that work below `load()`:
 | `TypeTreeNodeData` | One node of a type tree supplied through `LoadOptions.typeTrees`: `{ type, name, level, byteSize, metaFlag }`, plain JSON |
 | `SerializedFileFormatVersion`, `BuildTarget` | Format version and target platform constants |
 | `decompressLz4`, `lzmaDecompress` | The block decompressors, each checking its output size |
-| `crc32(bytes, start?, end?)` | CRC-32 (reflected polynomial `0xEDB88320`, as PNG, gzip and zip use it) of `bytes[start..end)`, unsigned |
 | `gunzip`, `unzlib` | gzip and zlib through the platform's `DecompressionStream`: `async`, each returning a promise, rejected with a `CorruptError` on a damaged or truncated stream |
-| `formatSingle(value)`, `formatSingleInvariant(value)` | Write a float32 as .NET 8's `float.ToString()` does, under en-US and invariant culture |
-| `GltfWriter` | Build a binary glTF 2.0 file (`.glb`); see [glTF writer](#gltf-writer) |
 | `BinaryReader`, `Endian` | Bounds-checked reader over a `Uint8Array`, little- or big-endian |
 | `UnsupportedError`, `CorruptError`, `ResourceNotFoundError` | See [Errors](#errors) |
 | `OnError`, `Failure`, `FailureWhere` | The `onError` option, the `{ where, error }` it reports, and its `where`; see [Errors](#errors) |
 
-### glTF writer
+### Internal exports
+
+These exist only for the feature packages of this repo, and are marked `@internal` in the JSDoc.
+Do not build on them in an application: they are not part of the API this package promises to keep.
+A minor version may change one, as long as every published feature package whose peer range allows
+that version keeps working.
+
+| Export | What |
+|---|---|
+| `crc32(bytes, start?, end?)` | CRC-32 (reflected polynomial `0xEDB88320`, as PNG, gzip and zip use it) of `bytes[start..end)`, unsigned |
+| `formatSingle(value)`, `formatSingleInvariant(value)` | Write a float32 as .NET 8's `float.ToString()` does, under en-US and invariant culture |
+| `GltfWriter` and its types | See [glTF writer](#gltf-writer) |
+
+#### glTF writer
 
 The building blocks of a binary glTF 2.0 file (`.glb`), for the feature packages that export
 models. Two exporters are built on it:

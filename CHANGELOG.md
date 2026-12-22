@@ -16,7 +16,8 @@ versioning policy below explains when they ship in a minor version.
   - A package is published only when its version changes.
   - Changing the `version` in a package's `package.json` on `main` is the release.
 - **Each package follows [semver](https://semver.org/).** For the reader packages, the public API
-  is what the package's `dist/index.d.ts` exports. Two maintainer decisions add exceptions that
+  is what the package's `dist/index.d.ts` exports, except what it marks `@internal` (core's README
+  [lists those](packages/core/README.md#internal-exports)). Two maintainer decisions add exceptions that
   ship as a minor version:
   - **Type change** (core 1.1.0, #232): an exported type that narrows only for input earlier
     versions refused, such as a field made optional because a newly supported layout lacks it.
@@ -144,6 +145,19 @@ versioning policy below explains when they ship in a minor version.
   does not hold the data of all of them. The next `asset.data` reads the object again, into a new
   object; without a release it is still the same one. Code that builds an `Asset` itself, such as a
   test double, needs the new member.
+- **Behavior change: `env.objects` is an array of its own** (#392). Reordering or emptying it used
+  to change what `env.assets()` yields, and which dependencies `resolveOrThrow()` names. It is
+  still the same array on every access.
+- **Behavior change: reading `asset.name` leaves `asset.reader.position` where it was** (#392). It
+  used to move it to where the name ended.
+- **Exports that exist only for the feature packages are marked `@internal`** (#392): `crc32`,
+  `formatSingle`, `formatSingleInvariant`, `GltfWriter` and the `Gltf*` types. They are still
+  exported and work as before, but are no longer API to build an application on. The README lists
+  them under "Internal exports".
+- **`asset.data` is documented as read-only** (#392): it is one object, shared by every access until
+  `asset.release()`.
+- The `CorruptError` for a negative or impossibly large offset in a SerializedFile says "byte count"
+  instead of "byte offset", as the one for a bundle does (#392).
 
 ### 2.0.0 - 2026-11-26
 
