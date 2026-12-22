@@ -1088,8 +1088,8 @@ scene readers.
 A major version, because `extract` can now give a script another exit status and other file names:
 see the entries marked **Behavior change**.
 
-Needs `unity-asset-reader-node` 2.1.0 (`readPath()`) and `unity-asset-reader` 2.1.0
-(`sceneRoots()`, `walk()`).
+Needs `unity-asset-reader-node` 2.1.0 (`readPath()`), `unity-asset-reader` 2.1.0
+(`sceneRoots()`, `walk()`) and `unity-asset-reader-spine` 2.1.0 (`onError`, `namedPages`).
 
 - **`extract --scene`** (#401) writes each root GameObject as `Scene/<name>.glb`: its hierarchy, its
   meshes and the clips its Animator or legacy Animation plays. A GameObject below it that plays clips
