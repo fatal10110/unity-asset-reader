@@ -1,4 +1,5 @@
 // Ported from AssetStudio.Utility/YAML/MuscleHelper.cs (MIT, © Perfare / RazTools / Razviar)
+import { UnsupportedError } from "unity-asset-reader";
 
 /** Upstream `LimbType.ToBoneType`: LeftFoot, RightFoot, LeftHand, RightHand. */
 const LIMB_BONES = ["LeftFoot", "RightFoot", "LeftHand", "RightHand"];
@@ -116,7 +117,7 @@ const LAST = TDOF_START + TDOF_BONES.length * 3;
  * list, with `UpperChest`, as upstream's `ToAttributeString` names it.
  *
  * @param attribute the binding's `attribute`
- * @throws {Error} for a value past the last muscle (200), as upstream throws
+ * @throws {UnsupportedError} for a value past the last muscle (200), as upstream throws
  *   `ArgumentException`
  */
 export function muscleName(attribute: number): string {
@@ -140,7 +141,7 @@ export function muscleName(attribute: number): string {
     const delta = m - TDOF_START;
     return TDOF_BONES[Math.floor(delta / 3)]! + TDOF_POSTFIX[delta % 3];
   }
-  throw new Error(`humanoid muscle ${attribute} is past the last one (${LAST - 1})`);
+  throw new UnsupportedError("humanoid muscle", attribute, `past the last one, ${LAST - 1}`);
 }
 
 /** The number of muscles `HumanTrait.MuscleName` lists: the body's, then each hand's fingers. */

@@ -120,11 +120,18 @@ Full JSDoc is in the bundled `index.d.ts`.
 `clipCurves()` throws:
 
 - a `TypeError` for an object of another class;
-- an `Error` where AssetStudio's conversion fails (a curve without a binding, an object reference
-  index outside the clip's table);
+- a `CorruptError` for a damaged clip or hierarchy:
+  - dense samples or constants that end before their curves do;
+  - a curve without a binding, a Transform binding of an unknown channel, or an object reference
+    index outside the clip's table;
+  - a key at a time that is not finite;
+  - a cycle in the hierarchy the paths are named from, or more than 1024 levels;
+- an `UnsupportedError` for an engine property or humanoid muscle number AssetStudio does not know;
+- an `Error` when a GameObject the paths go through has no Transform, or an Animator's GameObject is
+  not loaded;
 - what reading the objects throws.
 
-`sceneToGltf()` throws:
+`sceneToGltf()` throws what `clipCurves()` throws, and:
 
 - `UnsupportedError` for:
   - an optimized hierarchy: the Animator's `m_HasTransformHierarchy` false, or a skinned renderer
@@ -132,7 +139,8 @@ Full JSDoc is in the bundled `index.d.ts`.
     `m_BoneNameHashes`);
   - a skin glTF cannot hold (bones not one per bind pose, or outside the hierarchy);
   - a mesh without positions or triangles;
-- `CorruptError` for indices past the data.
+  - a humanoid clip of more than 65,536 samples (18 minutes at 60 per second);
+- `CorruptError` for indices past the data, or a cycle in the hierarchy or above the root.
 
 ## What it returns
 
@@ -160,7 +168,10 @@ They are decoded as AssetStudio's `AnimationClipConverter` does:
 
 - Streamed keys keep their out slopes. Their in slopes are computed from the key before (a
   stepped segment gives `Infinity`). Float curves get no slopes, as in AssetStudio.
-- Dense samples become a key per frame, without slopes.
+- Dense samples become a key per frame, without slopes. Frame `i` is at `i / m_SampleRate`, as in
+  AssetStudio's `.anim`. The clip's `m_DenseClip.m_BeginTime` is not added: AssetStudio's FBX export
+  adds it, its `.anim` export does not, and which one Unity follows is not checked yet
+  (#412).
 - Constants become a key at time 0 and one at the clip's last frame, without slopes.
 - A path hash is named from:
   - the loaded `Avatar`s' path tables;

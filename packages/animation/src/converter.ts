@@ -1,11 +1,12 @@
 // Ported from AssetStudio.Utility/YAML/AnimationClipConverter.cs (MIT, © Perfare / RazTools / Razviar)
-import type {
-  AnimationClip,
-  AnimationClipBindingConstant,
-  GenericBinding,
-  PPtr,
-  Quaternion,
-  Vector3,
+import {
+  CorruptError,
+  type AnimationClip,
+  type AnimationClipBindingConstant,
+  type GenericBinding,
+  type PPtr,
+  type Quaternion,
+  type Vector3,
 } from "unity-asset-reader";
 import { crc32 } from "./crc.js";
 import { BindingCustomType, type AttributeNamer } from "./custom.js";
@@ -76,10 +77,14 @@ const dimension = (binding: GenericBinding) => (binding.attribute === 2 ? 4 : 3)
  * The binding of curve `index` (upstream `FindBinding`): a transform binding
  * spans its channel's floats, any other one float.
  *
- * @throws {Error} when the bindings end first, where upstream returns null
- *   and then throws `NullReferenceException`
+ * @throws {CorruptError} when the bindings end first, where upstream returns
+ *   null and then throws `NullReferenceException`
  */
-function findBinding(bindings: AnimationClipBindingConstant, index: number): GenericBinding {
+function findBinding(
+  bindings: AnimationClipBindingConstant,
+  index: number,
+  owner: string,
+): GenericBinding {
   let curves = 0;
   for (const b of bindings.genericBindings) {
     if (b.typeID === CLASS_TRANSFORM) {
@@ -90,13 +95,15 @@ function findBinding(bindings: AnimationClipBindingConstant, index: number): Gen
     }
     if (curves > index) return b;
   }
-  throw new Error(`no binding for curve ${index}: the bindings hold ${curves} curves`);
+  throw new CorruptError(
+    `${owner}: no binding for curve ${index}: the bindings hold ${curves} curves`,
+  );
 }
 
 /** `list[i]`, or an error where upstream's list index throws. */
 function at<T>(list: T[], i: number, what: string): T {
   const item = list[i];
-  if (item === undefined) throw new Error(`${what} ${i} is out of range (${list.length})`);
+  if (item === undefined) throw new CorruptError(`${what} ${i} is out of range (${list.length})`);
   return item;
 }
 
@@ -117,14 +124,23 @@ function at<T>(list: T[], i: number, what: string): T {
  * here; the two agree on a clip without discrete curves. Upstream's ACL
  * clips are not Unity's and are not read.
  *
+ * `m_DenseClip.m_BeginTime` is not honoured: dense frame `i` is at
+ * `i / m_SampleRate`, as upstream computes it here
+ * (`AnimationClipConverter.cs:155`). Upstream's FBX path adds it to each dense
+ * time (`ModelConverter.cs:939`), so its two paths disagree on a clip where it
+ * is not 0. No fixture has such a clip, so which one Unity follows is not
+ * known (#412).
+ *
  * @param clip the clip's fields
  * @param tos each path hash's path ({@link findTOS})
  * @param attributeName names a custom binding's attribute
- * @throws {Error} where upstream throws: a curve without a binding, a
- *   streamed curve without an earlier key, a transform binding of an unknown
- *   channel, an object reference curve's index outside `pptrCurveMapping`,
- *   or a custom attribute the namer does not know
- * @throws {CorruptError} when the streamed words do not hold whole frames
+ * @throws {CorruptError} when the streamed words do not hold whole frames, the
+ *   dense samples or the constants end before their curves do, or, where
+ *   upstream throws too: a curve without a binding, a streamed curve without an
+ *   earlier key, a transform binding of an unknown channel, or an object
+ *   reference curve's index outside `pptrCurveMapping`
+ * @throws {UnsupportedError} for a custom attribute or muscle the namers do not
+ *   know, where upstream throws `ArgumentException`
  */
 export function convertMuscleClip(
   clip: AnimationClip,
@@ -183,7 +199,7 @@ export function convertMuscleClip(
           : transType === 4
             ? eulers
             : undefined;
-    if (!map) throw new Error(`transform binding of unknown channel ${transType}`);
+    if (!map) throw new CorruptError(`${owner}: transform binding of unknown channel ${transType}`);
     add(map, {
       time,
       value: vector(values, offset),
@@ -233,8 +249,8 @@ export function convertMuscleClip(
         attribute,
         classId: binding.typeID,
         keyframes: [
-          { time: 0, value: at(mapping, index - 1, "pptrCurveMapping index") },
-          { time, value: at(mapping, index, "pptrCurveMapping index") },
+          { time: 0, value: at(mapping, index - 1, `${owner}: pptrCurveMapping index`) },
+          { time, value: at(mapping, index, `${owner}: pptrCurveMapping index`) },
         ],
       });
     } else {
@@ -260,14 +276,23 @@ export function convertMuscleClip(
     const outSlopes = [0, 0, 0, 0];
     for (let curveIndex = 0; curveIndex < keys.length;) {
       const curve = keys[curveIndex]!;
-      const binding = findBinding(bindings, curve.index);
+      const binding = findBinding(bindings, curve.index, owner);
       const path = curvePath(binding.path);
       if (binding.typeID === CLASS_TRANSFORM) {
-        const [prevFrameIndex, prevCurveIndex] = previousFrame(frames, curve.index, frameIndex);
+        const [prevFrameIndex, prevCurveIndex] = previousFrame(
+          frames,
+          curve.index,
+          frameIndex,
+          owner,
+        );
         for (let key = 0; key < dimension(binding); key++) {
-          const keyCurve = at(keys, curveIndex, "streamed key");
+          const keyCurve = at(keys, curveIndex, `${owner}: streamed key`);
           const prevFrame = frames[prevFrameIndex]!;
-          const prevKeyCurve = at(prevFrame.keyList, prevCurveIndex + key, "streamed key");
+          const prevKeyCurve = at(
+            prevFrame.keyList,
+            prevCurveIndex + key,
+            `${owner}: streamed key`,
+          );
           const deltaTime = f32(frame.time - prevFrame.time);
           values[key] = keyCurve.value;
           inSlopes[key] = nextInSlope(prevKeyCurve, deltaTime, keyCurve);
@@ -285,14 +310,33 @@ export function convertMuscleClip(
   // See the deviation above: the discrete curves are streamed too.
   const streamCount = streamed.curveCount + (streamed.discreteCurveCount ?? 0);
   const noSlopes = [0, 0, 0, 0];
-  for (let frameIndex = 0; frameIndex < dense.m_FrameCount; frameIndex++) {
+  /** A transform binding's floats all lie before `end`, or its curve would miss components. */
+  const checkSpan = (binding: GenericBinding, curveIndex: number, end: number, what: string) => {
+    if (curveIndex + dimension(binding) > end) {
+      throw new CorruptError(
+        `${owner}: ${what} ends inside a transform binding: curve ${curveIndex} takes ` +
+          `${dimension(binding)} floats of ${end}`,
+      );
+    }
+  };
+  const samples = dense.m_FrameCount * dense.m_CurveCount;
+  if (samples < 0 || samples > dense.m_SampleArray.length) {
+    throw new CorruptError(
+      `${owner}: m_DenseClip has ${dense.m_SampleArray.length} samples but expected ${samples} ` +
+        `(${dense.m_FrameCount} frames of ${dense.m_CurveCount} curves)`,
+    );
+  }
+  // A frame count without dense curves is valid and common: nothing to walk.
+  const denseFrames = dense.m_CurveCount > 0 ? dense.m_FrameCount : 0;
+  for (let frameIndex = 0; frameIndex < denseFrames; frameIndex++) {
     const time = f32(frameIndex / dense.m_SampleRate);
     const frameOffset = frameIndex * dense.m_CurveCount;
     for (let curveIndex = 0; curveIndex < dense.m_CurveCount;) {
-      const binding = findBinding(bindings, streamCount + curveIndex);
+      const binding = findBinding(bindings, streamCount + curveIndex, owner);
       const path = curvePath(binding.path);
       const framePosition = frameOffset + curveIndex;
       if (binding.typeID === CLASS_TRANSFORM) {
+        checkSpan(binding, curveIndex, dense.m_CurveCount, "a dense frame");
         addTransformCurve(
           time,
           binding.attribute,
@@ -304,7 +348,7 @@ export function convertMuscleClip(
         );
         curveIndex += dimension(binding);
       } else {
-        addCurve(binding, path, time, at(dense.m_SampleArray, framePosition, "dense sample"));
+        addCurve(binding, path, time, dense.m_SampleArray[framePosition]!);
         curveIndex++;
       }
     }
@@ -313,9 +357,10 @@ export function convertMuscleClip(
   // Only the first and the last frame.
   for (const time of [0, lastFrame]) {
     for (let curveIndex = 0; curveIndex < constant.data.length;) {
-      const binding = findBinding(bindings, streamCount + dense.m_CurveCount + curveIndex);
+      const binding = findBinding(bindings, streamCount + dense.m_CurveCount + curveIndex, owner);
       const path = curvePath(binding.path);
       if (binding.typeID === CLASS_TRANSFORM) {
+        checkSpan(binding, curveIndex, constant.data.length, "m_ConstantClip.data");
         addTransformCurve(
           time,
           binding.attribute,
@@ -365,12 +410,15 @@ function previousFrame(
   frames: StreamedFrame[],
   curveID: number,
   currentFrame: number,
+  owner: string,
 ): [number, number] {
   for (let frameIndex = currentFrame - 1; frameIndex >= 0; frameIndex--) {
     const curveIndex = frames[frameIndex]!.keyList.findIndex((k) => k.index === curveID);
     if (curveIndex >= 0) return [frameIndex, curveIndex];
   }
-  throw new Error(`There is no curve with index ${curveID} in any of previous frames`);
+  throw new CorruptError(
+    `${owner}: There is no curve with index ${curveID} in any of previous frames`,
+  );
 }
 
 /** The index of the frame's next key of another curve (upstream `GetNextCurve`). */
