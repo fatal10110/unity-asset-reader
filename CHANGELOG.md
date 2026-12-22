@@ -993,6 +993,11 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 
 ### 2.0.1 - Unreleased
 
+- **`sceneToGltf()` keeps the curves of clips played through an override controller** (#472). Paths
+  and blend shapes are now also named from the exported root's own hierarchy, first, as AssetStudio
+  does. Before, nodes no loaded `Avatar` names and every blend shape were left out without an error.
+  A clip that no loaded `Animator` or `Animation` lists is animated the same way.
+  `clipCurves()` is unchanged.
 - **Damaged clips and hierarchies end in a typed error** (#378), not in a hang, a `RangeError` or
   curves with missing components:
   - `CorruptError` for a cycle in `m_Father` or `m_Children`, a child listed twice, and a hierarchy

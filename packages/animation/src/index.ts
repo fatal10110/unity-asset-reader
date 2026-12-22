@@ -15,8 +15,8 @@ import {
   type TransformCurve,
 } from "./converter.js";
 import { customCurveResolver } from "./custom.js";
-import { writeScene } from "./gltf.js";
-import { CLASS, findTOS, Scene } from "./tos.js";
+import { rootGameObject, writeScene } from "./gltf.js";
+import { buildTOS, CLASS, findTOS, Scene } from "./tos.js";
 
 export type {
   CurveKey,
@@ -108,22 +108,45 @@ export function clipCurves(env: Env, clip: ObjectReader): ClipCurves {
   return readClip(new Scene(env), clip).curves;
 }
 
+/** The GameObject a scene is exported from, and its hierarchy's paths ({@link buildTOS}). */
+interface ExportedRoot {
+  gameObject: ObjectReader;
+  tos: Map<number, string>;
+}
+
 /**
  * A clip's data and its curves ({@link clipCurves}), named from the objects of
  * `scene`. The clip itself is not kept in `scene`: nothing else reads it, and
  * the keys of a long one take much memory.
+ *
+ * The scene export passes its `root`, whose hierarchy names the clip's paths
+ * and blend shapes too, whether or not {@link findTOS} finds the Animator that
+ * plays the clip (it does not through an `AnimatorOverrideController`). The
+ * hierarchy wins over what `findTOS` found for the same hash, as ModelConverter's
+ * `GetPathFromHash` asks it (`CreateBonePathHash`) before the Avatar.
  */
-function readClip(scene: Scene, clip: ObjectReader): { data: AnimationClip; curves: ClipCurves } {
+function readClip(
+  scene: Scene,
+  clip: ObjectReader,
+  root?: ExportedRoot,
+): { data: AnimationClip; curves: ClipCurves } {
   if (clip.type !== CLASS.AnimationClip) {
     throw new TypeError(
       `object ${clip.pathId} is of class ${clip.type}, not an AnimationClip (74)`,
     );
   }
   const data = clip.read<AnimationClip>();
+  const tos = findTOS(scene, clip, data);
+  if (root) {
+    for (const binding of data.m_ClipBindingConstant.genericBindings) {
+      const path = root.tos.get(binding.path);
+      if (path !== undefined) tos.set(binding.path, path);
+    }
+  }
   const converted = convertMuscleClip(
     data,
-    findTOS(scene, clip, data),
-    customCurveResolver(scene, clip),
+    tos,
+    customCurveResolver(scene, clip, root?.gameObject),
   );
   const transform = <T>(c: {
     curve: { m_Curve: Keyframe<T>[] };
@@ -169,7 +192,8 @@ function readClip(scene: Scene, clip: ObjectReader): { data: AnimationClip; curv
 export interface SceneToGltfOptions {
   /**
    * The AnimationClips (class 74, objects of the same `env`) to write as glTF
-   * animations, each read with {@link clipCurves}. None by default.
+   * animations, each read as {@link clipCurves} reads it, with its paths and
+   * blend shapes named from the root's hierarchy too. None by default.
    */
   clips?: ObjectReader[];
 }
@@ -209,7 +233,10 @@ export interface SceneToGltfOptions {
  *   euler curves converted as `Quaternion.Euler` does, which has no oracle:
  *   AssetStudio converts with the native FBX SDK), `scale` and blend shape
  *   `weights` channels on the nodes the curves' paths name, relative to the
- *   root. Each channel is a `CUBICSPLINE` sampler from Unity's Hermite keys:
+ *   root. The root's own hierarchy names the path and blend shape hashes
+ *   first, then what {@link clipCurves} names them from, so a clip no loaded
+ *   controller lists (one an `AnimatorOverrideController` puts in) is
+ *   animated too. Each channel is a `CUBICSPLINE` sampler from Unity's Hermite keys:
  *   samples at the union of the components' key times, tangents Unity's
  *   slopes (glTF scales them by the key interval as Unity does); a stepped
  *   key (infinite slope) holds its value and jumps one float32 step before
@@ -263,8 +290,10 @@ export function sceneToGltf(
 ): Uint8Array {
   // One scene for all, so that the objects the clips and the nodes share are read once.
   const scene = new Scene(env);
+  const gameObject = rootGameObject(scene, root);
+  const exported = { gameObject, tos: buildTOS(scene, gameObject) };
   const clips = (options.clips ?? []).map((clip) => {
-    const { data, curves } = readClip(scene, clip);
+    const { data, curves } = readClip(scene, clip, exported);
     return { name: data.m_Name, curves, sampleRate: data.m_SampleRate };
   });
   return writeScene(scene, root, clips);

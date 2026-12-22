@@ -74,22 +74,31 @@ const UNIT_TOLERANCE = 0.00674;
 const mirror = (x: number, y: number, z: number): [number, number, number] => [-x, y, z];
 
 /**
+ * The GameObject a scene is exported from: `root` itself, or an Animator's.
+ *
+ * @throws {TypeError} when `root` is neither
+ * @throws {Error} when the Animator's GameObject is not loaded
+ */
+export function rootGameObject(scene: Scene, root: ObjectReader): ObjectReader {
+  if (root.type === CLASS.GameObject) return root;
+  if (root.type !== CLASS.Animator) {
+    throw new TypeError(
+      `object ${root.pathId} is of class ${root.type}, not a GameObject (1) or an Animator (95)`,
+    );
+  }
+  const go = scene.tryGet(scene.read<Animator>(root).m_GameObject, root, CLASS.GameObject);
+  if (!go) throw new Error(`Animator ${root.pathId}: its GameObject is not loaded`);
+  return go;
+}
+
+/**
  * Write the scene: see `sceneToGltf` in the package entry, which reads the
  * clips' curves and calls this.
  *
  * @param scene the loaded objects, with what reading the clips' curves read already
  */
 export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[]): Uint8Array {
-  let rootGo = root;
-  if (root.type === CLASS.Animator) {
-    const go = scene.tryGet(scene.read<Animator>(root).m_GameObject, root, CLASS.GameObject);
-    if (!go) throw new Error(`Animator ${root.pathId}: its GameObject is not loaded`);
-    rootGo = go;
-  } else if (root.type !== CLASS.GameObject) {
-    throw new TypeError(
-      `object ${root.pathId} is of class ${root.type}, not a GameObject (1) or an Animator (95)`,
-    );
-  }
+  const rootGo = rootGameObject(scene, root);
   const rootTransform = scene.component(rootGo, CLASS.Transform);
   if (!rootTransform) throw new Error(`GameObject ${rootGo.pathId} has no Transform`);
   // An optimized hierarchy: upstream rebuilds it from the Avatar
