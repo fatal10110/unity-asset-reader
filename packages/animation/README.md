@@ -215,6 +215,9 @@ What the file holds:
 - **Blend shapes**: a morph target per channel, from its last (full weight) frame; glTF has no
   in-between frames. Weights are Unity's over that full weight, so 1 is the full shape.
 - **Animations**: `translation`, `rotation`, `scale` and blend shape `weights` channels.
+  - Their path and blend shape hashes are named from the root's own hierarchy first, then as
+    `clipCurves()` names them. So the clips of an `AnimatorOverrideController`, which `clipCurves()`
+    names only from the loaded `Avatar`s, are written in full.
   - Each is a `CUBICSPLINE` sampler built from Unity's Hermite keys: samples at the union of the
     components' key times, tangents Unity's slopes (exact at the keys, and between them the same
     cubic Unity evaluates).

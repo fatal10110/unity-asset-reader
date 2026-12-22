@@ -186,8 +186,6 @@ says what is converted. There are no materials or textures in the file.
   hierarchy and those clips. The root's file has it without them.
 - A clip that no loaded `Animator` or `Animation` plays is not written. When the controller or the
   clips are in other bundles, pass the directory that holds them all.
-- **With an override controller, curves can be missing.** Those on nodes that no loaded `Avatar` names,
-  blend shapes included, are left out of the file without a message.
 - A GameObject with no mesh and no animation to write, such as a light, is reported as `skipped`.
 
 #### Spine skeletons: `--spine`

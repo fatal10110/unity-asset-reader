@@ -212,19 +212,28 @@ function materialProperty(material: Material, crc28: number): string | undefined
  * renderer at the curve's path below each, its mesh's blend shape channels or
  * its materials' properties; without one, the attribute stays a number.
  *
+ * The scene export passes the GameObject it exports as `exported`, which is
+ * searched first, whatever its Animator's controller is: ModelConverter names
+ * blend shapes from the exported meshes only (`GetChannelNameFromHash`).
+ *
  * Upstream's gate for meshes before Unity 4.3 (blend shapes by name) is below
  * the 2019 floor.
  *
  * @param scene the loaded objects
  * @param clip the clip
+ * @param exported the exported scene's root GameObject, if a scene is exported
  * @returns the namer; it throws an `UnsupportedError` for an attribute upstream does not
  *   know, where upstream throws `ArgumentException`
  */
-export function customCurveResolver(scene: Scene, clip: ObjectReader): AttributeNamer {
+export function customCurveResolver(
+  scene: Scene,
+  clip: ObjectReader,
+  exported?: ObjectReader,
+): AttributeNamer {
   let roots: ObjectReader[] | undefined;
   /** Each root's GameObject at `path` with a component found by `pick`, as upstream loops. */
   const fromRoots = <T>(path: string, pick: (go: ObjectReader) => T | undefined): T | undefined => {
-    roots ??= findRoots(scene, clip);
+    roots ??= [...(exported ? [exported] : []), ...findRoots(scene, clip)];
     for (const root of roots) {
       const rootTransform = scene.component(root, CLASS.Transform);
       if (!rootTransform) throw new Error(`GameObject ${root.pathId} has no Transform`);
