@@ -120,6 +120,10 @@ versioning policy below explains when they ship in a minor version.
 - **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
   resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
   `index.d.ts`. The exported types are the same.
+- **`ResourceNotFoundError` takes an optional `message`** (#449), its third constructor argument.
+  `resolveOrThrow()` passes the message for a SerializedFile that is not loaded, so the error's
+  `stack` shows it too, instead of one about a resource file. `message`, `path` and `fileName` are
+  unchanged.
 
 ### 2.0.0 - 2026-11-26
 
