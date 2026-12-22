@@ -698,13 +698,12 @@ First release. Peer: `unity-asset-reader@^1`.
 ### 2.0.1 - Unreleased
 
 - **A damaged Vulkan program no longer hangs, exhausts memory or throws a `RangeError`** (#377).
-  Its text is a `// disassembly error ...` line, as for any program that cannot be disassembled,
-  without a large allocation, for:
-  - a stage whose SMOL-V header gives a decoded size over 8 times its encoded bytes, more than any
-    stage decodes to;
+  Its text is a `// disassembly error ...` line, as for any program that cannot be disassembled, for:
+  - a stage whose SMOL-V header gives a decoded size over 8 times its encoded bytes, more than a
+    stage that is not cut off decodes to;
   - types nested more than 1024 deep;
   - instructions that print more than 1,048,576 characters plus 64 per byte of the stage's SPIR-V,
-    such as structs that each hold the one before twice.
+    such as structs that each hold the one before twice, or more than 67,108,864 in any stage.
 
 ### 2.0.0 - 2026-11-26
 

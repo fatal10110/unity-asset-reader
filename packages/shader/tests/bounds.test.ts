@@ -80,6 +80,14 @@ test("a debug name used by every instruction counts towards the text's limit", (
   refuses(() => disassemble(module(typeFloat, op(5, 1, ...name, 0), ...uses)), /characters/);
 });
 
+test("a module of more than 1,032,192 bytes gets no higher limit than 67,108,864 characters", () => {
+  const name = op(5, 1, ...new Array<number>(60_000).fill(0x78787878), 0); // OpName %1 "xxxx..."
+  const uses = Array.from({ length: 1000 }, () => op(254, 1)); // OpReturnValue %1
+  const bytes = module(typeFloat, name, name, name, name, name, ...uses);
+  assert.ok(bytes.length > 1_032_192);
+  refuses(() => disassemble(bytes), /print more than 67108864 characters/);
+});
+
 test("types nest up to 1024 deep; a chain of 20000 pointers is no RangeError", () => {
   assert.match(disassemble(pointers(1024)), /\nFunction Function .* f32\*{1023} %100000 = OpUndef \n$/);
   refuses(() => disassemble(pointers(1025)), /nests more than 1024 types deep/);

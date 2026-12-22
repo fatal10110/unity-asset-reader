@@ -117,12 +117,15 @@ function cast(t: SpvType | null, to: string, ...kinds: SpvType["kind"][]): SpvTy
 }
 
 /**
- * The most characters the instructions of a module may print: a fixed part,
- * and a multiple of the module's bytes. A type is written out in full wherever
- * it is used, so a few hundred bytes of nested structs can print gigabytes.
+ * The most characters the instructions of a module may print: a fixed part and
+ * a multiple of the module's bytes, up to a ceiling well below the longest
+ * string V8 has (2^29 - 24). A type is written out in full wherever it is
+ * used, so a few hundred bytes of nested structs can print gigabytes.
  */
-// ponytail: the fixtures' stages print 5 characters a byte at most; raise it if a real one is refused.
-const textLimit = (moduleBytes: number): number => 1024 * 1024 + 64 * moduleBytes;
+// ponytail: the fixtures' stages print 5 characters a byte at most, at which the ceiling is 13 MB
+// of SPIR-V; raise either if a real stage is refused.
+const textLimit = (moduleBytes: number): number =>
+  Math.min(1024 * 1024 + 64 * moduleBytes, 2 ** 26);
 
 /** How many types may nest, pointers and arrays included. */
 // ponytail: four times the 255 nested structs SPIRV-Tools' validator allows (max_struct_depth), as
@@ -131,7 +134,8 @@ const MAX_TYPE_DEPTH = 1024;
 
 /** Upstream's `StringBuilder`, a line at a time, with a limit on what it takes in all. */
 class LineBuilder {
-  private line = "";
+  // Joined once a line: `+=` would keep a node in memory for every short piece.
+  private parts: string[] = [];
   private used = 0;
 
   /** @param limit the most characters all lines together may have */
@@ -145,13 +149,13 @@ class LineBuilder {
           "the limit for its size.",
       );
     }
-    this.line += text;
+    this.parts.push(text);
   }
 
   /** The line so far; the next one starts empty. */
   take(): string {
-    const line = this.line;
-    this.line = "";
+    const line = this.parts.join("");
+    this.parts = [];
     return line;
   }
 }
@@ -853,7 +857,8 @@ function instructionText(p: Parsed, out: LineBuilder): string {
  * @param bytes the module
  * @throws {DisassemblyError} wherever upstream throws, with .NET's message;
  *   and, where upstream has no limit, for a type nested more than 1024 deep or
- *   instructions that print over 1,048,576 characters plus 64 per module byte
+ *   instructions that print over 1,048,576 characters plus 64 per module byte,
+ *   or over 67,108,864 in any module
  */
 export function disassemble(bytes: Uint8Array): string {
   const module = readModule(bytes);
