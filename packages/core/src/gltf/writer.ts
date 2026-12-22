@@ -1,5 +1,6 @@
 // glTF 2.0 binary (.glb) writer: the building blocks (buffers, accessors,
-// meshes, nodes, skins, morph targets, animations), nothing Unity-specific.
+// textures, materials, meshes, nodes, skins, morph targets, animations),
+// nothing Unity-specific.
 // Not a port: AssetStudio exports models as FBX, so it follows the Khronos
 // glTF 2.0 specification. Feature packages decide what goes in (plan
 // revision 2026-11-08d); unity-asset-reader-mesh's meshToGltf is built on it.
@@ -68,6 +69,12 @@ const GLB_MAGIC = 0x46546c67;
 const CHUNK_JSON = 0x4e4f534a;
 const CHUNK_BIN = 0x004e4942;
 
+// How every PNG file starts: the signature, then the length (13) and type of
+// its first chunk, IHDR (PNG specification).
+const PNG_START = [
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
+];
+
 // Typed arrays hold their components in the host's byte order, glTF in little-endian.
 const HOST_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
@@ -120,7 +127,26 @@ export interface GltfAccessor {
 }
 
 /**
- * One primitive of a {@link GltfMesh}, drawn as triangles. Values are accessor indices.
+ * One material for {@link GltfWriter.addMaterial}, of glTF's metallic-roughness
+ * model. What is left out has glTF's default: a white base color, `metallicFactor`
+ * and roughness 1, opaque, back faces culled.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
+export interface GltfMaterial {
+  name?: string;
+  /**
+   * Texture index, sampled at `TEXCOORD_0`, which every primitive with the
+   * material needs. Its color is sRGB.
+   */
+  baseColorTexture?: number;
+  /** 0 (not a metal) to 1. */
+  metallicFactor?: number;
+}
+
+/**
+ * One primitive of a {@link GltfMesh}, drawn as triangles. Values are accessor
+ * indices, but for `material`.
  *
  * @internal for the feature packages of this repo, not a contract for applications
  */
@@ -132,6 +158,8 @@ export interface GltfPrimitive {
   attributes: Record<string, number>;
   /** SCALAR of unsigned integers. */
   indices?: number;
+  /** Material index; glTF's default material when left out. */
+  material?: number;
   /**
    * Morph targets: semantic (`POSITION`, `NORMAL`, `TANGENT`) to the accessor
    * of its deltas, one per vertex. Left out when there are none.
@@ -248,11 +276,11 @@ interface BufferViewJson {
 
 /**
  * Builds a binary glTF 2.0 file (`.glb`), one buffer in the file's own binary
- * chunk. Add accessors, then the meshes, skins, nodes and animations that
- * refer to them by the indices the `add` methods return, then the scene's root
- * nodes; {@link GltfWriter.toGlb} checks the references and writes the file.
- * The JSON holds what was added, in the order added, and leaves out what was
- * not. Sync and isomorphic.
+ * chunk. Add accessors, textures and materials, then the meshes, skins, nodes
+ * and animations that refer to them by the indices the `add` methods return,
+ * then the scene's root nodes; {@link GltfWriter.toGlb} checks the references
+ * and writes the file. The JSON holds what was added, in the order added, and
+ * leaves out what was not. Sync and isomorphic.
  *
  * @example
  * const gltf = new GltfWriter("my-tool");
@@ -272,11 +300,14 @@ export class GltfWriter {
   private readonly generator: string;
   private readonly accessors: AccessorJson[] = [];
   private readonly bufferViews: BufferViewJson[] = [];
-  /** Each buffer view's bytes, zero-padded to 4; an accessor and its view share one index. */
+  /** Each buffer view's bytes, zero-padded to 4, by the view's index. */
   private readonly chunks: Uint8Array[] = [];
   private byteLength = 0;
   /** Each integer accessor's largest component and where it is. */
   private readonly largest: ({ value: number; at: number } | undefined)[] = [];
+  /** The PNG file of each texture, by its buffer view; an image and its texture share one index. */
+  private readonly images: { bufferView: number; mimeType: string }[] = [];
+  private readonly materials: GltfMaterial[] = [];
   private readonly meshes: GltfMesh[] = [];
   private readonly nodes: GltfNode[] = [];
   private readonly skins: GltfSkin[] = [];
@@ -368,6 +399,33 @@ export class GltfWriter {
     return this.accessors.length - 1;
   }
 
+  /**
+   * Embed a PNG file as a texture, copied as it is into a buffer view of its
+   * own. It has glTF's default sampler: repeated in both directions, filtered
+   * as the viewer chooses.
+   *
+   * @param png the file's bytes; only its first 16 are checked
+   * @param where what the error calls it
+   * @returns the texture's index
+   * @throws {UnsupportedError} when `png` does not start as a PNG file does
+   */
+  addTexture(png: Uint8Array, where = `glTF texture ${this.images.length}`): number {
+    if (!PNG_START.every((byte, i) => png[i] === byte)) {
+      const start = Array.from(png.subarray?.(0, 8) ?? [], (b) => b.toString(16).padStart(2, "0"));
+      throw new UnsupportedError(
+        where,
+        start.length > 0 ? `bytes ${start.join(" ")}...` : "no bytes",
+        "a texture is embedded as a PNG file",
+      );
+    }
+    return this.images.push({ bufferView: this.addView(png), mimeType: "image/png" }) - 1;
+  }
+
+  /** Add a material. @returns its index (references are checked by {@link GltfWriter.toGlb}) */
+  addMaterial(material: GltfMaterial): number {
+    return this.materials.push(material) - 1;
+  }
+
   /** Add a mesh. @returns its index (references are checked by {@link GltfWriter.toGlb}) */
   addMesh(mesh: GltfMesh): number {
     return this.meshes.push(mesh) - 1;
@@ -400,12 +458,15 @@ export class GltfWriter {
 
   /**
    * Write the file: the 12-byte GLB header, the JSON chunk padded with spaces
-   * to 4 bytes, then the binary chunk, left out when no accessor was added.
+   * to 4 bytes, then the binary chunk, left out when no accessor or texture was
+   * added.
    *
    * @returns the `.glb` file's bytes
    * @throws {UnsupportedError} when the file would break one of these rules of
-   *   the glTF 2.0 spec, naming the mesh, node, skin or animation by index:
+   *   the glTF 2.0 spec, naming the material, mesh, node, skin or animation by index:
    *   - every index is one that was added, and no list is empty;
+   *   - materials: `metallicFactor` is 0 to 1; a primitive whose material has a
+   *     texture has `TEXCOORD_0`;
    *   - meshes: attributes and morph target deltas of a primitive have a
    *     semantic glTF knows or one starting with `_`, the type and component
    *     type glTF gives it (`JOINTS_n`: VEC4 of unsigned bytes or shorts), and
@@ -458,6 +519,7 @@ export class GltfWriter {
           primitives: m.primitives.map((p) => ({
             attributes: p.attributes,
             indices: p.indices,
+            material: p.material,
             targets: p.targets,
           })),
           weights: m.weights,
@@ -484,6 +546,17 @@ export class GltfWriter {
           })),
         })),
       ),
+      materials: list(
+        this.materials.map(({ name, baseColorTexture: index, metallicFactor }) => ({
+          name,
+          pbrMetallicRoughness: {
+            baseColorTexture: index === undefined ? undefined : { index },
+            metallicFactor,
+          },
+        })),
+      ),
+      textures: list(this.images.map((_, source) => ({ source }))),
+      images: list(this.images),
       accessors: list(this.accessors),
       bufferViews: list(this.bufferViews),
       buffers: this.byteLength > 0 ? [{ byteLength: this.byteLength }] : undefined,
@@ -491,8 +564,11 @@ export class GltfWriter {
     return glb(new TextEncoder().encode(JSON.stringify(json)), this.chunks, this.byteLength);
   }
 
-  /** Append a copy of the components to the buffer, 4-aligned, and return its buffer view. */
-  private addView(data: GltfComponentArray, target: number | undefined): number {
+  /**
+   * Append a copy of the components, or of a PNG file, to the buffer, 4-aligned,
+   * and return its buffer view.
+   */
+  private addView(data: GltfComponentArray, target?: number): number {
     const { byteLength, BYTES_PER_ELEMENT: size } = data;
     const bytes = new Uint8Array(byteLength + (-byteLength & 3));
     bytes.set(new Uint8Array(data.buffer, data.byteOffset, byteLength));
@@ -583,6 +659,13 @@ export class GltfWriter {
     const format = (a: AccessorJson): string =>
       `${a.normalized ? "normalized " : ""}${a.type} of component type ${a.componentType}`;
 
+    this.materials.forEach(({ baseColorTexture, metallicFactor = 1 }, i) => {
+      const where = `material ${i}`;
+      ref(`${where} baseColorTexture`, baseColorTexture, this.images.length, "textures");
+      if (!(metallicFactor >= 0 && metallicFactor <= 1)) {
+        fail(`${where} metallicFactor`, String(metallicFactor), "0 to 1");
+      }
+    });
     this.meshes.forEach((m, i) => {
       const where = `mesh ${i}`;
       nonEmpty(`${where} primitives`, m.primitives);
@@ -608,6 +691,12 @@ export class GltfWriter {
           if (value >= count) {
             fail(`${at} indices element ${element}`, String(value), `the vertices are ${count}`);
           }
+        }
+        ref(`${at} material`, p.material, this.materials.length, "materials");
+        const textured =
+          p.material !== undefined && this.materials[p.material]!.baseColorTexture !== undefined;
+        if (textured && p.attributes.TEXCOORD_0 === undefined) {
+          fail(`${at} material`, String(p.material), "its texture needs TEXCOORD_0");
         }
         if (p.targets) nonEmpty(`${at} targets`, p.targets);
         p.targets?.forEach((t, j) => vertices(`${at} target ${j}`, t, DELTAS, count));

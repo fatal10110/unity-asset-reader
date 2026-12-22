@@ -41,7 +41,7 @@
     "browser"
   ],
   "peerDependencies": {
-    "unity-asset-reader": "^2"
+    "unity-asset-reader": "^2.1.0"
   },
   "devDependencies": {
     "gltf-validator": "2.0.0-dev.3.10",

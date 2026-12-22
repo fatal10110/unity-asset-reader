@@ -9,6 +9,7 @@ import {
   GltfWriter,
   UnsupportedError,
   type GltfAccessorType,
+  type GltfPrimitive,
   type MeshData,
 } from "unity-asset-reader";
 
@@ -27,6 +28,40 @@ interface Attribute {
   width: number;
   /** Component `d` of the vertex whose source floats start at `at`. */
   convert: (values: Float32Array, at: number, d: number) => number;
+}
+
+/**
+ * How {@link meshToGltf} draws one submesh.
+ */
+export interface MeshMaterial {
+  /** The material's name in the file. */
+  name?: string;
+  /**
+   * The base color texture as a PNG file's bytes, top row first, as
+   * `encodePng` and `encodePngCompressed` of unity-asset-reader-texture write
+   * it. It is embedded as it is and mapped by UV channel 0, repeating.
+   */
+  baseColorTexture?: Uint8Array;
+}
+
+/**
+ * What {@link meshToGltf} writes besides the geometry.
+ */
+export interface MeshToGltfOptions {
+  /**
+   * The material of each submesh, in order, as a renderer's `m_Materials` are.
+   * A submesh whose entry is empty or missing has none, so viewers draw it
+   * with glTF's default material. More entries than submeshes are refused:
+   * Unity draws the last submesh again with each of them, which glTF cannot
+   * hold.
+   */
+  materials?: readonly (MeshMaterial | null | undefined)[];
+  /**
+   * Write every UV channel the mesh has, channel `n` as `TEXCOORD_n`, not
+   * channel 0 only. glTF allows no gap in the numbers, so a channel the mesh
+   * lacks below one it has is written as UV (0, 0) for every vertex.
+   */
+  allUvChannels?: boolean;
 }
 
 /**
@@ -56,22 +91,31 @@ interface Attribute {
  * - `COLOR_0` when a component is outside 0 to 1 (HDR colours).
  * Normals are never renormalised, so the ones written are the OBJ's.
  *
- * No materials, other UV channels, bones or blend shapes. Written with core's
- * `GltfWriter`.
+ * Materials and the other UV channels are written when `options` asks for
+ * them. A material has its base color texture and no metalness; a PNG given
+ * for several submeshes (the same `Uint8Array`) is embedded once. A texture's
+ * tiling and offset in Unity are not applied. No bones or blend shapes.
+ * Written with core's `GltfWriter`.
  *
  * @param mesh a Mesh as `obj.read()` gives it (`MeshData`)
+ * @param options materials, and UV channels past the first
  * @returns the `.glb` file's bytes
  * @throws {UnsupportedError} when the mesh has no vertices, no positions or
  *   no triangles; when an attribute does not hold a number of floats per
  *   vertex glTF can take (positions and normals 3 or 4, tangents 4, colours 3
- *   or 4, UVs 2 to 4); or when a value of any attribute is NaN or infinite,
- *   which glTF does not allow
+ *   or 4, UVs 2 to 4); when a value of any attribute it writes is NaN or
+ *   infinite, which glTF does not allow; when there are more materials than
+ *   submeshes; or when a submesh with triangles has a base color texture that
+ *   is not a PNG file, or one the mesh has no UV channel 0 for
  * @throws {CorruptError} when a submesh's index count is not a whole number of
  *   triangles, or an index is past the vertex count
  * @example
- * const glb = meshToGltf(env.objects.find((o) => o.type === ClassID.Mesh)!.read<MeshData>());
+ * const mesh = env.objects.find((o) => o.type === ClassID.Mesh)!.read<MeshData>();
+ * const glb = meshToGltf(mesh);
+ * // With a texture on its first submesh:
+ * const textured = meshToGltf(mesh, { materials: [{ name: "skin", baseColorTexture: png }] });
  */
-export function meshToGltf(mesh: MeshData): Uint8Array {
+export function meshToGltf(mesh: MeshData, options: MeshToGltfOptions = {}): Uint8Array {
   const name = mesh.m_Name;
   const count = mesh.vertexCount;
   if (count <= 0 || !mesh.vertices || mesh.vertices.length === 0) {
@@ -80,6 +124,21 @@ export function meshToGltf(mesh: MeshData): Uint8Array {
       count <= 0 ? `${count} vertices` : "no positions",
       `Mesh "${name}": glTF needs the vertices' positions`,
     );
+  }
+  const { materials = [], allUvChannels = false } = options;
+  if (materials.length > mesh.indices.length) {
+    throw new UnsupportedError(
+      "materials for glTF",
+      `${materials.length} for ${mesh.indices.length} submeshes`,
+      `Mesh "${name}": a glTF primitive has one material`,
+    );
+  }
+
+  let uvChannels = 1;
+  if (allUvChannels) {
+    mesh.uv.forEach((uv, n) => {
+      if (uv?.length) uvChannels = n + 1;
+    });
   }
 
   const negateX = (values: Float32Array, at: number, d: number): number =>
@@ -109,14 +168,19 @@ export function meshToGltf(mesh: MeshData): Uint8Array {
       width: 4,
       convert: (values, at, d) => (d === 0 || d === 3 ? -values[at + d]! : values[at + d]!),
     },
-    {
-      key: "TEXCOORD_0",
-      what: "UV0",
-      values: mesh.uv[0],
-      strides: [2, 3, 4],
-      width: 2,
-      convert: (values, at, d) => (d === 1 ? 1 - values[at + 1]! : values[at]!),
-    },
+    ...Array.from({ length: uvChannels }, (_, n): Attribute => {
+      const uv = mesh.uv[n];
+      // glTF numbers TEXCOORD_n without gaps: a missing channel below another is zeros.
+      const gap = !uv?.length && n < uvChannels - 1;
+      return {
+        key: `TEXCOORD_${n}`,
+        what: `UV${n}`,
+        values: gap ? new Float32Array(count * 2) : uv,
+        strides: [2, 3, 4],
+        width: 2,
+        convert: (values, at, d) => (d === 1 ? 1 - values[at + 1]! : values[at]!),
+      };
+    }),
     {
       key: "COLOR_0",
       what: "color",
@@ -190,12 +254,34 @@ export function meshToGltf(mesh: MeshData): Uint8Array {
     });
   }
 
+  // A submesh's material, and its texture unless an earlier one embedded the same bytes.
+  const textures = new Map<Uint8Array, number>();
+  const addMaterial = ({ name: called, baseColorTexture: png }: MeshMaterial, i: number) => {
+    if (png && !mesh.uv[0]?.length) {
+      throw new UnsupportedError(
+        "base color texture",
+        "a mesh without UV channel 0",
+        `Mesh "${name}" submesh ${i}: glTF needs UVs to map a texture`,
+      );
+    }
+    if (png && !textures.has(png)) {
+      const what = `base color texture of Mesh "${name}" submesh ${i}`;
+      textures.set(png, gltf.addTexture(png, what));
+    }
+    // glTF's default is a metal, which reflects its surroundings instead of showing the texture.
+    return gltf.addMaterial({
+      name: called,
+      baseColorTexture: png && textures.get(png),
+      metallicFactor: 0,
+    });
+  };
+
   // A 16-bit index of 65535 is the primitive restart value, which glTF
   // forbids in indices (glTF 2.0 spec, Meshes), and one above would wrap, so
   // such a mesh goes 32-bit.
   const wide =
     mesh.m_IndexFormat !== 0 || mesh.indices.some((part) => part.some((index) => index >= 0xffff));
-  const primitives: { attributes: Record<string, number>; indices: number }[] = [];
+  const primitives: GltfPrimitive[] = [];
   mesh.indices.forEach((triangles, i) => {
     // glTF has no empty accessor, so a submesh without triangles is left out.
     if (triangles.length === 0) return;
@@ -216,9 +302,11 @@ export function meshToGltf(mesh: MeshData): Uint8Array {
       }
       indices[k] = index;
     }
+    const material = materials[i];
     primitives.push({
       attributes,
       indices: gltf.addAccessor({ data: indices, type: "SCALAR", target: "ELEMENT_ARRAY_BUFFER" }),
+      material: material ? addMaterial(material, i) : undefined,
     });
   });
   if (primitives.length === 0) {

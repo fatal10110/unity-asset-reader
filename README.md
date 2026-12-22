@@ -116,7 +116,10 @@ What each package does, and what it leaves out:
 - **[Meshes](packages/mesh/README.md)** (`unity-asset-reader-mesh`): writes a `Mesh` as
   Wavefront OBJ text with `meshToObj()`, as AssetStudio exports it, or as a binary glTF 2.0 file
   with `meshToGltf()` (built on core's `GltfWriter`).
-  It does not export materials, bones, blend shapes or UV channels past the first.
+  With options, `meshToGltf()` also writes each submesh's base color texture, passed in as PNG
+  bytes, and the UV channels past the first.
+  It does not export bones or blend shapes, or anything of a material but its name and base
+  color texture.
 - **[Audio](packages/audio/README.md)** (`unity-asset-reader-audio`): converts an `AudioClip`
   to a WAV file with `fsb5ToWav(clip.data.audioData)`, for PCM and ADPCM sound. Converts Vorbis
   sound to Ogg with `fsb5ToOgg()`, given its setup header (none ships with the package).

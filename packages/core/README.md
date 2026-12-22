@@ -862,9 +862,10 @@ About the writer itself:
 
 | Export | What |
 |---|---|
-| `GltfWriter` | `new GltfWriter(generator)`, then `addAccessor()`, `addMesh()`, `addSkin()`, `addNode()`, `addAnimation()` and `addScene()`, each returning the index the others refer to it by; `toGlb()` checks the references and the spec's rules on counts, formats, attribute names, bounds, buffer view targets, index and joint values, the node hierarchy and keyframe times (`UnsupportedError`) and returns the file's bytes |
+| `GltfWriter` | `new GltfWriter(generator)`, then `addAccessor()`, `addTexture()` (a PNG file's bytes), `addMaterial()`, `addMesh()`, `addSkin()`, `addNode()`, `addAnimation()` and `addScene()`, each returning the index the others refer to it by; `toGlb()` checks the references and the spec's rules on counts, formats, attribute names, bounds, materials, buffer view targets, index and joint values, the node hierarchy and keyframe times (`UnsupportedError`) and returns the file's bytes |
 | `GltfAccessor`, `GltfComponentArray`, `GltfAccessorType` | One accessor: a typed array (its class picks the component type), `SCALAR` to `MAT4`, the buffer view's `target`, `normalized`, and `bounds` for the `min` and `max` glTF requires of `POSITION` and animation inputs |
-| `GltfMesh`, `GltfPrimitive` | A mesh of triangle primitives: attributes, indices, morph targets (`POSITION`, `NORMAL`, `TANGENT` deltas) and default `weights` |
+| `GltfMaterial` | A material: `name`, `baseColorTexture`, `metallicFactor` |
+| `GltfMesh`, `GltfPrimitive` | A mesh of triangle primitives: attributes, indices, material, morph targets (`POSITION`, `NORMAL`, `TANGENT` deltas) and default `weights` |
 | `GltfNode` | A node: `mesh`, `skin`, `children`, `translation`, `rotation`, `scale`, `weights` |
 | `GltfSkin` | `joints` and their `inverseBindMatrices`, for meshes with `JOINTS_0` and `WEIGHTS_0` |
 | `GltfAnimation`, `GltfAnimationChannel`, `GltfAnimationSampler` | Channels targeting a node's `translation`, `rotation`, `scale` or `weights`, sampled `LINEAR`, `STEP` or `CUBICSPLINE` |
