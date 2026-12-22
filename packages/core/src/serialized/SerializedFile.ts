@@ -204,6 +204,11 @@ export function readSerializedFile(data: Uint8Array): SerializedFile {
   for (let i = 0; i < typeCount; i++) {
     types.push(readSerializedType(reader, format, enableTypeTree, false));
   }
+  // Before format 16 an object names its type by class id; the first of a class wins.
+  const byClassId = new Map<number, SerializedType>();
+  for (const type of types) {
+    if (!byClassId.has(type.classId)) byClassId.set(type.classId, type);
+  }
 
   let bigIdEnabled = 0;
   if (format >= V.Unknown_7 && format < V.Unknown_14) bigIdEnabled = reader.readInt32();
@@ -211,7 +216,7 @@ export function readSerializedFile(data: Uint8Array): SerializedFile {
   const objectCount = readCount(reader, "object");
   const objects: ObjectInfo[] = [];
   for (let i = 0; i < objectCount; i++) {
-    objects.push(readObjectInfo(reader, format, bigIdEnabled, header.dataOffset, types));
+    objects.push(readObjectInfo(reader, format, bigIdEnabled, header.dataOffset, types, byClassId));
   }
 
   const scriptTypes: LocalSerializedObjectIdentifier[] = [];
@@ -279,6 +284,7 @@ function readObjectInfo(
   bigIdEnabled: number,
   dataOffset: number,
   types: SerializedType[],
+  byClassId: Map<number, SerializedType>,
 ): ObjectInfo {
   let pathId: bigint;
   if (bigIdEnabled !== 0) {
@@ -307,7 +313,7 @@ function readObjectInfo(
   if (format < V.RefactoredClassId) {
     // Before 5.5 the entry holds the class id, and typeId is the class id too.
     classId = reader.readUInt16();
-    serializedType = types.find((t) => t.classId === typeId) ?? null;
+    serializedType = byClassId.get(typeId) ?? null;
   } else {
     const type = types[typeId];
     if (!type) {

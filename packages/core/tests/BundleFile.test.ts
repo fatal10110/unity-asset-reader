@@ -561,6 +561,21 @@ test('reports a truncated "0.0.0" bundle as corrupt, not as an ambiguous 0x200',
   assert.throws(() => readBundle(full.subarray(0, full.length - 10)), CorruptError);
 });
 
+test("a single block gives the same files as two, and never a view of the input", () => {
+  const data = payload(64, 5);
+  const stored = [{ data }];
+  const lz4 = [{ data: lz4Literals(data), uncompressedSize: 64, flags: 2 }];
+  const split = [{ data: data.subarray(0, 40) }, { data: data.subarray(40) }];
+  for (const blocks of [stored, lz4, split]) {
+    const bundle = buildBundle({ blocks });
+    const file = readBundle(bundle).files[0]!;
+    // Changing the input afterwards must not reach the unpacked file.
+    bundle.fill(0);
+    assert.deepEqual(file.data, data);
+    assert.equal(file.data.buffer.byteLength, 64, "one buffer of the blocks' size");
+  }
+});
+
 test("stitches a file that spans two blocks", () => {
   const first = payload(48, 11);
   const second = payload(16, 13);

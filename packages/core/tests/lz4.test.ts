@@ -83,6 +83,25 @@ test("extends a long match length in the same sequence as a long literal run", (
   assert.equal(String.fromCharCode(...decoded.subarray(600)), TAIL);
 });
 
+test("copies runs and matches of every length around the byte-by-byte limit", () => {
+  // `count` literals, a match of the same count over them, then one 7 bytes back.
+  const extended = (count: number) => (count < 15 ? [] : [count - 15]);
+  for (let count = 8; count <= 80; count++) {
+    const literals = Uint8Array.from({ length: count }, (_, i) => (i * 7 + 3) & 0xff);
+    const nibble = Math.min(count - 4, 15);
+    const match = extended(count - 4);
+    const packed = block(
+      (Math.min(count, 15) << 4) | nibble, extended(count), literals, count, 0, match,
+      nibble, 7, 0, match,
+      TAIL_SEQ,
+    );
+    const expected = [...literals, ...literals];
+    for (let i = 0; i < count; i++) expected.push(expected[expected.length - 7]!);
+    expected.push(...ascii(TAIL));
+    assert.deepEqual([...decompressLz4(packed, expected.length)], expected, `length ${count}`);
+  }
+});
+
 /**
  * A buffer built to make a real compressor emit every sequence shape at once:
  * a long literal run, long non-overlapping matches, and an offset-1 run.
