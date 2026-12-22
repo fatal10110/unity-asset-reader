@@ -185,6 +185,12 @@ obj.readTypeTree()  // generic JS object for any class with an embedded typetree
 
 That is the low-level API, and it stays as it is: `env.objects`, `ObjectReader.read()`,
 `readTypeTree()`, `env.resolve()`, `env.readResource()` and the `read*` class readers.
+`env.objects` is the caller's array: what a caller does to it does not reach `env.assets()`
+(2026-12-22d).
+
+**Contract and internal exports** (2026-12-22d). R14 forbids deep imports, so core also exports what
+only the feature packages need. Such an export is marked `@internal` in its JSDoc and listed under
+"Internal exports" in core's README. Everything else core exports is contract.
 
 ### High-level API (2026-09-28b)
 
@@ -205,6 +211,7 @@ for (const asset of env.assets()) {            // every object, in env.objects o
   asset.name      // m_Name, '' when the class has none; reads only as far as m_Name
   asset.path      // first m_Container path pointing at it, or undefined
   asset.data      // obj.read() with camelCase names (#184), on first access, cached; narrowed by `switch (asset.type)`
+  asset.release() // drops the cached data; the next access reads it again (2026-12-22c)
 }
 env.assets('Texture2D', 'Sprite')              // filtered and narrowed
 env.get('Assets/UI/Icon.png')                  // by container path, case-insensitive, or undefined
@@ -216,6 +223,10 @@ env.get('Assets/UI/Icon.png')                  // by container path, case-insens
     (#184; `obj.read()` keeps Unity's).
   - Whatever an asset can be turned into is a free function taking it (#185: texture `isImage` /
     `decodeImage`), never a method on an asset class.
+  - `data` is one shared object and read-only by contract, not frozen: `release()` gives a fresh one
+    (2026-12-22d).
+  - The one method is `asset.release()`, which drops the cached `data` and converts nothing
+    (revision 2026-12-22c).
 - `type` is the class name for the classes with a hand reader and `'Other'` for the rest (a `string`
   fallback would stop `switch` from narrowing `data`); `typeName` names every class.
 - `load()` takes one input or an array; an input is bytes or `{ name?, data }`, a missing name
@@ -963,3 +974,45 @@ decision; the PR for #433 fixes the rest.
   the `AssetBundle` objects, except under `'throw'`. The alternative, a list that grows at the first
   `env.get()`, would look complete before it is.
 - §3 "Partial results" updated.
+
+**Revision 2026-12-22c** (#395): an asset gets one method, `asset.release()`. That it is a method,
+and that there is no `cache` option, is the owner's decision; the PR for #395 fixes the rest.
+
+- It drops the cached `data`, so that going through a large env does not hold the data of every
+  asset. The next access reads the object again, into a new object. Without a release, every access
+  still returns the same object.
+- `name` and `path` stay cached: they are small, and `data` is what takes the memory.
+- What an asset can be turned into is still a free function taking it.
+- `Env` builds an `Asset` when it is first asked for, not all of them at once.
+- §3 "High-level API" updated.
+
+**Revision 2026-12-22d** (#392): which of core's exports are contract, and what a caller may change.
+The first three bullets are the owner's decisions; the PR for #392 fixes the rest.
+
+- No export is removed and no signature narrowed, so this needs no major version. An export that
+  exists only for the feature packages is marked `@internal` and listed as such in core's README.
+  There is no separate `unity-asset-reader/internal` entry point.
+- `env.objects` no longer shares the array `env.assets()` reads. It is not frozen.
+- `asset.data` stays one shared object, documented as read-only. `asset.release()` gives a fresh
+  one.
+- Internal are `crc32`, `formatSingle`, `formatSingleInvariant`, `GltfWriter` and the `Gltf*` types.
+  An internal export may change in a minor version, as long as every published feature package whose
+  peer range allows that version keeps working.
+- Contract, though feature packages use them too, is what core's README tells callers to use:
+  `resolveOrThrow`, `isResourceFileName`, `BinaryReader`, the block decompressors and the
+  `to*Fields` functions.
+- `stripInternal` stays off: it would drop these exports from the types the feature packages compile
+  against.
+- §3 updated.
+
+**Revision 2026-12-22e** (#446, owner's decision): the decoder's tarball gains two type files,
+`dist/index.d.mts` and `dist/index.d.cts`.
+
+- They are the one exception to "keeps its tarball file set" (R13). Every other file stays,
+  `dist/index.d.ts` included.
+- Reason: one `index.d.ts` served `import` and `require()` alike, so TypeScript read the types of the
+  ESM entry as CommonJS under `node16` / `nodenext` resolution. The reader packages had the same
+  problem (#393).
+- The name, the exports, the functions, the `wasm/` layout and the 1.x version line do not change
+  (D7).
+- `check:types` now covers the decoder too. R13 updated.

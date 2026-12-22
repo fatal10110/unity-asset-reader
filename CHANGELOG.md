@@ -16,7 +16,8 @@ versioning policy below explains when they ship in a minor version.
   - A package is published only when its version changes.
   - Changing the `version` in a package's `package.json` on `main` is the release.
 - **Each package follows [semver](https://semver.org/).** For the reader packages, the public API
-  is what the package's `dist/index.d.ts` exports. Two maintainer decisions add exceptions that
+  is what the package's `dist/index.d.ts` exports, except what it marks `@internal` (core's README
+  [lists those](packages/core/README.md#internal-exports)). Two maintainer decisions add exceptions that
   ship as a minor version:
   - **Type change** (core 1.1.0, #232): an exported type that narrows only for input earlier
     versions refused, such as a field made optional because a newly supported layout lacks it.
@@ -137,7 +138,26 @@ versioning policy below explains when they ship in a minor version.
   - LZ4 blocks made of short matches decode 2 to 4 times as fast;
   - a bundle of one compressed block, the usual LZMA shape, is no longer copied after decoding,
     which saves its unpacked size in peak memory;
-  - type trees, and the objects of files before Unity 5.5, take less time to read.
+  - type trees, and the objects of files before Unity 5.5, take less time to read;
+  - an `Asset` is built when it is first asked for: `env.assets("Texture2D")`, `env.get()` and
+    `asset.path` no longer build one for every object.
+- **`asset.release()`** (#395) drops the `data` an asset keeps, so that going through many assets
+  does not hold the data of all of them. The next `asset.data` reads the object again, into a new
+  object; without a release it is still the same one. Code that builds an `Asset` itself, such as a
+  test double, needs the new member.
+- **Behavior change: `env.objects` is an array of its own** (#392). Reordering or emptying it used
+  to change what `env.assets()` yields, and which dependencies `resolveOrThrow()` names. It is
+  still the same array on every access.
+- **Behavior change: reading `asset.name` leaves `asset.reader.position` where it was** (#392). It
+  used to move it to where the name ended.
+- **Exports that exist only for the feature packages are marked `@internal`** (#392): `crc32`,
+  `formatSingle`, `formatSingleInvariant`, `GltfWriter` and the `Gltf*` types. They are still
+  exported and work as before, but are no longer API to build an application on. The README lists
+  them under "Internal exports".
+- **`asset.data` is documented as read-only** (#392): it is one object, shared by every access until
+  `asset.release()`.
+- The `CorruptError` for a negative or impossibly large offset in a SerializedFile says "byte count"
+  instead of "byte offset", as the one for a bundle does (#392).
 
 ### 2.0.0 - 2026-11-26
 
@@ -1144,6 +1164,9 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
   the glue as URL assets, and `require.resolve()` finds them.
 - **Docs:** the snippet `texture2ddecoder-copy-wasm` prints and the `locateFile` example of
   `initialize()` pass the `wasmPath` a browser requires (#388).
+- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#446). `import`
+  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
+  `index.d.ts`, which stays in the package. The exported types are the same.
 
 ### 1.2.6 - 2026-10-16
 

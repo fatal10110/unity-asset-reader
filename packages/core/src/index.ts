@@ -1,5 +1,5 @@
-// brotliDecompress/lzhamDecompress stay internal: neither is reachable from a
-// stock bundle, so two always-throwing symbols are not public API.
+// An export that exists only for this repo's feature packages (R14 forbids them deep
+// imports) has `@internal` in its JSDoc and a row under the README's "Internal exports".
 export { NodeFlags, readBundle } from "./bundle/BundleFile.js";
 export type { BundleFile, BundleHeader, StorageBlock, StreamFile } from "./bundle/BundleFile.js";
 export { detectContainer, detectFileType, isResourceFileName } from "./bundle/detect.js";

@@ -1,6 +1,5 @@
 /**
- * gzip (RFC 1952) and zlib (RFC 1950) wrappers, plus the two wrapper formats
- * Unity can emit that this library deliberately does not decode.
+ * gzip (RFC 1952) and zlib (RFC 1950) wrappers.
  *
  * gzip and zlib go through the platform's `DecompressionStream`, which every
  * target has (browsers, workers, Deno, Node >= 18): no dependency, and native
@@ -31,9 +30,6 @@ declare const DecompressionStream: new (format: "gzip" | "deflate") => {
     getWriter(): { write(chunk: Uint8Array): Promise<void>; close(): Promise<void> };
   };
 };
-
-const SKIPPED_HINT = "no sync browser-safe decoder is bundled; decompress the file " +
-  "before loading it, or open an issue with a sample";
 
 /**
  * Decompress a gzip stream with the platform's `DecompressionStream("gzip")`.
@@ -76,31 +72,6 @@ export function gunzipWithin(data: Uint8Array, budget: Budget): Promise<Uint8Arr
  */
 export function unzlib(data: Uint8Array): Promise<Uint8Array> {
   return inflate(data, "deflate", "zlib");
-}
-
-/**
- * Brotli-compressed payload (Unity WebGL `.unityweb` builds). Not implemented:
- * the decision on record is to skip it and add a decoder only once this fires
- * on a real file.
- *
- * Takes the data it will not decode so a caller can dispatch to it like any
- * other codec.
- *
- * @throws {UnsupportedError} always, naming brotli
- */
-export function brotliDecompress(_data: Uint8Array): never {
-  throw new UnsupportedError("compression type", "brotli", SKIPPED_HINT);
-}
-
-/**
- * LZHAM-compressed bundle block (`CompressionType` 4). Not implemented, on the
- * same terms as {@link brotliDecompress}: Unity stopped emitting it and no
- * fixture exists, so a decoder waits until this throw is seen in the wild.
- *
- * @throws {UnsupportedError} always, naming LZHAM
- */
-export function lzhamDecompress(_data: Uint8Array): never {
-  throw new UnsupportedError("compression type", "LZHAM", SKIPPED_HINT);
 }
 
 /**

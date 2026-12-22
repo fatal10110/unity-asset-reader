@@ -1,10 +1,10 @@
-// Packaging guard for the published types (#393): packs every reader package and runs
+// Packaging guard for the published types (#393, #446): packs every package and runs
 // `arethetypeswrong` on the tarball, so `import` and `require()` consumers each get
 // declarations of their own module kind.
 //
-//   node scripts/check-types.mjs [core|texture|node|mesh|audio|spine|shader|animation|cli ...]
+//   node scripts/check-types.mjs [decoder|core|texture|node|mesh|audio|spine|shader|animation|cli]...
 //
-// With no arguments every reader package is checked. Needs a built `dist/`. Exits 1 when a
+// With no arguments every package is checked. Needs a built `dist/`. Exits 1 when a
 // package has a problem, after checking them all.
 import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
@@ -14,14 +14,7 @@ import { PACKAGE_DIRS } from "./check-release.mjs";
 const repo = resolve(import.meta.dirname, "..");
 
 /**
- * The checked packages. The decoder is left out (#446): it keeps its tarball file set (R13),
- * and its one `index.d.ts` serves `import` and `require` alike. The CLI has no types; the
- * checker says so and passes.
- */
-export const TYPED_DIRS = PACKAGE_DIRS.filter((dir) => dir !== "decoder");
-
-/**
- * Pack one package and check its tarball.
+ * Pack one package and check its tarball. The CLI has no types; the checker says so and passes.
  *
  * @param {string} dir absolute path of the package
  * @returns {{ ok: boolean, output: string }} the checker's verdict and report
@@ -36,7 +29,7 @@ export function checkTypes(dir) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const names = process.argv.length > 2 ? process.argv.slice(2) : TYPED_DIRS;
+  const names = process.argv.length > 2 ? process.argv.slice(2) : PACKAGE_DIRS;
   let failed = false;
   for (const name of names) {
     const { ok, output } = checkTypes(join(repo, "packages", name));

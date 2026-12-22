@@ -3,6 +3,23 @@ import resolve from '@rollup/plugin-node-resolve'
 import commonjs from '@rollup/plugin-commonjs'
 import terser from '@rollup/plugin-terser'
 
+/**
+ * Emits index.d.ts again as index.d.mts for `import` and index.d.cts for `require()` (#446).
+ * Copies, not the re-export dualDeclarations() of rollup.reader.mjs writes: `export *` leaves out
+ * the default export, and `arethetypeswrong` misreads a re-exported one (`MissingExportEquals`).
+ * src/ is one file, so there is no relative import to rewrite.
+ */
+const typesPerModuleKind = {
+  name: 'types-per-module-kind',
+  generateBundle: {
+    order: 'post',
+    handler({ format }, bundle) {
+      const fileName = format === 'cjs' ? 'index.d.cts' : 'index.d.mts'
+      this.emitFile({ type: 'asset', fileName, source: bundle['index.d.ts'].source })
+    },
+  },
+}
+
 export default {
   input: './src/index.ts',
   output: [
@@ -43,7 +60,11 @@ export default {
       declarationMap: true,
       sourceMap: true,
       outputToFilesystem: true,
+      // An incremental rebuild emits no index.d.ts when no source changed; typesPerModuleKind
+      // needs one from this build.
+      incremental: false,
     }),
+    typesPerModuleKind,
     terser({
       compress: {
         drop_console: false,

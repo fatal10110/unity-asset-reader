@@ -29,7 +29,8 @@ describe("package exports", () => {
   });
 });
 
-it("the tarball holds the same files as 1.2.6", () => {
+// R13 pins this list. Its one exception is the two type files of #446.
+it("the tarball holds the files of 1.2.6, index.d.mts and index.d.cts", () => {
   const json = execFileSync("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
     cwd: file("."),
     encoding: "utf8",
@@ -40,6 +41,8 @@ it("the tarball holds the same files as 1.2.6", () => {
     "README.md",
     "dist/index.cjs",
     "dist/index.cjs.map",
+    "dist/index.d.cts",
+    "dist/index.d.mts",
     "dist/index.d.ts",
     "dist/index.d.ts.map",
     "dist/index.mjs",

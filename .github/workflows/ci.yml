@@ -53,6 +53,19 @@ jobs:
             echo "decoder=false" >> "$GITHUB_OUTPUT"
           fi
 
+  # The dependencies a user installs with the packages: any known vulnerability fails (#398).
+  # npm reads the lockfile, so there is no `npm ci`. It runs on every pull request: an advisory
+  # does not wait for a dependency change. audit.yml audits the dev dependencies, on a schedule.
+  audit:
+    name: audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit --omit=dev
+
   # Build every package (TS only), test, browser guard, no-C# guard. No submodules, no Docker.
   reader:
     name: reader (node ${{ matrix.node }})

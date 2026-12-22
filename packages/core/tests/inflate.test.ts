@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
+import { deflateSync, gzipSync } from "node:zlib";
 
 import { golden, loadFixture, sha256 } from "../../../fixtures/helpers.js";
-import { CorruptError, UnsupportedError } from "../src/errors.js";
-import { brotliDecompress, gunzip, lzhamDecompress, unzlib } from "../src/codec/inflate.js";
+import { CorruptError } from "../src/errors.js";
+import { gunzip, unzlib } from "../src/codec/inflate.js";
 
 /**
  * Vectors are compressed here with `node:zlib` - an implementation independent
@@ -174,26 +174,4 @@ test("unzlib never mixes bytes after the end of the stream into its output", asy
     assert.match(error.message, new RegExp(`^zlib stream of ${full.length + 3} bytes failed to inflate: .+`));
   }
   if (output !== undefined) assert.deepStrictEqual(output, payload);
-});
-
-test("brotli input throws UnsupportedError naming brotli", () => {
-  const brotli = new Uint8Array(brotliCompressSync(pseudoRandom(1024)));
-  assert.throws(() => brotliDecompress(brotli), (error: unknown) => {
-    assert.ok(error instanceof UnsupportedError);
-    assert.ok(!(error instanceof CorruptError));
-    assert.strictEqual(error.kind, "compression type");
-    assert.strictEqual(error.found, "brotli");
-    assert.match(error.message, /unsupported compression type: brotli \(.+open an issue.*\)/);
-    return true;
-  });
-});
-
-test("LZHAM input throws UnsupportedError naming LZHAM", () => {
-  // No LZHAM encoder exists here; a block of one is all a caller would hand over.
-  assert.throws(() => lzhamDecompress(pseudoRandom(64)), (error: unknown) => {
-    assert.ok(error instanceof UnsupportedError);
-    assert.strictEqual(error.found, "LZHAM");
-    assert.match(error.message, /unsupported compression type: LZHAM \(.+\)/);
-    return true;
-  });
 });

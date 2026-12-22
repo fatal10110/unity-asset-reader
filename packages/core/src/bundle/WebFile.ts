@@ -3,6 +3,7 @@
 import { CorruptError, UnsupportedError } from "../errors.js";
 import { BinaryReader } from "../io/BinaryReader.js";
 import type { StreamFile } from "./BundleFile.js";
+import { SIGNATURE_MAX_LENGTH } from "./detect.js";
 
 /**
  * The one signature Unity's web player writes; the version is part of it.
@@ -13,9 +14,6 @@ import type { StreamFile } from "./BundleFile.js";
  * best-effort parsed by this function.
  */
 const SIGNATURE = "UnityWebData1.0";
-
-/** Upstream reads a NUL-terminated signature of at most 20 bytes. */
-const SIGNATURE_MAX_LENGTH = 20;
 
 /** A parsed `UnityWebData` container and the files it holds. */
 export interface WebFile {

@@ -6,7 +6,7 @@
 // Ported from AssetStudio/BuildType.cs (MIT, © Perfare / RazTools / Razviar)
 
 import { CorruptError, UnsupportedError } from "../errors.js";
-import { BinaryReader } from "../io/BinaryReader.js";
+import { BinaryReader, toSize } from "../io/BinaryReader.js";
 import { BuildTarget, toBuildTarget } from "./BuildTarget.js";
 import { SerializedFileFormatVersion as V } from "./FormatVersion.js";
 import { readCount, readSerializedType, type SerializedType } from "./TypeTree.js";
@@ -17,8 +17,12 @@ const GUID_SIZE = 16;
 /** What upstream assumes a file too old to name its editor was written by. */
 const DEFAULT_UNITY_VERSION = "2.5.0f5";
 
-/** What a build with the Unity version stripped writes in its place. */
-const STRIPPED_VERSION = "0.0.0";
+/**
+ * The editor version a build with `AssetBundleStripUnityVersion` writes, in the
+ * SerializedFile and in the bundle header alike (upstream `IsVersionStripped`).
+ * Internal: not exported from the package.
+ */
+export const STRIPPED_VERSION = "0.0.0";
 
 /** The fixed header every SerializedFile starts with, always big-endian. */
 export interface SerializedFileHeader {
@@ -171,8 +175,8 @@ export function readSerializedFile(data: Uint8Array): SerializedFile {
   // 2020.1+ (format 22): 64-bit sizes follow, superseding the 32-bit ones.
   if (format >= V.LargeFilesSupport) {
     header.metadataSize = reader.readUInt32();
-    header.fileSize = toOffset(reader.readInt64(), "file size");
-    header.dataOffset = toOffset(reader.readInt64(), "data offset");
+    header.fileSize = toSize(reader.readInt64(), "file size");
+    header.dataOffset = toSize(reader.readInt64(), "data offset");
     reader.readInt64(); // reserved
   }
 
@@ -299,7 +303,7 @@ function readObjectInfo(
   // 2020.1+ (format 22): byteStart widens from UInt32 to Int64.
   const relativeStart =
     format >= V.LargeFilesSupport
-      ? toOffset(reader.readInt64(), "object byteStart")
+      ? toSize(reader.readInt64(), "object byteStart")
       : reader.readUInt32();
   const byteStart = relativeStart + dataOffset;
   if (!Number.isSafeInteger(byteStart)) {
@@ -388,16 +392,4 @@ function parseUnityVersion(text: string): { version: UnityVersion; buildType: st
  */
 export function baseName(path: string): string {
   return path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
-}
-
-/**
- * Convert a 64-bit size or offset into a `number` (D9/R6).
- *
- * @throws {CorruptError} when it is negative or 2^53 and above
- */
-function toOffset(value: bigint, what: string): number {
-  if (value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new CorruptError(`${what} ${value} is not a byte offset below 2^53`);
-  }
-  return Number(value);
 }
