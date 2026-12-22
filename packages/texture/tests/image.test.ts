@@ -688,7 +688,7 @@ wasmTest("images(): a texture of a stripped file is refused, or skipped", async 
   assert.deepStrictEqual(out, []);
 });
 
-wasmTest("images() hands the event loop a turn between images", async () => {
+wasmTest("images() hands the event loop a turn when the last was a while ago", async () => {
   const env = loadEnv(SPRITES);
   let count = 0;
   let timerFired = false;
@@ -697,6 +697,8 @@ wasmTest("images() hands the event loop a turn between images", async () => {
     count++;
     if (count === 1) {
       setTimeout(() => (timerFired = true), 0);
+      const start = performance.now();
+      while (performance.now() - start < 20); // more than its 8 ms without a turn
     } else if (count === 2) {
       // Queued after the first image; images() waited a timeout of its own since.
       assert.equal(timerFired, true);
@@ -708,5 +710,8 @@ wasmTest("images() hands the event loop a turn between images", async () => {
 test("images() refuses an onError it does not know, with a TypeError", async () => {
   const env = loadEnv(SPRITES);
   const onError = "ignore" as unknown as "skip";
-  await assert.rejects(images(env, { onError }).next(), /onError must be "throw" or "skip"/);
+  await assert.rejects(images(env, { onError }).next(), {
+    name: "TypeError",
+    message: 'images: onError must be "throw", "skip" or a function, got ignore',
+  });
 });

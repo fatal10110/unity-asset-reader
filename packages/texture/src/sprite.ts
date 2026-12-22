@@ -34,7 +34,8 @@ export interface DecodeSpriteOptions {
    * from `env.objects`; values are `decodeTexture2D` images (RGBA, top row first).
    * Missing textures are decoded and added only on success. This map belongs
    * to the caller: clear or delete entries to free pixels or after editing
-   * the input. No textures are retained by the package without this option.
+   * the input. Without this option `decodeSprite` and `decodeImage` retain no
+   * textures, and `images` a bounded amount until its iteration ends.
    * A sprite's alpha texture (ETC1 split alpha) is kept under its own key
    * like any texture; the image merged from the two is made anew by each call
    * and never stored, so every entry stays its Texture2D's own image.
@@ -235,8 +236,9 @@ export interface SpriteSource {
  * @param options see {@link DecodeSpriteOptions}
  * @returns a new RGBA image, top row first
  * @throws {TypeError} when `sprite` is neither a Sprite nor a {@link PackedSprite}
- * @throws {Error} before `initTexture` has finished, or when `sprite` (or its
- *   atlas) is not one of `env.objects`
+ * @throws {Error} for a texture (or alpha texture) in a block or Crunch format
+ *   before `initTexture` has finished, or when `sprite` (or its atlas) is not
+ *   one of `env.objects`
  * @throws {ResourceNotFoundError} when the texture, its alpha texture, or the
  *   atlas it is in, is in a SerializedFile that is not loaded (its
  *   `fileName`), or a texture's data is in a `.resS` that is not
@@ -269,13 +271,35 @@ export async function decodeSprite(
   options: DecodeSpriteOptions = {},
 ): Promise<RgbaImage> {
   const source = locateSprite(sprite, env, options.preferMasterAtlas === true);
-  let image = await decodeTextureObject(source.texture, options.decodedTextures);
-  if (source.alphaTexture) {
-    const alpha = await decodeTextureObject(source.alphaTexture, options.decodedTextures);
-    image = mergeAlpha(image, alpha, source.what);
-  }
-  const tight = options.tightMesh === true;
-  return cutSprite(image, source.sprite, source.rect, source.version, tight);
+  const image = await spriteTexture(source, (texture) =>
+    decodeTextureObject(texture, options.decodedTextures),
+  );
+  return cutLocated(image, source, options.tightMesh === true);
+}
+
+/**
+ * The whole texture a sprite is cut from, top row first: `decode` of its
+ * texture, with its alpha texture, if it has one, merged in. Internal: for
+ * `decodeImage` and `images` too.
+ *
+ * @throws what `decode` throws, and {@link mergeAlpha}
+ */
+export async function spriteTexture(
+  source: SpriteLocation,
+  decode: (texture: ObjectReader) => Promise<RgbaImage>,
+): Promise<RgbaImage> {
+  const image = await decode(source.texture);
+  if (!source.alphaTexture) return image;
+  return mergeAlpha(image, await decode(source.alphaTexture), source.what);
+}
+
+/** {@link cutSprite} of a located sprite. Internal: for `decodeImage` and `images` too. */
+export function cutLocated(
+  image: RgbaImage,
+  { sprite, rect, version }: SpriteLocation,
+  tightMesh = false,
+): RgbaImage {
+  return cutSprite(image, sprite, rect, version, tightMesh);
 }
 
 /**
@@ -504,9 +528,9 @@ function findAlphaTexture(
  * (`Image.merge`), into a new image, so that neither decoded texture (maybe
  * the caller's `decodedTextures` entry) changes. Both are top row first.
  *
- * ponytail: each call copies the whole texture, once per sprite; caching the
- * merged image per (texture, alpha texture) pair, as UnityPy does, would make
- * it once per atlas, if a caller needs that.
+ * ponytail: each call copies the whole texture, once per sprite. `images()`
+ * keeps the merged image per (texture, alpha texture) pair, as UnityPy does;
+ * `decodeSprite` and `decodeImage` could too, given a cache to keep it in.
  *
  * @throws {UnsupportedError} when the two are not the same size: Unity samples
  *   them with the same UVs, so it could be drawn, but merging it would need a
@@ -738,8 +762,14 @@ function crop(image: RgbaImage, x: number, y: number, width: number, height: num
 function unpack(image: RgbaImage, rotation: number): RgbaImage {
   const { data, width, height } = image;
   const out = new Uint8Array(data.length);
-  const copy = (to: number, fromX: number, fromY: number) =>
-    out.set(data.subarray((fromY * width + fromX) * 4, (fromY * width + fromX) * 4 + 4), to * 4);
+  const copy = (toPixel: number, fromX: number, fromY: number) => {
+    const to = toPixel * 4;
+    const from = (fromY * width + fromX) * 4;
+    out[to] = data[from]!;
+    out[to + 1] = data[from + 1]!;
+    out[to + 2] = data[from + 2]!;
+    out[to + 3] = data[from + 3]!;
+  };
   switch (rotation) {
     case SpritePackingRotation.None:
       return image;

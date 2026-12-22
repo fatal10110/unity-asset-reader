@@ -3,18 +3,31 @@ import type {
   Asset,
   BuildTarget,
   Env,
+  Failure,
+  FailureWhere,
   ObjectReader,
+  OnError,
   Rectf,
   Vector2,
   Vector4,
 } from "unity-asset-reader";
 import { decodeTextureObject, ensureTexture, FORMAT_NAMES, mipCountOf } from "./decode.js";
-import { decodeSprite, locateSprite, packedSprites, spriteSize } from "./sprite.js";
-import type { DecodeSpriteOptions, PackedSprite } from "./sprite.js";
+import type { RgbaImage } from "./convert.js";
+import { cutLocated, locateSprite, packedSprites, spriteSize, spriteTexture } from "./sprite.js";
+import type { DecodeSpriteOptions, PackedSprite, SpriteLocation } from "./sprite.js";
+import { TextureCache } from "./texture-cache.js";
 
-// ES2020 has no timers in its lib, and this package takes no DOM or Node
-// types (R4); every browser, Worker and Node.js has this one.
+// ES2020 has no timers or clock in its lib, and this package takes no DOM or
+// Node types (R4); every browser, Worker and Node.js has these.
 declare const setTimeout: (callback: () => void, ms: number) => unknown;
+declare const performance: { now(): number };
+
+/**
+ * How long {@link images} goes on, in milliseconds, before it gives the event
+ * loop a turn: half a frame at 60 Hz. Not a turn per image, as browsers make
+ * nested zero timeouts wait 4 ms each.
+ */
+const TURN_MS = 8;
 
 /** An asset {@link isImage} accepts: a Texture2D or a Sprite. */
 export type ImageAsset = Asset<"Texture2D" | "Sprite">;
@@ -167,9 +180,10 @@ export type DecodedImage<I extends ImageInfo = ImageInfo> = I & { rgba: Uint8Arr
 /** Options of {@link decodeImage}. */
 export interface DecodeImageOptions extends Pick<DecodeSpriteOptions, "decodedTextures"> {
   /**
-   * Where the WASM files are, for the first decode's auto-init: see
-   * `initTexture`. Browsers need it unless `initTexture` was called first;
-   * Node.js finds the files itself.
+   * Where the WASM files are (see `initTexture`), for the first decode that
+   * needs the decoder, which is not always the first call: a browser passes it
+   * to every call, or calls `initTexture` once before. Node.js finds the files
+   * itself.
    */
   wasmPath?: string;
 }
@@ -179,9 +193,14 @@ export interface ImagesOptions extends DecodeImageOptions {
   /**
    * What to do with an image that fails to decode: `"throw"` (the default)
    * rejects with its error and ends the iteration; `"skip"` leaves it out and
-   * goes on. Loading the WASM decoder failing throws either way.
+   * goes on; a function does too, and is called with each image left out. Its
+   * `where` is the image's `file` and `pathId`; a {@link PackedSprite}'s are
+   * its atlas', with the `part` `{ kind: "sprite", index }`. For a 6000.6
+   * atlas that cannot be read, it is called once, without a `part`. What the
+   * function throws ends the iteration. Loading the WASM decoder failing
+   * throws whatever this is.
    */
-  onError?: "throw" | "skip";
+  onError?: OnError;
 }
 
 /**
@@ -269,10 +288,10 @@ export function imageInfo(asset: ImageAsset | PackedSprite): ImageInfo {
  * `decodeSprite` (without `tightMesh`). `width` and `height` are the decoded
  * image's, for a Sprite its own cut-out size.
  *
- * The WASM decoder is loaded on first use (`initTexture(options)`), so
- * calling `initTexture` first is optional. Node.js needs no options; a
- * browser passes `options.wasmPath` or calls `initTexture({ wasmPath })`
- * before.
+ * The WASM decoder is loaded by the first texture in a block or Crunch format
+ * (`initTexture(options)`), so calling `initTexture` first is optional; the
+ * plain formats never load it. Node.js needs no options; a browser passes
+ * `options.wasmPath` or calls `initTexture({ wasmPath })` before.
  *
  * @param asset a Texture2D or Sprite asset (see {@link isImage}), or a {@link PackedSprite}
  * @param options WASM location and an optional caller-owned decoded texture map
@@ -280,7 +299,7 @@ export function imageInfo(asset: ImageAsset | PackedSprite): ImageInfo {
  *   with the map, so keep it unmodified and do not transfer its buffer while
  *   retaining that entry. Sprite pixels are always a new array.
  * @throws {TypeError} when `asset` is not a Texture2D or Sprite asset or a PackedSprite
- * @throws {Error} when the WASM decoder cannot be loaded
+ * @throws {Error} when the WASM decoder is needed and cannot be loaded
  * @throws {UnsupportedError} for a format with no decoder here, and what
  *   `decodeTexture2D` and `decodeSprite` refuse (R9)
  * @throws {ResourceNotFoundError} when the image data is in a `.resS` that
@@ -306,73 +325,162 @@ export async function decodeImage(
   asset: ImageAsset | PackedSprite,
   options: DecodeImageOptions = {},
 ): Promise<DecodedImage> {
+  return decodeWith(
+    asset,
+    uncached(options, () => ensureTexture({ wasmPath: options.wasmPath })),
+  );
+}
+
+/** Where {@link decodeWith} gets whole textures, top row first. */
+interface TextureSource {
+  /** The pixels of a Texture2D asset, which become its image's `rgba`. */
+  texture(reader: ObjectReader): Promise<RgbaImage>;
+  /** The texture a sprite is cut from, its alpha texture merged in; it is only read. */
+  sprite(source: SpriteLocation): Promise<RgbaImage>;
+}
+
+/** {@link decodeImage}, with the textures from `textures`. */
+async function decodeWith(
+  asset: ImageAsset | PackedSprite,
+  textures: TextureSource,
+): Promise<DecodedImage> {
   const info = imageInfo(asset);
-  await ensureTexture({ wasmPath: options.wasmPath });
-  const { decodedTextures } = options;
-  // The reader, not `asset.data`: `decodeTexture2D` takes `obj.read()`'s shape.
-  const image =
-    asset.type === "Texture2D"
-      ? await decodeTextureObject(asset.reader, decodedTextures)
-      : asset.type === "PackedSprite"
-        ? await decodeSprite(asset, asset.atlas.env, { decodedTextures })
-        : await decodeSprite(asset.reader, asset.env, { decodedTextures });
+  let image: RgbaImage;
+  if (asset.type === "Texture2D") {
+    // The reader, not `asset.data`: `decodeTexture2D` takes `obj.read()`'s shape.
+    image = await textures.texture(asset.reader);
+  } else {
+    const source =
+      asset.type === "PackedSprite"
+        ? locateSprite(asset, asset.atlas.env)
+        : locateSprite(asset.reader, asset.env);
+    image = cutLocated(await textures.sprite(source), source);
+  }
   return { ...info, width: image.width, height: image.height, rgba: image.data };
+}
+
+/** Textures decoded on each use, but for those in the caller's `decodedTextures`. */
+function uncached(options: DecodeImageOptions, loadDecoder: () => Promise<void>): TextureSource {
+  const texture = (reader: ObjectReader) =>
+    decodeTextureObject(reader, options.decodedTextures, loadDecoder);
+  return { texture, sprite: (source) => spriteTexture(source, texture) };
+}
+
+/** Textures kept in a {@link TextureCache} of their own, for {@link images}. */
+function cached(loadDecoder: () => Promise<void>): TextureSource {
+  const cache = new TextureCache();
+  const texture = (reader: ObjectReader) =>
+    cache.get(reader, undefined, () => decodeTextureObject(reader, undefined, loadDecoder));
+  return {
+    // A copy: the caller may change or transfer the pixels it gets.
+    texture: async (reader) => {
+      const image = await texture(reader);
+      return { ...image, data: new Uint8Array(image.data) };
+    },
+    sprite: (source) =>
+      source.alphaTexture
+        ? cache.get(source.texture, source.alphaTexture, () => spriteTexture(source, texture))
+        : texture(source.texture),
+  };
 }
 
 /**
  * Every Texture2D and Sprite of an env, decoded by {@link decodeImage}, in
  * `env.assets()` order; at each Unity 6000.6 SpriteAtlas' place, the sprites
  * it holds itself (`packedSprites`, which have no Sprite objects), in its
- * `renderDataMap` order. It hands the event loop a turn (a zero timeout)
- * before each image after the first, so a loop over it on a page's main
- * thread keeps the page responsive between images.
+ * `renderDataMap` order. Between two images it hands the event loop a turn (a
+ * zero timeout) when the last one was 8 ms ago or more, so a loop over it on a
+ * page's main thread keeps the page responsive.
  *
- * With `onError: "skip"` an image that fails to decode is left out (and a
- * 6000.6 atlas that cannot be read, with its sprites); by default it ends
- * the iteration with its error (R9). Either way, a WASM decoder that cannot
- * be loaded throws, and so does parsing the env.
+ * Sprites that share an atlas share its decoded pixels, and those merged with
+ * its alpha texture: the call keeps the textures it used last, up to 128 MiB
+ * of pixels (or one larger texture), until the iteration ends. So do not edit
+ * a texture's bytes during it. With `decodedTextures` it keeps none itself:
+ * the caller's map does, for as long as the caller wants.
+ *
+ * With `onError: "skip"` or a function, an image that fails to decode is left
+ * out (and a 6000.6 atlas that cannot be read, with its sprites), and the
+ * function is called with it; by default it ends the iteration with its error
+ * (R9). Either way, a WASM decoder that a texture needs and that cannot be
+ * loaded throws, and so does parsing the env.
  *
  * @param env the env to decode the images of
  * @param options `onError`, `wasmPath` for auto-init, and `decodedTextures` to
- *   reuse atlas pixels. The caller owns the map; no implicit cache is created.
- * @throws {TypeError} for an `onError` other than `"throw"` or `"skip"`
+ *   keep the decoded textures in a map of the caller's
+ * @throws {TypeError} for an `onError` that is not `"throw"`, `"skip"` or a function
  * @throws what {@link decodeImage} and `packedSprites` throw, with `onError: "throw"`
  * @example
  * for await (const { name, rgba, width, height } of images(env)) show(name, rgba, width, height);
+ * @example
+ * // The images that decode, and which ones do not:
+ * const decoded = images(env, {
+ *   onError: ({ where, error }) => console.warn(where.file, where.pathId, error.message),
+ * });
+ * for await (const image of decoded) show(image);
  */
 export async function* images(
   env: Env,
   options: ImagesOptions = {},
 ): AsyncGenerator<DecodedImage, void, undefined> {
-  const onError = options.onError ?? "throw";
-  if (onError !== "throw" && onError !== "skip") {
-    throw new TypeError(`images: onError must be "throw" or "skip", got ${String(onError)}`);
-  }
-  let first = true;
+  const report = reporter(options.onError);
+  // Told apart from an image's own error: a decoder that does not load is no image's fault.
+  let loadFailed = false;
+  const loadDecoder = async (): Promise<void> => {
+    try {
+      await ensureTexture({ wasmPath: options.wasmPath });
+    } catch (error) {
+      loadFailed = true;
+      throw error;
+    }
+  };
+  // Without sprites no texture is used twice, so keeping them would only cost memory.
+  const share =
+    !options.decodedTextures && env.assets("Sprite", "SpriteAtlas").next().done !== true;
+  const textures = share ? cached(loadDecoder) : uncached(options, loadDecoder);
+  let lastTurn = performance.now();
   for (const asset of env.assets("Texture2D", "Sprite", "SpriteAtlas")) {
     let items: (ImageAsset | PackedSprite)[];
     try {
       // Before 6000.6 an atlas holds no sprites itself: `[]`, without reading it.
       items = asset.type === "SpriteAtlas" ? packedSprites(asset) : [asset];
     } catch (error) {
-      if (onError === "skip") continue;
-      throw error;
+      if (!report) throw error;
+      report({ where: { file: asset.file, pathId: asset.pathId }, error: error as Error });
+      continue;
     }
     for (const item of items) {
-      if (!first) await new Promise<void>((resolve) => setTimeout(resolve, 0));
-      first = false;
-      // Outside the try: a decoder that does not load is no image's fault.
-      await ensureTexture({ wasmPath: options.wasmPath });
+      if (performance.now() - lastTurn >= TURN_MS) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        lastTurn = performance.now();
+      }
       let image: DecodedImage;
       try {
-        image = await decodeImage(item, options);
+        image = await decodeWith(item, textures);
       } catch (error) {
-        if (onError === "skip") continue;
-        throw error;
+        if (loadFailed || !report) throw error;
+        report({ where: whereOf(item), error: error as Error });
+        continue;
       }
       yield image;
     }
   }
+}
+
+/** What {@link images} calls with each image left out; `undefined` when a failure throws. */
+function reporter(onError: OnError | undefined): ((failure: Failure) => void) | undefined {
+  if (onError === undefined || onError === "throw") return undefined;
+  if (onError === "skip") return () => {};
+  if (typeof onError === "function") return onError;
+  throw new TypeError(
+    `images: onError must be "throw", "skip" or a function, got ${String(onError)}`,
+  );
+}
+
+/** Which image a failure is of; a packed sprite is a part of its atlas. */
+function whereOf(item: ImageAsset | PackedSprite): FailureWhere {
+  if (item.type !== "PackedSprite") return { file: item.file, pathId: item.pathId };
+  const { file, pathId } = item.atlas;
+  return { file, pathId, part: { kind: "sprite", index: item.index } };
 }
 
 /** A Texture2D asset's {@link TextureImageInfo}, from `readTexture2D`. */
