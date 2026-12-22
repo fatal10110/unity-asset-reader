@@ -1,0 +1,47 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": {
+    "includes": [
+      "**/*.ts",
+      "**/*.mjs",
+      "**/*.js",
+      "!packages/shader/src/grammar.ts",
+      "!!fixtures",
+      "!!**/examples",
+      "!!packages/decoder/texture2ddecoder",
+      "!!packages/decoder/wasm"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "assist": { "enabled": false },
+  "linter": {
+    "rules": {
+      "preset": "none",
+      "correctness": {
+        "noUnreachable": "error",
+        "noUnsafeFinally": "error",
+        "noUnsafeOptionalChaining": "error",
+        "noUnusedFunctionParameters": "error",
+        "noUnusedImports": "error",
+        "noUnusedVariables": "error"
+      },
+      "style": {
+        "useConst": "error",
+        "useImportType": "error",
+        "useNodejsImportProtocol": "error"
+      },
+      "suspicious": {
+        "noDoubleEquals": "error",
+        "noDuplicateObjectKeys": "error",
+        "noExplicitAny": "error",
+        "noFallthroughSwitchClause": "error",
+        "noNonNullAssertedOptionalChain": "error",
+        "noSelfCompare": "error",
+        "noShadowRestrictedNames": "error",
+        "noTsIgnore": "error",
+        "noVar": "error"
+      }
+    }
+  }
+}

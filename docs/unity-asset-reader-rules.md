@@ -86,6 +86,7 @@ npm ci && npm run verify
 
 Run it from the repo root. `verify` =
 
+- `check:lint` (Biome: lint and format, `biome.json`; `npm run format` fixes the format),
 - build every package (TS only, no Docker),
 - test,
 - `check:browser`,
