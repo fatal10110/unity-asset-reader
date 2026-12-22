@@ -108,6 +108,10 @@ runs:
       if: steps.plan.outputs.packages != ''
       shell: bash
       run: npm run check:browser
+    - name: Published types check
+      if: steps.plan.outputs.packages != ''
+      shell: bash
+      run: npm run check:types
     - name: No-C# check
       if: steps.plan.outputs.packages != ''
       shell: bash

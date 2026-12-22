@@ -12,8 +12,8 @@ The shortest path from clone to pull request:
    [Installation Steps](#installation-steps)).
 2. **Install** the dependencies from the repo root: `npm ci`.
 3. **Build and test everything:** `npm run verify`. It builds every package, runs the tests, the
-   browser-safety check and the no-C# guard. It needs no Docker: without a built WASM, the decoder
-   tests and the texture decode tests are skipped.
+   browser-safety check, the published types check and the no-C# guard. It needs no Docker:
+   without a built WASM, the decoder tests and the texture decode tests are skipped.
 4. **Branch from `main`**, make your change and add tests for it
    ([Making Changes](#making-changes)).
 5. **Run `npm run verify` again**, then push and open a pull request
@@ -313,7 +313,7 @@ success, so all of them can be required checks.
 
 | Status check | Runs when these change | What it does |
 |---|---|---|
-| `reader (node 20)`, `reader (node 22)` | `packages/{core,texture,node,mesh,audio,spine,shader,animation,cli}/**`, `fixtures/**`, `scripts/**`, `.github/**`, root config | `npm ci && npm run verify` (build, test, `check:browser`, no-C# guard) |
+| `reader (node 20)`, `reader (node 22)` | `packages/{core,texture,node,mesh,audio,spine,shader,animation,cli}/**`, `fixtures/**`, `scripts/**`, `.github/**`, root config | `npm ci && npm run verify` (build, test, `check:browser`, `check:types`, no-C# guard) |
 | `reader floor (node 20.19.0)`, `reader floor (node 22.12.0)` | same as `reader` | Tests the lowest versions of the reader packages' `engines` (#172): `npm ci && npm run verify`, then `node scripts/check-node-floor.mjs` (`import` and `require()` of `unity-asset-reader`, `unity-asset-reader-texture` and `unity-asset-reader-node`) |
 | `decoder` | `packages/{decoder,core,texture,cli}/**`, `fixtures/**`, `examples/**`, the `docs/` demo, `scripts/check-node-floor.mjs`, `.github/**`, root config | Checks out the submodules, then `build:wasm` (Docker), `build:rollup`, `npm test -w texture2ddecoder-wasm`, the texture package's and the CLI's tests with the WASM, and the Playwright tests (`npm run test:smoke`). Then `scripts/check-node-floor.mjs` with the WASM (`initTexture()` and decodes) on Node.js 20.19.0 and 22.12.0 |
 

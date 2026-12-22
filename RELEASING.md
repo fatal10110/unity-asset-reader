@@ -133,7 +133,7 @@ A run has four stages:
      ships `wasm/`).
    - Then the root `npm run verify`, split into steps, with `REQUIRE_WASM=1` (nothing may skip):
      the decoder's build and tests, one build-and-test step per reader package, the
-     `scripts/tests`, `check:browser` and the no-C# guard.
+     `scripts/tests`, `check:browser`, `check:types` and the no-C# guard.
 3. **Publish** each package, in order, with `npm publish -w <name> --access public
    --ignore-scripts` on Node 22 and `npm@^11.5.1`.
    - Trusted publishing needs npm CLI 11.5.1 or later and Node 22.14.0 or later

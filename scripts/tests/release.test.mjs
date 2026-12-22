@@ -508,7 +508,7 @@ test("the release plan's base is the push's before or the pull request's base", 
   // Every gate step is skipped when there is nothing to release.
   const gated = "if: steps\\.plan\\.outputs\\.packages != ''\\n.*\\n.*run: ";
   const steps = ["npm ci", "npm run build:wasm", "npm run build:rollup", "npm run test:scripts"];
-  for (const step of [...steps, "npm run check:browser", "npm run check:no-csharp"]) {
+  for (const step of [...steps, "npm run check:browser", "npm run check:types", "npm run check:no-csharp"]) {
     assert.match(gate, new RegExp(`${gated}${escape(step)}\\n`), step);
   }
 });
@@ -526,7 +526,7 @@ test("the release gate tests every package in its own step, in PACKAGE_DIRS orde
   const gateStep = "changed: add the matching step to .github/actions/release-gate";
   assert.equal(
     rootScripts.verify,
-    "npm run build && npm test && npm run check:browser && npm run check:no-csharp",
+    "npm run build && npm test && npm run check:browser && npm run check:types && npm run check:no-csharp",
     `verify ${gateStep}`,
   );
   assert.equal(
