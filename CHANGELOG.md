@@ -887,6 +887,15 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
 
 ## texture2ddecoder-wasm
 
+### 1.2.7 - Unreleased
+
+- **Data shorter than the image needs decodes to `null`** (#387). The decoders read past its end
+  and returned garbage pixels.
+- **Concurrent first calls load the module once** (#387). Each one loaded its own copy, and one
+  that failed unloaded the module another had loaded.
+- **The WASM bindings return their own copy of the output** instead of a view of freed memory, and
+  copy input and output in bulk instead of byte by byte (#387).
+
 ### 1.2.6 - 2026-10-16
 
 - **Repository rename.** Repository metadata and documentation links point to the renamed GitHub
