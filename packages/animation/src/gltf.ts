@@ -33,7 +33,7 @@ import {
   type ScalarKey,
 } from "./cubic.js";
 import { qconj, qmul, sampleHumanoid, type Quat } from "./humanoid.js";
-import { children, CLASS, type Scene } from "./tos.js";
+import { CLASS, hierarchy, type Scene } from "./tos.js";
 
 const MESH_FILTER = 33;
 const SKINNED = CLASS.SkinnedMeshRenderer;
@@ -150,17 +150,19 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
     if (parent) parent.children = [index];
     parent = nodes[index];
   }
-  const walk = (go: ObjectReader, transform: ObjectReader, path: string, depth: number): number => {
-    const index = addNode(go, transform);
+  const rootIndex = nodes.length;
+  for (const { node, path } of hierarchy(scene, rootGo)) {
+    const above = node.parent?.transform;
+    if (above && visited.has(node.transform)) {
+      throw new CorruptError(
+        `Transform ${above.pathId} in ${above.fileName}: its child ${node.transform.pathId} is ` +
+          "in the hierarchy already (an ancestor of the root)",
+      );
+    }
+    const index = addNode(node.gameObject, node.transform);
     if (!byPath.has(path)) byPath.set(path, index);
-    const kids = children(scene, go, visited, depth).map((c) => {
-      const name = scene.read<GameObject>(c.go).m_Name;
-      return walk(c.go, c.transform, path !== "" ? `${path}/${name}` : name, depth + 1);
-    });
-    if (kids.length > 0) nodes[index]!.children = kids;
-    return index;
-  };
-  const rootIndex = walk(rootGo, rootTransform, "", 0);
+    if (above) (nodes[byTransform.get(above)!]!.children ??= []).push(index);
+  }
   if (parent) parent.children = [rootIndex];
   const human = animator && humanTarget(scene, animator, nodes, byPath, rootIndex);
 

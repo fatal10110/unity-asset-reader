@@ -162,6 +162,10 @@ versioning policy below explains when they ship in a minor version.
   context or an iframe was refused as if it were not bytes, while an `ArrayBuffer` from there was
   accepted. It is viewed through this realm's `Uint8Array`, over the same bytes. Other typed arrays
   and `DataView` are still refused with a `TypeError`.
+- **`sceneRoots(env)` and `walk(env, root)`** (#403) go through the GameObject hierarchies of the
+  loaded scenes and prefabs: the root GameObjects, then each GameObject below one with its
+  Transform, components and parent. A cycle, a child listed twice or a hierarchy over 1024 levels
+  deep throws a `CorruptError`.
 
 ### 2.0.0 - 2026-11-26
 
@@ -997,6 +1001,8 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 - **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
   resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
   `index.d.ts`. The exported types are the same.
+- Internal: the hierarchy walk is core's `walk()` (#403), with the same output and errors, so
+  the core peer range rises to the core version that has it.
 
 ### 2.0.0 - 2026-11-26
 
