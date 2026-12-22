@@ -189,6 +189,34 @@ test("pointers that lead nowhere: a father makes a root, a child or component is
   assert.equal(nodeNamed(env, "Prop").components.length, 3);
 });
 
+test("a Transform whose GameObject is not loaded: a father makes a root, a child is left out", () => {
+  const env = load(loadFixture(SCENE));
+  const root = rootNamed(env, "scene");
+  const spine = nodeNamed(env, "Spine");
+  const chest = nodeNamed(env, "Chest");
+  assert.ok(!sceneRoots(env).includes(chest.gameObject));
+  patch<Transform>(spine.transform, { m_GameObject: NOWHERE });
+  assert.ok(sceneRoots(env).includes(chest.gameObject));
+  assert.deepEqual(
+    [...walk(env, root)].map((n) => nameOf(n.gameObject)),
+    ["scene", "Armature", "Hips", "Skin", "Prop", "Hidden"],
+  );
+});
+
+test("of two Transforms in m_Component the last one counts, as in AssetStudio", () => {
+  const env = load(loadFixture(SCENE));
+  const { gameObject } = nodeNamed(env, "Prop");
+  const chest = nodeNamed(env, "Chest").transform;
+  const { m_Component } = gameObject.read<GameObject>();
+  patch<GameObject>(gameObject, { m_Component: [...m_Component, { component: ptr(chest) }] });
+  const walked = [...walk(env, gameObject)];
+  assert.equal(walked[0]!.transform, chest);
+  assert.deepEqual(
+    walked.map((n) => nameOf(n.gameObject)),
+    ["Prop", "Neck", "Head"],
+  );
+});
+
 test("walk refuses a root that is no GameObject, and a GameObject without a Transform", () => {
   const env = load(loadFixture(SCENE));
   const { gameObject, transform } = nodeNamed(env, "Prop");
