@@ -64,7 +64,7 @@ test("extract writes text, audio, mesh and JSON files as the library calls produ
   assertFiles(out, expected);
   assert.deepEqual(run.stdout.trimEnd().split("\n").sort(), [...expected.keys()].sort());
   assert.match(run.stderr, /^skipped: AudioClip "tone-vorbis" .*--vorbis-headers/m);
-  assert.match(run.stderr, new RegExp(`extract: ${expected.size} written, 1 skipped, 0 failed`));
+  assert.match(run.stderr, new RegExp(`extract: ${expected.size} written, 1 skipped, 0 unsupported, 0 failed`));
 });
 
 test("extract writes a Vorbis clip as Ogg with the --vorbis-headers table", () => {
@@ -95,7 +95,7 @@ test("extract writes a Vorbis clip as Ogg with the --vorbis-headers table", () =
   const headers = new Map([[crc, { headerBytes, seekBit }]]);
   const ogg = fsb5ToOgg(clip.reader.read<AudioClipData>().audioData, headers);
   assert.deepEqual(written(out).get("AudioClip/tone-vorbis.ogg"), ogg);
-  assert.match(run.stderr, /extract: 9 written, 0 skipped, 0 failed/);
+  assert.match(run.stderr, /extract: 9 written, 0 skipped, 0 unsupported, 0 failed/);
 });
 
 test("extract --mesh glb writes meshToGltf()'s files", () => {
@@ -128,24 +128,24 @@ test("extract writes shaders as shaderToText() gives them", () => {
   assertFiles(out, expected);
 });
 
-test("extract goes on past an asset that fails, reports it and exits 1", () => {
+test("extract goes on past an asset it does not support, reports it and exits 0", () => {
   // Built without type trees: the MonoBehaviour has no JSON, the TextAsset still has its bytes.
   const input = fixture(`${EDITOR}/lz4-notypetree`);
   const out = join(tempDir(), "out");
   const run = cli("extract", input, "-o", out, "--type", "MonoBehaviour,TextAsset");
-  assert.equal(run.status, 1);
+  assert.equal(run.status, 0, run.stderr);
   assert.match(
     run.stderr,
-    /^failed: MonoBehaviour "data" \(CAB-\w+, path id -?\d+\): .*without a type tree/m,
+    /^unsupported: MonoBehaviour "data" \(CAB-\w+, path id -?\d+\): .*without a type tree/m,
   );
   const text = [...loadPath(input).assets("TextAsset")];
   assert.equal(text.length, 1);
   assertFiles(out, new Map([["TextAsset/hello.txt", text[0]!.reader.read<TextAsset>().m_Script]]));
-  assert.match(run.stderr, /extract: 1 written, 0 skipped, 1 failed/);
+  assert.match(run.stderr, /extract: 1 written, 0 skipped, 1 unsupported, 0 failed/);
 });
 
-test("extract gives a repeated name the path id, and never overwrites in one run", () => {
-  // The same bundle twice: two "hello" TextAssets with the same path id.
+test("extract never overwrites in one run, even for the same object loaded twice", () => {
+  // The same bundle twice: two "hello" TextAssets with the same path id and file name.
   const dir = tempDir();
   mkdirSync(join(dir, "in"));
   copyFileSync(fixture(`${EDITOR}/lz4/shared`), join(dir, "in", "a"));
@@ -155,8 +155,10 @@ test("extract gives a repeated name the path id, and never overwrites in one run
   assert.equal(run.status, 0, run.stderr);
   const [first, second] = [...loadPath(join(dir, "in")).assets("TextAsset")];
   assert.equal(first!.name, second!.name);
-  const files = [...written(out).keys()].sort();
-  assert.deepEqual(files, [`TextAsset/hello.txt`, `TextAsset/hello_${second!.pathId}.txt`].sort());
+  assert.equal(first!.pathId, second!.pathId);
+  assert.equal(first!.file, second!.file);
+  const name = `TextAsset/hello_${first!.pathId}_${first!.file}`;
+  assert.deepEqual([...written(out).keys()].sort(), [`${name}.txt`, `${name}_2.txt`]);
 });
 
 const IMAGES = "extract writes images and packed sprites as decodeImage() and encodePng() do";

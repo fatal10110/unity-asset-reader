@@ -1,8 +1,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { TextDecoder, TextEncoder } from "node:util";
 import {
   readTypeTree,
+  UnsupportedError,
   type Asset,
   type AudioClipData,
   type Env,
@@ -29,7 +30,7 @@ import {
 } from "unity-asset-reader-texture";
 
 import type { Io } from "./main.js";
-import { describeError, jsonReplacer, UsageError } from "./util.js";
+import { describeError, fileIndexer, jsonReplacer, UsageError, where } from "./util.js";
 
 /** The mesh file format `extract` writes: Wavefront OBJ or binary glTF. */
 export type MeshFormat = "obj" | "glb";
@@ -47,6 +48,28 @@ export interface ExtractOptions {
   mesh: MeshFormat;
   /** Setup headers for Vorbis AudioClips; without them those are skipped. */
   vorbisHeaders: VorbisHeaders | undefined;
+  /** Where to write the {@link ManifestEntry} list as JSON; nowhere when undefined. */
+  manifest: string | undefined;
+}
+
+/**
+ * What became of an asset: `unsupported` is one the packages refuse by design
+ * (`UnsupportedError`), `failed` any other error.
+ */
+export type Status = "written" | "skipped" | "unsupported" | "failed";
+
+/** One asset in the `--manifest` file. The fields `ls --json` has too are named as there. */
+export interface ManifestEntry {
+  /** The file written, relative to the output directory, with `/`; `""` when none was. */
+  output: string;
+  status: Status;
+  type: string;
+  /** The container path, `""` without one. A packed sprite has its atlas's. */
+  path: string;
+  /** A decimal string. A packed sprite has its atlas's. */
+  pathId: string;
+  file: string;
+  fileIndex: number;
 }
 
 /** The classes `extract` writes without `--type`: the ones with an exporter of their own. */
@@ -100,54 +123,105 @@ export function readVorbisHeaders(path: string): VorbisHeaders {
 /** One exported file, or why the asset was skipped. */
 type Exported = { ext: string; bytes: Uint8Array } | { skip: string };
 
+/** One file to write. */
+interface Job {
+  /** The class, which is also the folder. */
+  type: string;
+  /** What reports call it. */
+  label: string;
+  /** The asset, or the atlas holding the packed sprite. */
+  asset: Asset;
+  /** Its name; throws when that cannot be read. */
+  name(): string;
+  export(): Exported | Promise<Exported>;
+}
+
 const utf8 = new TextEncoder();
 const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
 
 /**
  * `extract`: write each selected asset as a file under `<output>/<class>/`,
- * in `env.assets()` order. An asset that fails is reported and the rest are
- * still written; a Vorbis AudioClip without setup headers is reported as
- * skipped. Prints each file written (relative to `output`) to `io.out`, the
- * failures, skips and a summary to `io.err`.
+ * in `env.assets()` order. An asset that is not supported or fails is reported
+ * and the rest are still written; a Vorbis AudioClip without setup headers is
+ * reported as skipped. Prints each file written (relative to `output`) to
+ * `io.out`, the other assets and a summary to `io.err`, then writes the
+ * manifest.
  *
  * @param env what `loadPath` loaded
- * @param options the output directory, the classes and the formats
+ * @param options the output directory, the classes, the formats and the manifest
  * @param io where to report
- * @returns 1 when an asset failed, else 0
+ * @returns 1 when an asset failed, else 0; an unsupported one is no failure
+ * @throws when the manifest cannot be written
  */
 export async function extract(env: Env, options: ExtractOptions, io: Io): Promise<number> {
+  const tally: Record<Status, number> = { written: 0, skipped: 0, unsupported: 0, failed: 0 };
+  const jobs = [...listJobs(env, options)];
+  const names = uniqueNames(jobs.map(nameForms));
+  const manifest: ManifestEntry[] = [];
+  const fileIndex = fileIndexer(env);
+  let pathsRead = true;
+
+  for (const [i, job] of jobs.entries()) {
+    const reader = job.asset.reader;
+    let what = `${job.label} (${where(reader)})`;
+    let status: Status;
+    let output = "";
+    try {
+      what = `${job.label} "${job.name()}" (${where(reader)})`;
+      const result = await job.export();
+      if ("skip" in result) {
+        status = "skipped";
+        io.err(`skipped: ${what}: ${result.skip}\n`);
+      } else {
+        const file = `${names[i]!}.${result.ext}`;
+        mkdirSync(join(options.output, job.type), { recursive: true });
+        writeFileSync(join(options.output, file), result.bytes);
+        status = "written";
+        output = file;
+        io.out(`${file}\n`);
+      }
+    } catch (error) {
+      status = error instanceof UnsupportedError ? "unsupported" : "failed";
+      io.err(`${status}: ${what}: ${describeError(error)}\n`);
+    }
+    tally[status]++;
+    if (options.manifest === undefined) continue;
+    let path = "";
+    try {
+      path = job.asset.path ?? "";
+    } catch (error) {
+      // As in `ls`: reported, and the entry kept.
+      io.err(`failed: ${job.type} path (${where(reader)}): ${describeError(error)}\n`);
+      pathsRead = false;
+    }
+    manifest.push({
+      output,
+      status,
+      type: job.type,
+      path,
+      pathId: reader.pathId.toString(),
+      file: reader.fileName,
+      fileIndex: fileIndex(reader),
+    });
+  }
+
+  io.err(
+    `extract: ${tally.written} written, ${tally.skipped} skipped, ` +
+      `${tally.unsupported} unsupported, ${tally.failed} failed (${options.output})\n`,
+  );
+  if (options.manifest !== undefined) {
+    mkdirSync(dirname(options.manifest), { recursive: true });
+    writeFileSync(options.manifest, `${JSON.stringify(manifest, null, 2)}\n`);
+  }
+  return tally.failed > 0 || !pathsRead ? 1 : 0;
+}
+
+/** The files to write, in `env.assets()` order. */
+function* listJobs(env: Env, options: ExtractOptions): Generator<Job> {
   const types = options.types ?? DEFAULT_TYPES;
-  const out = new OutputDir(options.output);
-  const tally = { written: 0, skipped: 0, failed: 0 };
   // The atlases sprites cut from, decoded once per run. Only sprites fill it, so a
   // run does not hold every Texture2D it wrote in memory.
   const atlases = new Map<ObjectReader, RgbaImage>();
-
-  const one = async (
-    dir: string,
-    label: string,
-    reader: ObjectReader,
-    name: () => string,
-    exporter: () => Exported | Promise<Exported>,
-  ): Promise<void> => {
-    let what = `${label} (${reader.fileName}, path id ${reader.pathId})`;
-    try {
-      const base = name();
-      what = `${label} "${base}" (${reader.fileName}, path id ${reader.pathId})`;
-      const result = await exporter();
-      if ("skip" in result) {
-        io.err(`skipped: ${what}: ${result.skip}\n`);
-        tally.skipped++;
-        return;
-      }
-      io.out(`${out.write(dir, base, reader.pathId, result.ext, result.bytes)}\n`);
-      tally.written++;
-    } catch (error) {
-      io.err(`failed: ${what}: ${describeError(error)}\n`);
-      tally.failed++;
-    }
-  };
-
   for (const asset of env.assets()) {
     // Unity 6000.6 atlases hold their sprites themselves, with no Sprite objects.
     if (asset.type === "SpriteAtlas" && types.has("Sprite")) {
@@ -155,29 +229,31 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
       try {
         sprites = packedSprites(asset);
       } catch (error) {
-        const at = `${asset.reader.fileName}, path id ${asset.pathId}`;
-        io.err(`failed: SpriteAtlas sprites (${at}): ${describeError(error)}\n`);
-        tally.failed++;
+        const fail = (): never => {
+          throw error;
+        };
+        const label = "SpriteAtlas sprites";
+        yield { type: "SpriteAtlas", label, asset, name: fail, export: fail };
       }
       for (const sprite of sprites) {
-        await one("Sprite", "packed Sprite", asset.reader, () => sprite.name, () => image(sprite, atlases));
+        yield {
+          type: "Sprite",
+          label: "packed Sprite",
+          asset,
+          name: () => sprite.name,
+          export: () => image(sprite, atlases),
+        };
       }
     }
     if (!types.has(asset.typeName)) continue;
-    await one(
-      asset.typeName,
-      asset.typeName,
-      asset.reader,
-      () => asset.name,
-      () => exportAsset(asset, options, atlases),
-    );
+    yield {
+      type: asset.typeName,
+      label: asset.typeName,
+      asset,
+      name: () => asset.name,
+      export: () => exportAsset(asset, options, atlases),
+    };
   }
-
-  io.err(
-    `extract: ${tally.written} written, ${tally.skipped} skipped, ${tally.failed} failed` +
-      ` (${options.output})\n`,
-  );
-  return tally.failed > 0 ? 1 : 0;
 }
 
 /**
@@ -249,35 +325,70 @@ function isUtf8(bytes: Uint8Array): boolean {
 /** Characters no file name may hold on Windows, macOS or Linux. */
 const UNSAFE = /[\u0000-\u001f<>:"/\\|?*]/g;
 
-/** The output directory: a folder per class, and file names that never repeat in one run. */
-class OutputDir {
-  private readonly used = new Set<string>();
+/**
+ * The device names Windows reserves in every directory, with or without an
+ * extension (https://learn.microsoft.com/windows/win32/fileio/naming-a-file),
+ * and the console's `CONIN$` and `CONOUT$`.
+ */
+const DEVICE = /^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[1-9\u00b9\u00b2\u00b3]) *(\.|$)/i;
 
-  constructor(private readonly root: string) {}
-
-  /**
-   * Write one file as `<class>/<name>.<ext>`. A name taken earlier in this
-   * run (ignoring case, for case-insensitive file systems) gets the path id,
-   * `<name>_<pathId>.<ext>`, and then a counter; an empty name is the path id.
-   *
-   * @returns the path written, relative to the root, with `/`
-   */
-  write(dir: string, name: string, pathId: bigint, ext: string, bytes: Uint8Array): string {
-    const safe = name.replace(UNSAFE, "_").replace(/[. ]+$/, "");
-    const base = safe === "" ? String(pathId) : safe;
-    const candidates = function* (): Generator<string> {
-      yield base;
-      yield `${base}_${pathId}`;
-      for (let n = 2; ; n++) yield `${base}_${pathId}_${n}`;
-    };
-    let file = "";
-    for (const candidate of candidates()) {
-      file = `${dir}/${candidate}.${ext}`;
-      if (!this.used.has(file.toLowerCase())) break;
-    }
-    this.used.add(file.toLowerCase());
-    mkdirSync(join(this.root, dir), { recursive: true });
-    writeFileSync(join(this.root, file), bytes);
-    return file;
+/**
+ * The paths a job's file can have, without the extension, the preferred one
+ * first: `<class>/<name>`, then with the path id, then with the name of the
+ * file it was read from too. Without a name, the path id stands for it.
+ */
+function nameForms(job: Job): string[] {
+  const { fileName, pathId } = job.asset.reader;
+  let name = "";
+  try {
+    name = job.name().replace(UNSAFE, "_").replace(/[. ]+$/, "").replace(DEVICE, "_$&");
+  } catch {
+    // Reported when its turn comes; it writes no file.
   }
+  const withId = name === "" ? `${pathId}` : `${name}_${pathId}`;
+  const forms = [withId, `${withId}_${fileName.replace(UNSAFE, "_")}`];
+  if (name !== "") forms.unshift(name);
+  return forms.map((form) => `${job.type}/${form}`);
+}
+
+/**
+ * One of its {@link nameForms} for each job, no two the same (ignoring case,
+ * for case-insensitive file systems). All jobs that want one name move on to
+ * their next form together, so the result does not depend on their order. Only
+ * jobs whose last forms are the same too get a counter, in order.
+ */
+function uniqueNames(forms: string[][]): string[] {
+  const names = forms.map((list) => list[0]!);
+  const level = forms.map(() => 0);
+  for (let moved = true; moved; ) {
+    moved = false;
+    const wanted = new Map<string, number[]>();
+    names.forEach((name, i) => {
+      const key = name.toLowerCase();
+      const jobs = wanted.get(key);
+      if (jobs) jobs.push(i);
+      else wanted.set(key, [i]);
+    });
+    for (const jobs of wanted.values()) {
+      if (jobs.length === 1) continue;
+      for (const i of jobs) {
+        const next = forms[i]![level[i]! + 1];
+        if (next === undefined) continue;
+        names[i] = next;
+        level[i]!++;
+        moved = true;
+      }
+    }
+  }
+  const wanted = new Set(names.map((name) => name.toLowerCase()));
+  const used = new Set<string>();
+  return names.map((name) => {
+    let unique = name;
+    if (used.has(name.toLowerCase())) {
+      for (let n = 2; wanted.has(unique.toLowerCase()); n++) unique = `${name}_${n}`;
+      wanted.add(unique.toLowerCase());
+    }
+    used.add(unique.toLowerCase());
+    return unique;
+  });
 }

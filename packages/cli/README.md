@@ -87,6 +87,7 @@ Prints:
 ```bash
 npx unity-asset-reader-cli extract ui.bundle -o out/
 npx unity-asset-reader-cli extract ui.bundle -o out/ --type Texture2D,AudioClip
+npx unity-asset-reader-cli extract ui.bundle -o out/ --manifest out/manifest.json
 ```
 
 Writes each asset to `out/<class>/<name>.<ext>`, and prints each file it wrote.
@@ -104,20 +105,60 @@ Writes each asset to `out/<class>/<name>.<ext>`, and prints each file it wrote.
   `TextAsset`, `AudioClip`, `Mesh` and `Shader`.
 - `--type MonoBehaviour` (or any class) writes those objects as JSON. That needs the bundle's
   type trees: a bundle built with `DisableWriteTypeTree` has none.
-- Two assets with the same name get the path id added to the second one: `logo.png`,
-  `logo_-2731902148048136883.png`. Characters a file name cannot hold become `_`.
+- A mesh without UVs or normals still has faces such as `f 3/3/3` in its `.obj`, as AssetStudio
+  writes them. Some OBJ readers refuse that; pass `--mesh glb` for those.
 
-**When an asset fails**, for example a Direct3D shader or an MPEG clip, which the packages do not
-convert, `extract` says so on standard error and goes on with the next one. It exits with status 1
-at the end, so a script or a CI job notices:
+**File names** come from the asset names:
+
+- Characters a file name cannot hold become `_`, and a name Windows reserves for a device gets a
+  `_` in front: `CON` is written as `_CON.txt`.
+- Assets of one class that share a name (upper and lower case count as the same) all get their path
+  id added: `logo_-2731902148048136883.png`. Those that share the path id too also get the name of
+  the file they are in. So a name does not depend on the order the files are read in.
+- Only assets that share all three, such as two builds of one bundle or two sprites of the same
+  name in a Unity 6000.6 atlas, are numbered in the order they are read: the second one gets `_2`.
+- An asset without a name is named by its path id.
+
+**When an asset cannot be written**, `extract` says so on standard error and goes on with the next
+one. The summary counts three cases:
+
+| Reported as | What it means | Exit status |
+|---|---|---|
+| `skipped` | There is nothing to write, or an option is missing: an empty texture (a dynamic font's, 0 x 0 pixels), a Vorbis clip without `--vorbis-headers`. | 0 |
+| `unsupported` | The packages do not convert it, by design: a Direct3D shader, an MPEG clip, a class without a converter in a bundle without type trees. | 0 |
+| `failed` | Anything else went wrong, such as corrupt data or a missing `.resS` file. | 1 |
 
 ```text
-failed: Shader "UAR/ShaderFixture" (CAB-1dc8d26be8722a766953ce9d8a444e8c, path id 7231929552649350263): unsupported shader program type: DX11VertexSM40 (...)
-extract: 11 written, 1 skipped, 1 failed (out/)
+unsupported: Shader "UAR/ShaderFixture" (CAB-1dc8d26be8722a766953ce9d8a444e8c, path id 7231929552649350263): unsupported shader program type: DX11VertexSM40 (...)
+extract: 11 written, 1 skipped, 1 unsupported, 0 failed (out/)
 ```
 
-An asset it cannot write by design is **skipped** instead, which does not change the exit status:
-a Vorbis clip without `--vorbis-headers`, and an empty texture (a dynamic font's, 0 x 0 pixels).
+#### What was written: `--manifest`
+
+`--manifest <file>` also writes a JSON array with one entry for each asset `extract` handled, the
+ones it could not write included:
+
+```json
+[
+  {
+    "output": "TextAsset/hello.txt",
+    "status": "written",
+    "type": "TextAsset",
+    "path": "assets/fixtures/shared/hello.txt",
+    "pathId": "-4527522604521991290",
+    "file": "CAB-71fca072df859359e7a6b09ff7151c53",
+    "fileIndex": 0
+  }
+]
+```
+
+- `output` is relative to the `-o` directory, and `""` when no file was written.
+- `status` is `written`, `skipped`, `unsupported` or `failed`.
+- The other fields are those of `ls --json`: the class, the container path (`""` without one), the
+  path id as a decimal string, and the file inside the bundle that holds the asset, with its index.
+  A sprite of a Unity 6000.6 atlas has the atlas's.
+
+A container path that cannot be read, or a manifest that cannot be written, gives exit status 1.
 
 #### Vorbis audio: `--vorbis-headers`
 
@@ -130,7 +171,7 @@ Pass a JSON file that maps each header's CRC-32, in decimal, to the header:
 
 That is the shape of Fmod5Sharp's `vorbis_headers_converted.json`, which you obtain yourself; see
 [Vorbis to Ogg](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/audio/README.md)
-in the audio package. A clip whose CRC is not in the file fails.
+in the audio package. A clip whose CRC is not in the file is reported as unsupported.
 
 ### `dump`: one object as JSON
 
@@ -190,8 +231,8 @@ error, so a script can test for changes as it would with the `diff` command.
 
 | Status | When |
 |---|---|
-| 0 | Done. Skipped assets do not count as failures. |
-| 1 | The input could not be read, or an asset failed. |
+| 0 | Done. Assets `extract` skips or does not support do not count as failures. |
+| 1 | The input could not be read, an asset failed, or an output file could not be written. |
 | 2 | The command line is wrong: an unknown command, option or `--type` class, a missing `-o` or `--path-id`, several inputs. |
 
 `diff` is the exception:

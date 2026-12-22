@@ -980,6 +980,21 @@ Needs `unity-asset-reader-node` 2.1.0 (`readPath()`).
   part, and the sidecars and dependencies found next to a single file. It shows the bundle inside a
   gzip-wrapped file, and counts the objects of two files of the same name separately.
 - **`--version` and `help`** (#385).
+- **`extract` exits 0 when all it could not write is unsupported** (#386). **Behavior change**: an
+  asset the packages refuse by design (`UnsupportedError`: a Direct3D shader, an MPEG clip, a class
+  without a converter in a bundle without type trees, a Vorbis clip whose CRC is not in
+  `--vorbis-headers`) used to be reported as `failed` with exit status 1. It is now reported as
+  `unsupported`, with its own count in the summary line. Any other error still exits 1.
+- **`extract` names no longer depend on the order the files are read in** (#386). **Behavior
+  change**: every asset of a class that shares its name with another now gets its path id
+  (`logo_<path id>.png`), where the first one used to keep `logo.png`. Assets that share the path id
+  too get the name of their file as well, before any number.
+- **`extract` avoids the device names Windows reserves** (#386). **Behavior change**: an asset named
+  `CON` is written as `_CON.txt`, not `CON.txt`.
+- **`extract --manifest <file>`** (#386) writes a JSON array with each asset's output file, status,
+  class, container path, path id and source file.
+- **The help points to `--mesh glb`** (#386) for meshes without UVs or normals, whose `.obj` some
+  readers refuse.
 
 ### 1.0.0 - 2026-11-26
 

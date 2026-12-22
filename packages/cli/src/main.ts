@@ -17,7 +17,7 @@ import {
 import { loadPath, readPath, type PathInput } from "unity-asset-reader-node";
 
 import { extract, readVorbisHeaders, type MeshFormat } from "./extract.js";
-import { describeError, jsonReplacer, UsageError } from "./util.js";
+import { describeError, fileIndexer, jsonReplacer, UsageError, where } from "./util.js";
 
 /** Where a command writes: standard output and standard error, without a trailing newline added. */
 export interface Io {
@@ -48,9 +48,15 @@ Commands:
     --type <T,...>             only these classes (default: Texture2D, Sprite,
                                TextAsset, AudioClip, Mesh, Shader); any other
                                class is written as type tree JSON
-    --mesh <obj|glb>           mesh format (default: obj)
+    --mesh <obj|glb>           mesh format (default: obj). Some OBJ readers refuse
+                               a mesh without UVs or normals, as its faces name
+                               them all the same; use glb for those
     --vorbis-headers <file>    Vorbis setup headers by CRC-32, as JSON, to write
                                Vorbis AudioClips as .ogg (skipped without it)
+    --manifest <file>          also write a JSON array with an entry per asset:
+                               output file, status (written, skipped,
+                               unsupported, failed), type, container path,
+                               path id, file and file index
   dump <input> --path-id <n>   one object's type tree as JSON
     --file <name>              the file holding it, when several have that id
     --file-index <n>           the same by file index, as ls shows it, when
@@ -66,6 +72,7 @@ Options:
   --version                    print the version
 
 Exit status: 0 on success, 1 when an asset or the input failed, 2 on a usage error.
+extract reports the assets it skips or does not support, and still exits 0.
 diff exits 0 when the builds do not differ, 1 when they do, 2 on any error.
 `;
 
@@ -75,6 +82,7 @@ const OPTIONS = {
   output: { type: "string", short: "o" },
   mesh: { type: "string" },
   "vorbis-headers": { type: "string" },
+  manifest: { type: "string" },
   "path-id": { type: "string" },
   file: { type: "string" },
   "file-index": { type: "string" },
@@ -89,7 +97,7 @@ type Option = keyof typeof OPTIONS;
 const COMMAND_OPTIONS: Record<Command, Option[]> = {
   ls: ["type", "json"],
   info: [],
-  extract: ["type", "output", "mesh", "vorbis-headers"],
+  extract: ["type", "output", "mesh", "vorbis-headers", "manifest"],
   dump: ["path-id", "file", "file-index"],
   diff: ["json"],
 };
@@ -222,7 +230,11 @@ async function run(argv: string[], io: Io): Promise<number> {
     case "info":
       return info(files, env, io);
     case "extract":
-      return extract(env, { output: values.output!, types, mesh, vorbisHeaders }, io);
+      return extract(
+        env,
+        { output: values.output!, types, mesh, vorbisHeaders, manifest: values.manifest },
+        io,
+      );
     case "dump":
       return dump(env, pathId!, values.file, fileIndex, io);
   }
@@ -265,31 +277,6 @@ function isTypeName(name: string): boolean {
   // One id has two names in ClassID, and objects only ever get one of them.
   if (!Object.hasOwn(ClassID, name)) return false;
   return classIdName(ClassID[name as keyof typeof ClassID]) === name;
-}
-
-/**
- * A function giving an object's file index: the place in `env.files`, from 0, of the file it was
- * read from. Unlike `fileName` it is unique: two bundles can hold a file of the same name.
- */
-function fileIndexer(env: Env): (obj: ObjectReader) => number {
-  // An object's bytes are a view into its file's (R7), `byteStart` from the
-  // file's start, so the start of that view tells the files apart.
-  const byStart = new Map<ArrayBufferLike, Map<number, number>>();
-  env.files.forEach(({ data }, index) => {
-    if (data.length === 0) return;
-    const starts = byStart.get(data.buffer) ?? new Map<number, number>();
-    starts.set(data.byteOffset, index);
-    byStart.set(data.buffer, starts);
-  });
-  return (obj) => {
-    const { position } = obj;
-    obj.position = 0;
-    const bytes = obj.readBytes(0);
-    obj.position = position;
-    const index = byStart.get(bytes.buffer)?.get(bytes.byteOffset - obj.byteStart);
-    if (index === undefined) throw new Error(`${where(obj)}: not in any loaded file`);
-    return index;
-  };
 }
 
 /** One row of `ls`. */
@@ -419,11 +406,6 @@ function table(rows: string[][]): string {
   const pad = (cell: string, i: number, row: string[]): string =>
     i < row.length - 1 ? cell.padEnd(widths[i]!) : cell;
   return rows.map((row) => `${row.map(pad).join("  ").trimEnd()}\n`).join("");
-}
-
-/** "file, path id N", for reports. */
-function where(reader: ObjectReader): string {
-  return `${reader.fileName}, path id ${reader.pathId}`;
 }
 
 /** Block codec names, indexed by `flags & 0x3f`; readBundle() refuses any other. */
