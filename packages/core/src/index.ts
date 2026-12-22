@@ -22,6 +22,7 @@ export type {
   GltfAnimationChannel,
   GltfAnimationSampler,
   GltfComponentArray,
+  GltfMaterial,
   GltfMesh,
   GltfNode,
   GltfPrimitive,

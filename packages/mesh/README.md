@@ -17,7 +17,7 @@ npm install unity-asset-reader unity-asset-reader-mesh
 ```
 
 `unity-asset-reader` is a peer dependency, so your app has exactly one copy of the parser. This
-package needs `^2` (core 2.0.0 or later); 1.x of this package goes with core `^1.3.0`.
+package needs `^2.1.0`; 2.0.0 of this package goes with core `^2`, 1.x with core `^1.3.0`.
 
 ## Quick start
 
@@ -57,6 +57,46 @@ for (const asset of env.assets("Mesh")) {
 }
 ```
 
+### Export a mesh with its textures
+
+`meshToGltf()` takes the base color texture of each submesh as the bytes of a PNG file. Decode and
+encode them with
+[`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md),
+which this package does not depend on. A renderer's `m_Materials` are in submesh order:
+
+```js
+import { ClassID, load, resolveOrThrow } from "unity-asset-reader";
+import { meshToGltf } from "unity-asset-reader-mesh";
+import { decodeTexture2D, encodePng, initTexture } from "unity-asset-reader-texture";
+
+await initTexture();
+// The bundles that hold the materials and textures too, when they are in others.
+const env = load([modelBytes, materialBytes]);
+
+/** The material a renderer's `m_Materials` entry points to, for `meshToGltf()`. */
+async function materialAt(pointer, renderer) {
+  if (pointer.m_PathID === 0n) return null; // an empty slot
+  const object = resolveOrThrow(env, pointer, renderer, "m_Materials", ClassID.Material);
+  const { m_Name, m_SavedProperties } = object.read();
+  // Which slot holds the base color depends on the shader; `_MainTex` is the usual name.
+  const slot = m_SavedProperties.m_TexEnvs.find(([name]) => name === "_MainTex");
+  if (!slot || slot[1].m_Texture.m_PathID === 0n) return { name: m_Name };
+  const texture = resolveOrThrow(env, slot[1].m_Texture, object, "_MainTex", ClassID.Texture2D);
+  return { name: m_Name, baseColorTexture: encodePng(await decodeTexture2D(texture.read())) };
+}
+
+for (const object of env.objects) {
+  // A MeshRenderer's mesh is in the MeshFilter of its GameObject instead.
+  if (object.type !== ClassID.SkinnedMeshRenderer) continue;
+  const { m_Mesh, m_Materials } = object.read();
+  const mesh = resolveOrThrow(env, m_Mesh, object, "m_Mesh", ClassID.Mesh).read();
+  // Materials past the last submesh are refused: glTF cannot hold them.
+  const used = m_Materials.slice(0, mesh.m_SubMeshes.length);
+  const materials = await Promise.all(used.map((pointer) => materialAt(pointer, object)));
+  const glb = meshToGltf(mesh, { materials });
+}
+```
+
 ### Choose between OBJ and glTF
 
 | | OBJ (`meshToObj`) | glTF (`meshToGltf`) |
@@ -65,6 +105,8 @@ for (const asset of env.assets("Mesh")) {
 | Matches AssetStudio | Yes, byte for byte | No upstream: AssetStudio exports models as FBX |
 | Positions, UV channel 0, normals | Yes | Yes |
 | Tangents, vertex colours | No | Yes, when valid for glTF |
+| UV channels past the first | No | With `allUvChannels: true` |
+| Base color textures | No | With `materials` |
 | One part per submesh | `g <name>_<i>` group | One triangle primitive |
 
 See [What the OBJ holds](#what-the-obj-holds) and [What the glTF holds](#what-the-gltf-holds)
@@ -75,7 +117,9 @@ for the details.
 | Export | What |
 |---|---|
 | `meshToObj(mesh)` | A `MeshData` as Wavefront OBJ text, as AssetStudio exports it. |
-| `meshToGltf(mesh)` | A `MeshData` as a binary glTF 2.0 file (`.glb`), as a `Uint8Array`. |
+| `meshToGltf(mesh, options?)` | A `MeshData` as a binary glTF 2.0 file (`.glb`), as a `Uint8Array`. |
+| `MeshToGltfOptions` | `{ materials?, allUvChannels? }`: the material of each submesh, and whether to write the UV channels past the first ([details](#materials-and-uv-channels)). |
+| `MeshMaterial` | One material: `{ name?, baseColorTexture? }`, the texture as the bytes of a PNG file. |
 
 Full JSDoc is in the bundled `index.d.ts`.
 
@@ -114,6 +158,22 @@ is the OBJ's. The file is written with `unity-asset-reader`'s `GltfWriter`.
   (glTF's primitive restart value) or above is written 32-bit. A submesh's `baseVertex` can
   lead to that.
 
+### Materials and UV channels
+
+Without options, the file has no materials and only UV channel 0.
+
+- **`materials`** lists the material of each submesh, in order.
+  - An empty (`null`, `undefined`) or missing entry leaves the submesh without one. Viewers then use
+    glTF's default material.
+  - The PNG is embedded as it is, mapped by UV channel 0 and repeated. The same `Uint8Array` given
+    for several submeshes is embedded once.
+  - The material is opaque and not metallic. A texture's tiling and offset in Unity (`m_Scale`,
+    `m_Offset`) are not applied.
+- **`allUvChannels: true`** writes UV channel `n` as `TEXCOORD_n`, for every channel the mesh has.
+  - Of a channel with 3 or 4 floats per vertex, the first two are written, as for channel 0.
+  - glTF allows no gap in the numbers. A channel the mesh lacks below one it has is written as UV
+    (0, 0) for every vertex, so `TEXCOORD_n` is always Unity's channel `n`.
+
 ### Coordinate conversion
 
 The mesh is converted to glTF's right-handed space the same way the OBJ is:
@@ -148,7 +208,10 @@ valid, so it opens in any glTF viewer. Normals are never renormalised.
   - the mesh has no vertices, positions or triangles;
   - an attribute holds a number of floats per vertex glTF cannot take (positions and normals 3
     or 4, tangents 4, colours 3 or 4, UVs 2 to 4);
-  - a value of any attribute is NaN or infinite, which glTF does not allow.
+  - a value of any attribute it writes is NaN or infinite, which glTF does not allow;
+  - `materials` has more entries than the mesh has submeshes;
+  - a submesh with triangles has a base color texture that is not a PNG file, or the mesh has no UV
+    channel 0 to map it by.
 - `CorruptError` when a submesh's indices are not whole triangles, or one is past the vertex
   count.
 
@@ -160,7 +223,8 @@ OBJ then has an empty group for that submesh, and the glTF no primitive.
 
 - **OBJ:** no materials, tangents, colours, other UV channels, bones or blend shapes.
   AssetStudio's OBJ has none of them.
-- **glTF:** no materials, other UV channels, bones or blend shapes.
+- **glTF:** no bones or blend shapes. Of a material, only the base color texture and the name: no
+  colors, normal maps, transparency, tiling or offset.
 - `GltfWriter` can build nodes, skins, morph targets and animations too, but this package
   writes none of those yet.
 
@@ -170,7 +234,8 @@ OBJ then has an empty group for that submesh, and the glTF no primitive.
   2019.4, 2020.3 and 6000.3. Among them is a skinned mesh with blend shapes, tangents, colours
   and two UV channels.
 - **glTF:** nothing upstream writes glTF, so the tests check the file with the Khronos glTF
-  validator, and compare its geometry with `meshToObj()`'s.
+  validator, and compare its geometry with `meshToObj()`'s. The textures in those tests are made
+  by the tests: no fixture holds a mesh together with its material's texture.
 
 ## Requirements
 

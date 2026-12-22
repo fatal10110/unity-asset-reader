@@ -71,6 +71,9 @@ versioning policy below explains when they ship in a minor version.
   - An `AssetBundle` object that cannot be read is left out too (#433), instead of making
     `env.get()` and `asset.path` throw for the assets of every file. They work without the paths it
     lists, and `env.errors` lists the object with its `pathId`.
+- **`GltfWriter` writes textures and materials** (#402): `addTexture()` embeds a PNG file and
+  `addMaterial()` takes a `GltfMaterial`, which a `GltfPrimitive`'s `material` refers to. Both are
+  [internal exports](packages/core/README.md#internal-exports), for the feature packages.
 - **A `.resS` or `.resource` input that starts like a gzip or zip file loads** (#383). `load()` and
   `open()` refused it because of two or four bytes that are asset data. So `open()` no longer
   unwraps gzip from a file with such a name; one named `.resS.gz` still is unwrapped.
@@ -747,8 +750,16 @@ First release. Peer: `unity-asset-reader@^1`.
 
 ## unity-asset-reader-mesh
 
-### 2.0.1 - Unreleased
+### 2.1.0 - Unreleased
 
+- **`meshToGltf(mesh, { materials })`** (#402) gives each submesh a material with a base color
+  texture, passed as the bytes of a PNG file (`encodePng()` of `unity-asset-reader-texture` writes
+  one) and embedded in the `.glb`.
+- **`meshToGltf(mesh, { allUvChannels: true })`** (#402) writes the UV channels past the first too,
+  channel `n` as `TEXCOORD_n`.
+- Without these options the output is unchanged, byte for byte. `meshToObj()` is unchanged.
+- Needs `unity-asset-reader` 2.1.0 (textures and materials in `GltfWriter`): the peer range is now
+  `^2.1.0`.
 - **`meshToObj()` writes a mesh with a submesh left out** by core's `decodeMesh` (#399): that
   submesh is an empty `g` group and the others keep their own faces. The output for every other
   mesh is unchanged.
