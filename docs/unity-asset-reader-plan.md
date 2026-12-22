@@ -185,6 +185,12 @@ obj.readTypeTree()  // generic JS object for any class with an embedded typetree
 
 That is the low-level API, and it stays as it is: `env.objects`, `ObjectReader.read()`,
 `readTypeTree()`, `env.resolve()`, `env.readResource()` and the `read*` class readers.
+`env.objects` is the caller's array: what a caller does to it does not reach `env.assets()`
+(2026-12-22d).
+
+**Contract and internal exports** (2026-12-22d). R14 forbids deep imports, so core also exports what
+only the feature packages need. Such an export is marked `@internal` in its JSDoc and listed under
+"Internal exports" in core's README. Everything else core exports is contract.
 
 ### High-level API (2026-09-28b)
 
@@ -217,6 +223,8 @@ env.get('Assets/UI/Icon.png')                  // by container path, case-insens
     (#184; `obj.read()` keeps Unity's).
   - Whatever an asset can be turned into is a free function taking it (#185: texture `isImage` /
     `decodeImage`), never a method on an asset class.
+  - `data` is one shared object and read-only by contract, not frozen: `release()` gives a fresh one
+    (2026-12-22d).
   - The one method is `asset.release()`, which drops the cached `data` and converts nothing
     (revision 2026-12-22c).
 - `type` is the class name for the classes with a hand reader and `'Other'` for the rest (a `string`
@@ -977,3 +985,22 @@ and that there is no `cache` option, is the owner's decision; the PR for #395 fi
 - What an asset can be turned into is still a free function taking it.
 - `Env` builds an `Asset` when it is first asked for, not all of them at once.
 - §3 "High-level API" updated.
+
+**Revision 2026-12-22d** (#392): which of core's exports are contract, and what a caller may change.
+The first three bullets are the owner's decisions; the PR for #392 fixes the rest.
+
+- No export is removed and no signature narrowed, so this needs no major version. An export that
+  exists only for the feature packages is marked `@internal` and listed as such in core's README.
+  There is no separate `unity-asset-reader/internal` entry point.
+- `env.objects` no longer shares the array `env.assets()` reads. It is not frozen.
+- `asset.data` stays one shared object, documented as read-only. `asset.release()` gives a fresh
+  one.
+- Internal are `crc32`, `formatSingle`, `formatSingleInvariant`, `GltfWriter` and the `Gltf*` types.
+  An internal export may change in a minor version, as long as every published feature package whose
+  peer range allows that version keeps working.
+- Contract, though feature packages use them too, is what core's README tells callers to use:
+  `resolveOrThrow`, `isResourceFileName`, `BinaryReader`, the block decompressors and the
+  `to*Fields` functions.
+- `stripInternal` stays off: it would drop these exports from the types the feature packages compile
+  against.
+- §3 updated.

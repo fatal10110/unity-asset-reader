@@ -22,6 +22,7 @@ function makeTable(): Uint32Array {
  * @param start the first byte, default 0
  * @param end one past the last byte (exclusive), default `bytes.length`
  * @returns the CRC-32, unsigned (0 to 2^32 - 1)
+ * @internal for the feature packages of this repo, not a contract for applications
  */
 export function crc32(bytes: Uint8Array, start = 0, end = bytes.length): number {
   const t = (table ??= makeTable());

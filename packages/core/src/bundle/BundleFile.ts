@@ -7,12 +7,10 @@ import {
   type Budget,
 } from "../codec/budget.js";
 import { checkLz4Size, decompressLz4 } from "../codec/lz4.js";
-import { lzmaDecompress } from "../codec/lzma.js";
+import { LZMA_HEADER_SIZE, LZMA_PROPS_SIZE, lzmaDecompress } from "../codec/lzma.js";
 import { CorruptError, UnsupportedError } from "../errors.js";
-import { BinaryReader } from "../io/BinaryReader.js";
-
-/** Upstream reads a NUL-terminated signature of at most 20 bytes. */
-const SIGNATURE_MAX_LENGTH = 20;
+import { BinaryReader, toSize } from "../io/BinaryReader.js";
+import { SIGNATURE_MAX_LENGTH } from "./detect.js";
 
 /** The 16-byte hash of the uncompressed data, read and ignored like upstream. */
 const UNCOMPRESSED_DATA_HASH_SIZE = 16;
@@ -58,12 +56,6 @@ const BLOCK_COMPRESSION_TYPE_MASK = 0x3f;
 
 /** Hash of the uncompressed data that legacy format version 4 and up write. */
 const LEGACY_HASH_SIZE = 16;
-
-/** LZMA property bytes: the packed `lc`/`lp`/`pb` byte, then a u32 dictionary size. */
-const LZMA_PROPS_SIZE = 5;
-
-/** Legacy LZMA prefix: the property bytes plus a little-endian u64 output size. */
-const LEGACY_LZMA_HEADER_SIZE = LZMA_PROPS_SIZE + 8;
 
 /** Flags Unity stores on a directory node. */
 export const NodeFlags = {
@@ -448,7 +440,7 @@ function decompressLegacyLzma(stream: Uint8Array, budget: Budget): Uint8Array {
     );
   }
   spend(budget, size);
-  return lzmaDecompress(props, stream.subarray(LEGACY_LZMA_HEADER_SIZE), size);
+  return lzmaDecompress(props, stream.subarray(LZMA_HEADER_SIZE), size);
 }
 
 /**
@@ -754,19 +746,6 @@ function usesOldArchiveFlags(version: UnityVersion): boolean {
     default:
       return version[0] < 2020;
   }
-}
-
-/**
- * Convert a 64-bit size or offset read from the file into a `number` (D9/R6).
- *
- * @throws {CorruptError} when it is negative or 2^53 and above, which no real
- * bundle reaches and a `number` cannot hold exactly
- */
-function toSize(value: bigint, what: string): number {
-  if (value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new CorruptError(`${what} ${value} is not a byte count below 2^53`);
-  }
-  return Number(value);
 }
 
 /**

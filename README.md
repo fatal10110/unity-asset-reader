@@ -99,8 +99,7 @@ What each package does, and what it leaves out:
 - **[Core](packages/core/README.md)** (`unity-asset-reader`): unpacks bundles, lists assets and
   reads their data. Use `load(bytes)` for bytes you already have, or `await open(url)` to fetch
   a file. `diff(oldEnv, newEnv)` lists the assets one build added, removed or changed against
-  another. Its `GltfWriter` writes binary glTF 2.0 files from data you give it (meshes, nodes,
-  skins, morph targets, animations).
+  another.
   It does not decode textures to pixels or audio to WAV, does not convert Unity meshes, and does
   not read the disk. It throws `UnsupportedError` on a compression, container or Unity version
   it does not read.

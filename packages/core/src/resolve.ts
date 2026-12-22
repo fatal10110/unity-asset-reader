@@ -2,7 +2,6 @@ import { readAssetBundle } from "./classes/AssetBundle.js";
 import type { PPtr } from "./classes/PPtr.js";
 import { containerOf, type Env } from "./env.js";
 import { CorruptError, ResourceNotFoundError } from "./errors.js";
-import { ClassID } from "./serialized/ClassID.js";
 import type { ObjectReader } from "./serialized/ObjectReader.js";
 
 /**
@@ -76,7 +75,7 @@ export function resolveOrThrow(
  * so a scene bundle's scene files count too; for a SerializedFile the caller
  * passed in itself, it is that file alone. Empty when there is no `AssetBundle`,
  * the field is absent or empty, or an `AssetBundle` cannot be read: the hint
- * must never replace the error it is added to. `env.objects` is already
+ * must never replace the error it is added to. The objects are already
  * parsed, since `env.resolve` just ran.
  */
 function declaredDependencies(env: Env, from: ObjectReader): string[] {
@@ -84,8 +83,7 @@ function declaredDependencies(env: Env, from: ObjectReader): string[] {
   // Loose inputs (container 0) share no bundle: only `from`'s own file counts.
   const sameFileOnly = container === undefined || container === 0;
   const names = new Set<string>();
-  for (const object of env.objects) {
-    if (object.type !== ClassID.AssetBundle) continue;
+  for (const { reader: object } of env.assets("AssetBundle")) {
     if (containerOf(env, object) !== container) continue;
     if (sameFileOnly && object.fileName !== from.fileName) continue;
     // The reader may be one the caller is reading too: leave it where it was.

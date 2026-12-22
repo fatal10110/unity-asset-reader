@@ -21,6 +21,7 @@ const U32 = new Uint32Array(F32.buffer);
  *
  * @param value a float32 (`Math.fround(value) === value`), or NaN
  * @returns the text .NET writes for it
+ * @internal for the feature packages of this repo, not a contract for applications
  */
 export function formatSingle(value: number): string {
   if (Number.isNaN(value)) return "NaN";
@@ -282,6 +283,7 @@ function exactSign(d: bigint, p: number, n: bigint, e: number): number {
  *
  * @param value a float32, or NaN
  * @returns the text .NET writes for it
+ * @internal for the feature packages of this repo, not a contract for applications
  */
 export function formatSingleInvariant(value: number): string {
   if (value === Infinity) return "Infinity";

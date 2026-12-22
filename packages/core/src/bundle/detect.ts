@@ -39,8 +39,11 @@ const UNSUPPORTED = {
 /** The subset of {@link FileType} that this library can open. */
 export type SupportedFileType = Exclude<FileType, keyof typeof UNSUPPORTED>;
 
-/** Upstream reads a NUL-terminated signature of at most 20 bytes. */
-const SIGNATURE_MAX_LENGTH = 20;
+/**
+ * Upstream reads a NUL-terminated signature of at most 20 bytes. Internal: not
+ * exported from the package.
+ */
+export const SIGNATURE_MAX_LENGTH = 20;
 
 const GZIP_MAGIC = [0x1f, 0x8b];
 /** ASCII "brotli", which upstream looks for at a fixed offset, not at byte 0. */

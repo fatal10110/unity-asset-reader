@@ -71,7 +71,11 @@ const CHUNK_BIN = 0x004e4942;
 // Typed arrays hold their components in the host's byte order, glTF in little-endian.
 const HOST_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
-/** The typed arrays an accessor's components can come in; each is one glTF component type. */
+/**
+ * The typed arrays an accessor's components can come in; each is one glTF component type.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
 export type GltfComponentArray =
   | Float32Array
   | Int8Array
@@ -80,10 +84,18 @@ export type GltfComponentArray =
   | Uint16Array
   | Uint32Array;
 
-/** An accessor's element type: how many components make one element. */
+/**
+ * An accessor's element type: how many components make one element.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
 export type GltfAccessorType = "SCALAR" | "VEC2" | "VEC3" | "VEC4" | "MAT4";
 
-/** One accessor for {@link GltfWriter.addAccessor}: its data gets a buffer view of its own. */
+/**
+ * One accessor for {@link GltfWriter.addAccessor}: its data gets a buffer view of its own.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
 export interface GltfAccessor {
   /**
    * The components, element after element. The array's class picks the
@@ -112,7 +124,11 @@ export interface GltfAccessor {
   bounds?: boolean;
 }
 
-/** One primitive of a {@link GltfMesh}, drawn as triangles. Values are accessor indices. */
+/**
+ * One primitive of a {@link GltfMesh}, drawn as triangles. Values are accessor indices.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
 export interface GltfPrimitive {
   /**
    * Semantic (`POSITION`, `NORMAL`, `JOINTS_0`, ...; one of the caller's own
@@ -128,7 +144,11 @@ export interface GltfPrimitive {
   targets?: Record<string, number>[];
 }
 
-/** One mesh for {@link GltfWriter.addMesh}. */
+/**
+ * One mesh for {@link GltfWriter.addMesh}.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
 export interface GltfMesh {
   name?: string;
   primitives: GltfPrimitive[];
@@ -136,7 +156,11 @@ export interface GltfMesh {
   weights?: number[];
 }
 
-/** One node for {@link GltfWriter.addNode}; its transform is translation, rotation, scale. */
+/**
+ * One node for {@link GltfWriter.addNode}; its transform is translation, rotation, scale.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
 export interface GltfNode {
   name?: string;
   /** Mesh index. */
@@ -153,7 +177,11 @@ export interface GltfNode {
   weights?: number[];
 }
 
-/** One skin for {@link GltfWriter.addSkin}. */
+/**
+ * One skin for {@link GltfWriter.addSkin}.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
 export interface GltfSkin {
   name?: string;
   /** Accessor index: a MAT4 per joint, column-major. Identity matrices when left out. */
@@ -162,7 +190,11 @@ export interface GltfSkin {
   joints: number[];
 }
 
-/** One keyframe sampler of a {@link GltfAnimation}. Values are accessor indices. */
+/**
+ * One keyframe sampler of a {@link GltfAnimation}. Values are accessor indices.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
 export interface GltfAnimationSampler {
   /** Keyframe times in seconds: FLOAT SCALAR, strictly increasing, written with `bounds`. */
   input: number;
@@ -180,14 +212,22 @@ export interface GltfAnimationSampler {
   output: number;
 }
 
-/** One animated property of a {@link GltfAnimation}. */
+/**
+ * One animated property of a {@link GltfAnimation}.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
 export interface GltfAnimationChannel {
   /** Index into the animation's samplers. */
   sampler: number;
   target: { node: number; path: "translation" | "rotation" | "scale" | "weights" };
 }
 
-/** One animation for {@link GltfWriter.addAnimation}. */
+/**
+ * One animation for {@link GltfWriter.addAnimation}.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
 export interface GltfAnimation {
   name?: string;
   channels: GltfAnimationChannel[];
@@ -230,6 +270,8 @@ interface BufferViewJson {
  * const mesh = gltf.addMesh({ primitives: [{ attributes: { POSITION: position } }] });
  * gltf.addScene([gltf.addNode({ name: "triangle", mesh })]);
  * const glb = gltf.toGlb();
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
  */
 export class GltfWriter {
   private readonly generator: string;

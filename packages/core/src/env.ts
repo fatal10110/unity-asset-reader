@@ -31,6 +31,7 @@ import {
 import { SerializedFileFormatVersion as V } from "./serialized/FormatVersion.js";
 import { ObjectReader, setResourceReader } from "./serialized/ObjectReader.js";
 import {
+  STRIPPED_VERSION,
   baseName,
   readSerializedFile,
   setUnityVersion,
@@ -50,16 +51,6 @@ import {
  * Upstream has no equivalent because it never recurses into a bundle node.
  */
 export const MAX_DEPTH = 16;
-
-/**
- * The editor version a build with `AssetBundleStripUnityVersion` writes, in
- * the SerializedFile and in the bundle header alike (upstream
- * `IsVersionStripped`).
- *
- * A copy of `SerializedFile.ts`'s private `STRIPPED_VERSION`: export that one
- * and drop this copy the next time that file changes (after #102).
- */
-const STRIPPED_VERSION = "0.0.0";
 
 /**
  * The types a file inside a container, or an input named like a resource file,
@@ -277,6 +268,10 @@ export interface Env {
    * With {@link LoadOptions.onError} `"skip"` or a function, a SerializedFile
    * that does not parse is in {@link errors} instead of throwing, here and in
    * everything below that parses them.
+   *
+   * The same array on every access, and the caller's: reordering or emptying it
+   * does not change what {@link assets}, {@link get} and {@link resolve} give.
+   * Functions of other packages that go through `env.objects` do see the change.
    *
    * @throws {UnsupportedError} for a SerializedFile format version this library
    *   does not read, its message naming the containers the file was found
@@ -609,6 +604,7 @@ export function loadWithin(
   // function throws for its own failure.
   if (report) out.failures?.forEach((failure) => report(failure));
 
+  let objects: ObjectReader[] | undefined;
   let index: EnvIndex | undefined;
   const indexed = (): EnvIndex => {
     if (index) return index;
@@ -658,7 +654,8 @@ export function loadWithin(
       return report ? containersIndexed().errors : indexed().errors;
     },
     get objects() {
-      return indexed().objects;
+      // A copy: the env itself keeps going through the index's own array.
+      return (objects ??= [...indexed().objects]);
     },
     *assets<T extends AssetType>(...types: T[]) {
       const keep = types.length > 0 ? new Set<AssetType>(types) : undefined;
