@@ -413,8 +413,10 @@ read and return the rest.
 | `"skip"` | Is left out |
 | a function | Is left out, and the function is called with `{ where, error }`: the `file`, `container`, `pathId` and `part` it is, as far as they are known, and the error `"throw"` would throw |
 
-In this package `decodeMesh` and [`diff`](#compare-two-builds) take it. `obj.read()` and `asset.data` throw for a mesh with one
-submesh of lines or points; `decodeMesh` still gives its vertices and its other submeshes:
+In this package `decodeMesh` and [`diff`](#compare-two-builds) take it.
+
+`obj.read()` and `asset.data` throw for a mesh with one submesh of lines or points; `decodeMesh`
+still gives its vertices and its other submeshes:
 
 ```ts
 import { decodeMesh, load } from "unity-asset-reader";
