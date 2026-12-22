@@ -3,19 +3,18 @@
 // are Unity's own player type trees (UnityPy's TPK data,
 // fixtures/tpk-trees.json), from Unity 2019.1, the supported floor (#331).
 
-import { CorruptError } from "../errors.js";
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import { readCount } from "../serialized/TypeTree.js";
-import { refuseBefore2019 } from "./Cubemap.js";
-import { readStringField } from "./strings.js";
-import { readTexture, type Texture } from "./Texture.js";
 import {
+  endOfObject,
   readBool,
   readStreamingInfo,
-  readTextureSettings,
-  type GLTextureSettings,
+  refuseBefore2019,
   type StreamingInfo,
-} from "./Texture2D.js";
+} from "./shared.js";
+import { readStringField } from "./strings.js";
+import { readTexture, type Texture } from "./Texture.js";
+import { readTextureSettings, type GLTextureSettings } from "./Texture2D.js";
 import { atLeast } from "./version.js";
 
 /**
@@ -140,11 +139,7 @@ function readLayered(reader: ObjectReader, owner: "Texture3D" | "Texture2DArray"
   out["image data"] = reader.readBytes(readCount(reader, "image data byte"));
   reader.align();
   out.m_StreamData = readStreamingInfo(reader, owner);
-  if (reader.remaining !== 0) {
-    throw new CorruptError(
-      `${owner} ${reader.pathId} ends at ${reader.position} of its ${reader.byteSize} bytes`,
-    );
-  }
+  endOfObject(reader, owner);
   // Every required field was set above.
   return out as Texture2DArray;
 }

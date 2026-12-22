@@ -5,7 +5,7 @@ import type { ObjectReader, Quaternion, Vector3 } from "../serialized/ObjectRead
 import { animationLayoutVersion, readFloat3, readFloat4 } from "./animation.js";
 import { readEditorExtension, type EditorExtension } from "./EditorExtension.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
-import { assumingLayout, endOfObject, readArray } from "./Sprite.js";
+import { assumingLayout, endOfObject, readArray } from "./shared.js";
 
 /**
  * The fields of a `Transform` component, as a player build stores them, under

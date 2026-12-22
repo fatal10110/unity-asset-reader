@@ -4,10 +4,10 @@
 
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import type { UnityVersion } from "../serialized/SerializedFile.js";
-import { animationLayoutVersion, readBool } from "./animation.js";
+import { animationLayoutVersion } from "./animation.js";
 import { readEditorExtension, type EditorExtension } from "./EditorExtension.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
-import { assumingLayout, endOfObject, readArray } from "./Sprite.js";
+import { assumingLayout, endOfObject, readArray, readBool } from "./shared.js";
 import { atLeast } from "./version.js";
 
 /**

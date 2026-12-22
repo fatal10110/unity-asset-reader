@@ -1,12 +1,12 @@
 // Ported from AssetStudio/Classes/AssetBundle.cs (MIT, © Perfare / RazTools / Razviar)
 
-import { CorruptError, UnsupportedError } from "../errors.js";
+import { CorruptError } from "../errors.js";
 import { SerializedFileFormatVersion as V } from "../serialized/FormatVersion.js";
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import type { UnityVersion } from "../serialized/SerializedFile.js";
-import { readCount } from "../serialized/TypeTree.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
+import { endOfObject, readArray, refuse } from "./shared.js";
 import { readStringField } from "./strings.js";
 import { atLeast } from "./version.js";
 
@@ -118,8 +118,8 @@ export function readAssetBundle(reader: ObjectReader): AssetBundle {
 
   // Filled in field order, so the keys come out in the order Unity wrote them.
   const out: Partial<AssetBundle> & NamedObject = readNamedObject(reader);
-  out.m_PreloadTable = readArray(reader, "m_PreloadTable", readPPtr);
-  out.m_Container = readArray(reader, "m_Container", (r): [string, AssetInfo] => [
+  out.m_PreloadTable = readArray(reader, "AssetBundle", "m_PreloadTable", readPPtr);
+  out.m_Container = readArray(reader, "AssetBundle", "m_Container", (r): [string, AssetInfo] => [
     readStringField(r, "AssetBundle", "m_Container path"),
     readAssetInfo(r),
   ]);
@@ -127,11 +127,7 @@ export function readAssetBundle(reader: ObjectReader): AssetBundle {
   if (unknown) readUnversionedTail(reader, out);
   else readTail(reader, version, out);
 
-  if (reader.remaining !== 0) {
-    throw new CorruptError(
-      `AssetBundle ${reader.pathId} ends at ${reader.position} of its ${reader.byteSize} bytes`,
-    );
-  }
+  endOfObject(reader, "AssetBundle");
   // Every required field was set above.
   return out as AssetBundle;
 }
@@ -140,14 +136,19 @@ export function readAssetBundle(reader: ObjectReader): AssetBundle {
 function readTail(reader: ObjectReader, version: UnityVersion, out: Partial<AssetBundle>): void {
   if (!atLeast(version, 5, 0)) {
     // 3.4 to 4.x; 5.0 dropped both compatibility lists.
-    out.m_ScriptCompatibility = readArray(reader, "m_ScriptCompatibility", (r) => ({
+    out.m_ScriptCompatibility = readArray(reader, "AssetBundle", "m_ScriptCompatibility", (r) => ({
       className: readStringField(r, "AssetBundle", "m_ScriptCompatibility className"),
       nameSpace: readStringField(r, "AssetBundle", "m_ScriptCompatibility nameSpace"),
       assemblyName: readStringField(r, "AssetBundle", "m_ScriptCompatibility assemblyName"),
       hash: r.readUInt32(),
     }));
     if (atLeast(version, 3, 5)) {
-      out.m_ClassCompatibility = readArray(reader, "m_ClassCompatibility", readClassVersion);
+      out.m_ClassCompatibility = readArray(
+        reader,
+        "AssetBundle",
+        "m_ClassCompatibility",
+        readClassVersion,
+      );
     }
     // 4.2+: last here, after m_MainAsset (or 5.4's m_ClassVersionMap) from 5.0.
     if (atLeast(version, 4, 2)) out.m_RuntimeCompatibility = reader.readUInt32();
@@ -155,7 +156,7 @@ function readTail(reader: ObjectReader, version: UnityVersion, out: Partial<Asse
   }
   // 5.4 only.
   if (atLeast(version, 5, 4) && !atLeast(version, 5, 5)) {
-    out.m_ClassVersionMap = readArray(reader, "m_ClassVersionMap", readIntPair);
+    out.m_ClassVersionMap = readArray(reader, "AssetBundle", "m_ClassVersionMap", readIntPair);
   }
   readV5Fields(reader, out);
   // 2017.3+: m_ExplicitDataLayout before 2017.1's m_PathFlags, m_SceneHashes after.
@@ -203,7 +204,7 @@ function readUnversionedTail(reader: ObjectReader, out: Partial<AssetBundle>): v
 function readV5Fields(reader: ObjectReader, out: Partial<AssetBundle>): void {
   out.m_RuntimeCompatibility = reader.readUInt32();
   out.m_AssetBundleName = readStringField(reader, "AssetBundle", "m_AssetBundleName");
-  out.m_Dependencies = readArray(reader, "m_Dependencies", (r) =>
+  out.m_Dependencies = readArray(reader, "AssetBundle", "m_Dependencies", (r) =>
     readStringField(r, "AssetBundle", "m_Dependencies name"),
   );
   out.m_IsStreamedSceneAssetBundle = reader.readUInt8() !== 0;
@@ -214,16 +215,10 @@ function readV5Fields(reader: ObjectReader, out: Partial<AssetBundle>): void {
 function readV2017_3Fields(reader: ObjectReader, out: Partial<AssetBundle>): void {
   out.m_ExplicitDataLayout = reader.readInt32();
   out.m_PathFlags = reader.readInt32();
-  out.m_SceneHashes = readArray(reader, "m_SceneHashes", (r): [string, string] => [
+  out.m_SceneHashes = readArray(reader, "AssetBundle", "m_SceneHashes", (r): [string, string] => [
     readStringField(r, "AssetBundle", "m_SceneHashes path"),
     readStringField(r, "AssetBundle", "m_SceneHashes hash"),
   ]);
-}
-
-/** Refuse a version this reader has no layout for, naming the file's own version string. */
-function refuse(reader: ObjectReader, why: string): UnsupportedError {
-  const hint = `object ${reader.pathId}: ${why}`;
-  return new UnsupportedError("Unity version", reader.unityVersion, hint);
 }
 
 /** Unity's `AssetInfo`: two `Int32`s and the asset pointer. */
@@ -233,14 +228,6 @@ function readAssetInfo(reader: ObjectReader): AssetInfo {
     preloadSize: reader.readInt32(),
     asset: readPPtr(reader),
   };
-}
-
-/** An `Int32` count, then that many elements. */
-function readArray<T>(reader: ObjectReader, what: string, element: (r: ObjectReader) => T): T[] {
-  const count = readCount(reader, `AssetBundle ${reader.pathId} ${what}`);
-  const out: T[] = [];
-  for (let i = 0; i < count; i++) out.push(element(reader));
-  return out;
 }
 
 /** A `pair<int, UInt32>`: 3.5 to 4.x's class id and class version. */

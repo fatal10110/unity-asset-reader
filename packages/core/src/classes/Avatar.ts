@@ -3,7 +3,6 @@
 import type { ObjectReader, Quaternion, Vector3, XForm } from "../serialized/ObjectReader.js";
 import {
   animationLayoutVersion,
-  readBool,
   readFloat3,
   readFloat4,
   readFloats,
@@ -13,7 +12,7 @@ import {
   type OffsetPtr,
 } from "./animation.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
-import { assumingLayout, endOfObject, readArray, type Vector4 } from "./Sprite.js";
+import { assumingLayout, endOfObject, readArray, readBool, type Vector4 } from "./shared.js";
 import { readStringField } from "./strings.js";
 
 /** A bone's place in a {@link Skeleton} (Unity's `Node`). */

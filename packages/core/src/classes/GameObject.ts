@@ -1,10 +1,10 @@
 // Ported from AssetStudio/Classes/GameObject.cs (MIT, © Perfare / RazTools / Razviar)
 
 import type { ObjectReader } from "../serialized/ObjectReader.js";
-import { animationLayoutVersion, readBool } from "./animation.js";
+import { animationLayoutVersion } from "./animation.js";
 import { readEditorExtension, type EditorExtension } from "./EditorExtension.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
-import { assumingLayout, endOfObject, readArray } from "./Sprite.js";
+import { assumingLayout, endOfObject, readArray, readBool } from "./shared.js";
 import { readStringField } from "./strings.js";
 
 /** One entry of a GameObject's `m_Component`: Unity's `ComponentPair`. */
