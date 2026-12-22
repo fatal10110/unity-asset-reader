@@ -1066,6 +1066,10 @@ Needs `unity-asset-reader-node` 2.1.0 (`readPath()`).
 - **`ls` shows a file index and `dump` takes it** (#385): the new last column `FileIndex`
   (`fileIndex` in `--json`) tells files of the same name apart, and `dump --file-index <n>` picks
   one where `--file` cannot.
+- **`diff` says where each build holds an asset** (#418), so that rows of same-named files can be
+  told apart and passed to `dump`. **Behavior change**: a line has a new column before the fields,
+  `old:<file index>/<path id>,new:<file index>/<path id>`, with only the build that has the asset for
+  an added or removed one. `--json` has the same as `old` and `new`, `{ fileIndex, pathId }` each.
 - **An unknown `--type` class is a usage error** (#385), exit status 2, in `ls` and `extract`. It
   used to match nothing and exit 0.
 - **`info` lists the files that were really read** (#385): the whole file for a path to one split
