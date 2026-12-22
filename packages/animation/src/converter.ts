@@ -74,30 +74,33 @@ const CLASS_ANIMATOR = 95;
 const dimension = (binding: GenericBinding) => (binding.attribute === 2 ? 4 : 3);
 
 /**
- * The binding of curve `index` (upstream `FindBinding`): a transform binding
- * spans its channel's floats, any other one float.
+ * Finds the binding of a curve by its index (upstream `FindBinding`): a
+ * transform binding spans its channel's floats, any other one float. As
+ * upstream, a negative index finds the first binding.
  *
- * @throws {CorruptError} when the bindings end first, where upstream returns
- *   null and then throws `NullReferenceException`
+ * @returns the lookup; it throws a `CorruptError` when the bindings end first,
+ *   where upstream returns null and then throws `NullReferenceException`
  */
-function findBinding(
+function bindingFinder(
   bindings: AnimationClipBindingConstant,
-  index: number,
   owner: string,
-): GenericBinding {
-  let curves = 0;
+): (index: number) => GenericBinding {
+  const byCurve: GenericBinding[] = [];
   for (const b of bindings.genericBindings) {
+    let floats = 1;
     if (b.typeID === CLASS_TRANSFORM) {
-      curves +=
+      floats =
         b.attribute === 1 || b.attribute === 3 || b.attribute === 4 ? 3 : b.attribute === 2 ? 4 : 1;
-    } else {
-      curves += 1;
     }
-    if (curves > index) return b;
+    for (let i = 0; i < floats; i++) byCurve.push(b);
   }
-  throw new CorruptError(
-    `${owner}: no binding for curve ${index}: the bindings hold ${curves} curves`,
-  );
+  return (index) => {
+    const binding = byCurve[Math.max(index, 0)];
+    if (binding) return binding;
+    throw new CorruptError(
+      `${owner}: no binding for curve ${index}: the bindings hold ${byCurve.length} curves`,
+    );
+  };
 }
 
 /** `list[i]`, or an error where upstream's list index throws. */
@@ -164,6 +167,7 @@ export function convertMuscleClip(
   const bindings = clip.m_ClipBindingConstant;
   const owner = `AnimationClip ${JSON.stringify(clip.m_Name)}`;
 
+  const findBinding = bindingFinder(bindings, owner);
   const curvePath = (hash: number) => tos.get(hash) ?? `path_${hash}`;
 
   const vector = (v: number[], o: number): Vector3 => ({ x: v[o]!, y: v[o + 1]!, z: v[o + 2]! });
@@ -269,25 +273,25 @@ export function convertMuscleClip(
   const lastSampleFrame = frames.length > 1 ? frames[frames.length - 2]!.time : 0;
   const lastFrame = Math.max(lastDenseFrame, lastSampleFrame);
 
-  processStreams(frames, (frame, frameIndex) => {
+  processStreams(frames, (frame, latest) => {
     const keys = frame.keyList;
     const values = [0, 0, 0, 0];
     const inSlopes = [0, 0, 0, 0];
     const outSlopes = [0, 0, 0, 0];
     for (let curveIndex = 0; curveIndex < keys.length;) {
       const curve = keys[curveIndex]!;
-      const binding = findBinding(bindings, curve.index, owner);
+      const binding = findBinding(curve.index);
       const path = curvePath(binding.path);
       if (binding.typeID === CLASS_TRANSFORM) {
-        const [prevFrameIndex, prevCurveIndex] = previousFrame(
-          frames,
-          curve.index,
-          frameIndex,
-          owner,
-        );
+        const previous = latest.get(curve.index);
+        if (!previous) {
+          throw new CorruptError(
+            `${owner}: There is no curve with index ${curve.index} in any of previous frames`,
+          );
+        }
+        const { frame: prevFrame, key: prevCurveIndex } = previous;
         for (let key = 0; key < dimension(binding); key++) {
           const keyCurve = at(keys, curveIndex, `${owner}: streamed key`);
-          const prevFrame = frames[prevFrameIndex]!;
           const prevKeyCurve = at(
             prevFrame.keyList,
             prevCurveIndex + key,
@@ -332,7 +336,7 @@ export function convertMuscleClip(
     const time = f32(frameIndex / dense.m_SampleRate);
     const frameOffset = frameIndex * dense.m_CurveCount;
     for (let curveIndex = 0; curveIndex < dense.m_CurveCount;) {
-      const binding = findBinding(bindings, streamCount + curveIndex, owner);
+      const binding = findBinding(streamCount + curveIndex);
       const path = curvePath(binding.path);
       const framePosition = frameOffset + curveIndex;
       if (binding.typeID === CLASS_TRANSFORM) {
@@ -357,7 +361,7 @@ export function convertMuscleClip(
   // Only the first and the last frame.
   for (const time of [0, lastFrame]) {
     for (let curveIndex = 0; curveIndex < constant.data.length;) {
-      const binding = findBinding(bindings, streamCount + dense.m_CurveCount + curveIndex, owner);
+      const binding = findBinding(streamCount + dense.m_CurveCount + curveIndex);
       const path = curvePath(binding.path);
       if (binding.typeID === CLASS_TRANSFORM) {
         checkSpan(binding, curveIndex, constant.data.length, "m_ConstantClip.data");
@@ -390,35 +394,30 @@ export function convertMuscleClip(
   };
 }
 
-/**
- * Every real frame of the stream, in order: upstream skips the first, which
- * only gives slopes, and the last, at +infinity.
- */
-function processStreams(
-  frames: StreamedFrame[],
-  each: (frame: StreamedFrame, index: number) => void,
-) {
-  for (let frameIndex = 1; frameIndex < frames.length - 1; frameIndex++)
-    each(frames[frameIndex]!, frameIndex);
+/** Where a curve's latest key is: its frame, and its index in that frame's `keyList`. */
+interface LatestKey {
+  frame: StreamedFrame;
+  key: number;
 }
 
 /**
- * The latest frame before `currentFrame` with a key of curve `curveID`, and
- * that key's index in it (upstream `GetPreviousFrame`).
+ * Every real frame of the stream, in order: upstream skips the first, which
+ * only gives slopes, and the last, at +infinity. Each comes with the latest key
+ * before it of each curve index, the first one where a frame repeats the index
+ * (upstream `GetPreviousFrame`, which searches the frames backwards).
  */
-function previousFrame(
+function processStreams(
   frames: StreamedFrame[],
-  curveID: number,
-  currentFrame: number,
-  owner: string,
-): [number, number] {
-  for (let frameIndex = currentFrame - 1; frameIndex >= 0; frameIndex--) {
-    const curveIndex = frames[frameIndex]!.keyList.findIndex((k) => k.index === curveID);
-    if (curveIndex >= 0) return [frameIndex, curveIndex];
+  each: (frame: StreamedFrame, latest: ReadonlyMap<number, LatestKey>) => void,
+) {
+  const latest = new Map<number, LatestKey>();
+  for (let frameIndex = 0; frameIndex < frames.length - 1; frameIndex++) {
+    const frame = frames[frameIndex]!;
+    if (frameIndex > 0) each(frame, latest);
+    frame.keyList.forEach(({ index }, key) => {
+      if (latest.get(index)?.frame !== frame) latest.set(index, { frame, key });
+    });
   }
-  throw new CorruptError(
-    `${owner}: There is no curve with index ${curveID} in any of previous frames`,
-  );
 }
 
 /** The index of the frame's next key of another curve (upstream `GetNextCurve`). */

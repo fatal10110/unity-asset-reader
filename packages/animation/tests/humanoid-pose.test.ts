@@ -21,8 +21,9 @@ import type {
   ObjectReader,
 } from "unity-asset-reader";
 import { clipCurves, sceneToGltf } from "../src/index.js";
-import { evaluate } from "../src/cubic.js";
+import { evaluator } from "../src/cubic.js";
 import { writeScene } from "../src/gltf.js";
+import { Scene } from "../src/tos.js";
 import { fixtureEnv } from "./helpers.js";
 
 interface Sample {
@@ -151,7 +152,7 @@ test("clipCurves evaluated at the golden times gives the golden muscles and Root
     const curves = new Map(clipCurves(env, clipOf(env, name)).float.map((c) => [c.attribute, c]));
     const at = (attribute: string, t: number, absent: number) => {
       const c = curves.get(attribute);
-      return c ? evaluate(c.keyframes, t) : absent;
+      return c ? evaluator(c.keyframes)(t) : absent;
     };
     for (const s of clip.samples) {
       const where = `${editor} ${name} t=${s.time}`;
@@ -247,7 +248,7 @@ test("a human bone's Transform curves give way to its humanoid rotation", async 
   });
   curves.position.push({ path: "Hips/Spine", keyframes: [k(0, v(0, 0.1, 0), zero), k(1, v(0, 0.3, 0), zero)] });
   const sampleRate = reader.read<AnimationClip>().m_SampleRate;
-  const glb = writeScene(env, animator, [{ name: "pose", curves, sampleRate }]);
+  const glb = writeScene(new Scene(env), animator, [{ name: "pose", curves, sampleRate }]);
   const gltf = parse(glb);
   const spine = gltf.json.nodes.findIndex((n) => n.name === "Spine");
   assert.ok(spine >= 0);
@@ -259,7 +260,7 @@ test("a human bone's Transform curves give way to its humanoid rotation", async 
   assert.deepEqual(report.issues.messages.filter((m) => m.severity === 0), []);
   // Without the muscles, the same curves do animate the Spine: the path resolves.
   const generic = { ...curves, float: [] };
-  const plain = parse(writeScene(env, animator, [{ name: "pose", curves: generic, sampleRate }]));
+  const plain = parse(writeScene(new Scene(env), animator, [{ name: "pose", curves: generic, sampleRate }]));
   const paths = plain.json.animations[0]!.channels.filter((c) => c.target.node === spine).map((c) => c.target.path);
   assert.deepEqual(paths.sort(), ["rotation", "translation"]);
 });

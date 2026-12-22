@@ -13,7 +13,6 @@ import {
   UnsupportedError,
   type Animator,
   type Avatar,
-  type Env,
   type GameObject,
   type GltfAnimationChannel,
   type GltfAnimationSampler,
@@ -77,9 +76,10 @@ const mirror = (x: number, y: number, z: number): [number, number, number] => [-
 /**
  * Write the scene: see `sceneToGltf` in the package entry, which reads the
  * clips' curves and calls this.
+ *
+ * @param scene the loaded objects, with what reading the clips' curves read already
  */
-export function writeScene(env: Env, root: ObjectReader, clips: SceneClip[]): Uint8Array {
-  const scene = new Scene(env);
+export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[]): Uint8Array {
   let rootGo = root;
   if (root.type === CLASS.Animator) {
     const go = scene.tryGet(scene.read<Animator>(root).m_GameObject, root, CLASS.GameObject);

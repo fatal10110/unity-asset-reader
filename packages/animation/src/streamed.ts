@@ -11,8 +11,6 @@ export interface StreamedCurveKey {
   coeff: [number, number, number, number];
   value: number;
   outSlope: number;
-  /** Filled in by {@link readStreamedFrames} from the previous key of the same curve. */
-  inSlope: number;
 }
 
 /** The keys of one time (upstream `StreamedClip.StreamedFrame`). */
@@ -43,6 +41,10 @@ export function nextInSlope(key: StreamedCurveKey, dx: number, rhs: StreamedCurv
  * that many keys of an int32 curve index and four float32 coefficients,
  * little-endian. The first frame only gives the slopes of the first real one,
  * and the last is at +infinity.
+ *
+ * Upstream also gives each key the in slope from the key before, which its
+ * `AnimationClipConverter` never reads: it computes them again, as
+ * `convertMuscleClip` does, so they are left out here.
  *
  * @param data the clip's `m_StreamedClip.data` words
  * @param owner names the clip in an error
@@ -81,22 +83,9 @@ export function readStreamedFrames(data: number[], owner: string): StreamedFrame
         view.getFloat32(pos + 16, true),
       ];
       pos += 20;
-      keyList.push({ index, coeff, outSlope: coeff[2], value: coeff[3], inSlope: 0 });
+      keyList.push({ index, coeff, outSlope: coeff[2], value: coeff[3] });
     }
     frames.push({ time, keyList });
-  }
-  for (let frameIndex = 2; frameIndex < frames.length - 1; frameIndex++) {
-    const frame = frames[frameIndex]!;
-    for (const curveKey of frame.keyList) {
-      for (let i = frameIndex - 1; i >= 0; i--) {
-        const preFrame = frames[i]!;
-        const preCurveKey = preFrame.keyList.find((x) => x.index === curveKey.index);
-        if (preCurveKey) {
-          curveKey.inSlope = nextInSlope(preCurveKey, f32(frame.time - preFrame.time), curveKey);
-          break;
-        }
-      }
-    }
   }
   return frames;
 }

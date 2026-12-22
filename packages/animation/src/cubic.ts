@@ -67,10 +67,23 @@ export function hermite(a: ScalarKey, b: ScalarKey, t: number): [number, number]
   return [value, slope];
 }
 
-/** One component at time `t`: value, in tangent, out tangent, and whether it has a key there. */
-function at(keys: ScalarKey[], t: number, step: boolean): [number, number, number, boolean] {
+/** One component at a time: value, in tangent, out tangent, and whether it has a key there. */
+type Point = [number, number, number, boolean];
+
+/**
+ * One component at each time asked for, in ascending order: the key before the
+ * time is searched on from the last one's, so a whole curve is one pass.
+ */
+function cursor(keys: ScalarKey[], step: boolean): (t: number) => Point {
   let j = -1;
-  while (j + 1 < keys.length && keys[j + 1]!.time <= t) j++;
+  return (t) => {
+    while (j + 1 < keys.length && keys[j + 1]!.time <= t) j++;
+    return at(keys, j, t, step);
+  };
+}
+
+/** One component at time `t`, `j` the index of the last key at or before it (-1 for none). */
+function at(keys: ScalarKey[], j: number, t: number, step: boolean): Point {
   // Before the first key and after the last, Unity holds the end key's value.
   if (j < 0) return [keys[0]!.value, 0, 0, false];
   const key = keys[j]!;
@@ -90,14 +103,15 @@ function at(keys: ScalarKey[], t: number, step: boolean): [number, number, numbe
 }
 
 /**
- * A curve's value at time `t`, as Unity evaluates it: the Hermite segment,
- * a stepped segment's left value, and the end keys' values held outside them.
+ * A curve's values as Unity evaluates them: the Hermite segment, a stepped
+ * segment's left value, and the end keys' values held outside them.
  *
  * @param keys the curve's keys, in time order, at least one
- * @param t the time, seconds
+ * @returns the value at a time in seconds, for times asked in ascending order
  */
-export function evaluate(keys: ScalarKey[], t: number): number {
-  return at(keys, t, false)[0];
+export function evaluator(keys: ScalarKey[]): (t: number) => number {
+  const pointAt = cursor(keys, false);
+  return (t) => pointAt(t)[0];
 }
 
 /**
@@ -138,12 +152,13 @@ export function sampleCurves(components: ScalarKey[][]): Sampled {
       }
     }
   }
+  const cursors = components.map((keys) => cursor(keys, step));
   const samples = [...times]
     .sort((a, b) => a - b)
     .map((time): Sample => {
       const sample: Sample = { time, value: [], inTangent: [], outTangent: [], keyed: true };
-      for (const keys of components) {
-        const [value, inTangent, outTangent, keyed] = at(keys, time, step);
+      for (const pointAt of cursors) {
+        const [value, inTangent, outTangent, keyed] = pointAt(time);
         sample.value.push(value);
         sample.inTangent.push(inTangent);
         sample.outTangent.push(outTangent);
