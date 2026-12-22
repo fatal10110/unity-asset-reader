@@ -647,6 +647,11 @@ First release. Peer: `unity-asset-reader@^1.2.0`, the first core that decodes `M
 
 ## unity-asset-reader-audio
 
+### 2.0.1 - Unreleased
+
+- No behavior change: the FSB5 frequency ids are checked against FMOD itself and cite their
+  sources (#397). Id 3 stays 12000 Hz.
+
 ### 2.0.0 - 2026-11-26
 
 - **Breaking: peer** `unity-asset-reader@^2`. Core 2.0.0 is a breaking release, so the

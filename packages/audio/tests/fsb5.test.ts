@@ -3,7 +3,7 @@ import { test } from "node:test";
 
 import { CorruptError, load, UnsupportedError, type AudioClipFields } from "unity-asset-reader";
 import { golden, loadFixture } from "../../../fixtures/helpers.js";
-import { Fsb5Codec, readFsb5 } from "../src/index.js";
+import { Fsb5Codec, fsb5ToWav, readFsb5 } from "../src/index.js";
 import { bank, concat, int16be, single, words } from "./bank.js";
 
 const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1"];
@@ -89,7 +89,6 @@ test("version 0: a 0x40-byte header; samples, offsets, chunks and names", () => 
   assert.equal(fsb.version, 0);
   assert.equal(fsb.codec, Fsb5Codec.PCM8);
   const [a, b] = fsb.samples;
-  // Id 3 is 12000 Hz in FMOD's table (python-fsb5 says 11025).
   assert.deepEqual({ ...a!, data: [...a!.data] }, {
     name: "first",
     frequency: 12000,
@@ -123,6 +122,19 @@ test("frequency ids 0 to 10 come from FMOD's table; others need a FREQUENCY chun
       return true;
     });
   }
+});
+
+// FMOD's rate, and Unity's for a 12000 Hz clip (fixtures/BUILDING.md, "The
+// probe"); python-fsb5 and vgmstream say 11025, which would play it 8% slow.
+test("frequency id 3 is 12000 Hz, in the WAV too", () => {
+  const bytes = single(Fsb5Codec.PCM16, {
+    frequencyId: 3,
+    sampleCount: 1,
+    data: new Uint8Array(2),
+  });
+  assert.equal(readFsb5(bytes).samples[0]!.frequency, 12000);
+  const wav = fsb5ToWav(bytes);
+  assert.equal(new DataView(wav.buffer).getUint32(24, true), 12000);
 });
 
 test("channel bits 0 to 3 are 1, 2, 6 and 8 channels", () => {

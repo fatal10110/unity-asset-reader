@@ -201,6 +201,8 @@ test("Vorbis input the rebuild cannot use is refused", () => {
   const headers = new Map([[0x1234abcd, setupHeader([0, 1, 0])]]);
   const notVorbis = single(Fsb5Codec.PCM16, { sampleCount: 1, data: new Uint8Array(2) });
   assert.throws(() => fsb5ToOgg(notVorbis, headers), unsupported("FSB5 codec", "PCM16"));
+  const unknown = single(42, { sampleCount: 1, data: new Uint8Array(2) });
+  assert.throws(() => fsb5ToOgg(unknown, headers), unsupported("FSB5 codec", 42));
 
   const noChunk = single(Fsb5Codec.VORBIS, { sampleCount: 1, data: packetData([SHORT]) });
   const noCrc = unsupported("FSB5 Vorbis sample", "no VORBISDATA chunk");
