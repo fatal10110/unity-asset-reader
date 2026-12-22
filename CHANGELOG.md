@@ -672,6 +672,8 @@ First release. Peer: `unity-asset-reader@^1`; depends on `texture2ddecoder-wasm@
     one gzip layer or over all its layers and bundles, used to load and now needs a higher
     `maxDecompressedBytes`.
   - `PathInput` has a new field, `unpackedBytes`: the size of the gzip layers inflated.
+- **`readPath()` takes `onError`** (#435), as `loadPath()` does: `"skip"` or a function leaves out a
+  file or subfolder that cannot be read. The default is still `"throw"`.
 - **A `.resS` or `.resource` file that starts like a gzip file loads** (#384). `loadPath()` tried to
   unwrap it because of two bytes that are asset data. One named `.resS.gz` is still unwrapped.
 - **A file of 2 GiB or more throws an `UnsupportedError`** (`kind` `"file size"`) that names the file
@@ -1058,6 +1060,10 @@ see the entries marked **Behavior change**.
 
 Needs `unity-asset-reader-node` 2.1.0 (`readPath()`).
 
+- **`--skip-errors`** (#435) makes `ls`, `info`, `extract` and `dump` leave out a file that cannot be
+  read, such as a `.zip` in the folder, and go on with the others. Each one is reported on standard
+  error with its path and the error, and the exit status is then 1. Without the flag such a file
+  still fails the command. `diff` does not take it.
 - **A file that unpacks to more than 2147483647 bytes in total is refused** (#428). **Behavior
   change**: gzip had no limit. The error names `maxDecompressedBytes`, an option of `loadPath()`;
   the command line has no flag for it.
