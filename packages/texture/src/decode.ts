@@ -80,15 +80,21 @@ export interface InitTextureOptions {
  *
  * @param reader the Texture2D object; its identity is the map key
  * @param decodedTextures caller-owned, top-row-first RGBA textures
- * @throws what `reader.read()` and {@link decodeTexture2D} throw on a cache miss
+ * @param loadDecoder loads the WASM decoder; called on a cache miss whose
+ *   format needs it. Without it, such a texture needs {@link initTexture} first
+ * @throws what `reader.read()`, `loadDecoder` and {@link decodeTexture2D} throw
+ *   on a cache miss
  */
 export async function decodeTextureObject(
   reader: ObjectReader,
   decodedTextures?: Map<ObjectReader, RgbaImage>,
+  loadDecoder?: () => Promise<void>,
 ): Promise<RgbaImage> {
   const cached = decodedTextures?.get(reader);
   if (cached) return cached;
-  const image = await decodeTexture2D(reader.read<Texture2DData>());
+  const texture = reader.read<Texture2DData>();
+  if (needsDecoder(texture.m_TextureFormat)) await loadDecoder?.();
+  const image = await decodeTexture2D(texture);
   decodedTextures?.set(reader, image);
   return image;
 }
@@ -188,6 +194,11 @@ const CRUNCHED: ReadonlyMap<number, number> = new Map<number, number>([
   [TextureFormat.ETC2_RGBA8Crunched, TextureFormat.ETC2_RGBA8],
 ]);
 
+/** Whether the WASM decoder decodes `format`: the block and Crunch formats. */
+function needsDecoder(format: number): boolean {
+  return BLOCK.has(format) || CRUNCHED.has(format);
+}
+
 /** `TextureFormat` value -> its name. Internal: for `imageInfo` too. */
 export const FORMAT_NAMES: ReadonlyMap<number, string> = new Map(
   Object.entries(TextureFormat).map(([name, value]) => [value, name]),
@@ -195,14 +206,15 @@ export const FORMAT_NAMES: ReadonlyMap<number, string> = new Map(
 
 const NOT_INITIALIZED =
   "decodeTexture2D: the texture decoder is not initialized - call `await initTexture()` " +
-  "once before decoding";
+  "once before decoding a block-compressed or Crunch format";
 
 let initialized = false;
 
 /**
  * Load the WASM block decoder. Call it once, and wait for it, before
- * {@link decodeTexture2D}; later calls return at once. A passthrough to
- * `texture2ddecoder-wasm`'s `initialize`.
+ * {@link decodeTexture2D} of a block-compressed or Crunch format; later calls
+ * return at once. The plain formats (RGBA32, RGB565, RHalf, ...) do not need
+ * it. A passthrough to `texture2ddecoder-wasm`'s `initialize`.
  *
  * @param options where the WASM files are; browsers need `wasmPath`
  *   (`npx texture2ddecoder-copy-wasm public/wasm`, or a CDN URL), Node needs
@@ -239,7 +251,8 @@ export async function ensureTexture(options?: InitTextureOptions): Promise<void>
  * Decode one mip level of a Texture2D, the first unless `options.mip` names
  * another, to RGBA8, top row first, whatever its format: the plain formats in TS (`convertPlain`), the block and Crunch
  * formats - BC1-BC7, ETC1/ETC2/EAC, PVRTC, ASTC, ATC and Crunch - through
- * `texture2ddecoder-wasm`. Its BGRA output is swapped to RGBA once (D5).
+ * `texture2ddecoder-wasm`, which only they need {@link initTexture} for. Its
+ * BGRA output is swapped to RGBA once (D5).
  *
  * Unity stores the rows bottom row first; they are flipped, so row 0 of the
  * result is the top of the image, as `ImageData` and image files expect
@@ -286,8 +299,8 @@ export async function ensureTexture(options?: InitTextureOptions): Promise<void>
  *   first; `imageData` is not modified. A texture 0 pixels wide or high (such as a
  *   dynamic font's 0x0 "Font Texture", whose `imageData` is empty, #139) gives
  *   an empty image of its size, whatever its platform and `imageData`, if its
- *   format has a decoder: nothing is decoded, but {@link initTexture} is
- *   still required
+ *   format has a decoder: nothing is decoded, but a block or Crunch format
+ *   still needs {@link initTexture}
  * @throws {TypeError} when `texture` is not a Texture2D with image data
  *   (`obj.read()`'s type is not checked): `m_Width`, `m_Height` or
  *   `m_TextureFormat` is not a number, `imageData` is not a `Uint8Array`, or
@@ -297,7 +310,7 @@ export async function ensureTexture(options?: InitTextureOptions): Promise<void>
  *   `options.mip` is not a number
  * @throws {RangeError} when `options.mip` is not a whole number from 0 to the
  *   mip count less 1
- * @throws {Error} before {@link initTexture} has finished
+ * @throws {Error} for a block or Crunch format before {@link initTexture} has finished
  * @throws {UnsupportedError} for a format with no decoder here (DXT3, and
  *   formats neither this nor `convertPlain` knows); for a Switch-swizzled
  *   texture, also a format with no known Switch layout (Crunch, ETC, PVRTC,
@@ -359,8 +372,8 @@ export async function decodeTexture2D(
 ): Promise<RgbaImage> {
   checkInput(texture);
   const { crunch, mip } = checkOptions(texture.m_TextureFormat, options);
-  if (!initialized) throw new Error(NOT_INITIALIZED);
   const { m_Width: width, m_Height: height, m_TextureFormat: format } = texture;
+  if (!initialized && needsDecoder(format)) throw new Error(NOT_INITIALIZED);
   if (!Number.isInteger(width) || width < 0 || !Number.isInteger(height) || height < 0) {
     throw new CorruptError(`texture size ${width} x ${height} is not a non-negative integer size`);
   }
@@ -374,7 +387,7 @@ export async function decodeTexture2D(
   // No pixels: no layout to undo or refuse, nothing to decode (#139). A format
   // with no decoder is still refused (R9): `plain` checks it, at no cost here.
   if (width === 0 || height === 0) {
-    if (!BLOCK.has(CRUNCHED.get(format) ?? format)) plain(texture.imageData, width, height, format);
+    if (!needsDecoder(format)) plain(texture.imageData, width, height, format);
     return { data: new Uint8Array(0), width: side(width, mip), height: side(height, mip) };
   }
   const platform = texture.platform ?? BuildTarget.UnknownPlatform;
@@ -536,7 +549,7 @@ function side(size: number, n: number): number {
 /**
  * The mip levels a Texture2D stores: `m_MipCount` (Unity 5.2+); before 5.2
  * the full chain down to 1x1 when `m_MipMap` is set, and 1 otherwise.
- * Internal: for `imageInfo` too.
+ * Internal: for `imageInfo` and `layers.ts` too.
  */
 export function mipCountOf(
   texture: Pick<Texture2DData, "m_Width" | "m_Height"> & Partial<Texture2DData>,

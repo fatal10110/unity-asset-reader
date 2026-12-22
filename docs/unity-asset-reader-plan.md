@@ -272,7 +272,7 @@ interface FailureWhere {
 | `diff()` | an asset that cannot be compared | `file`, `container`, `pathId` | #381 |
 | `shaderToText()` | a program or a property | `file`, `pathId`, `part` `program` or `property` | #390 |
 | `spineSkeletons()` | a skeleton | `file`, `pathId` of its skeleton data asset | #396 |
-| `images()` | an image; takes `'throw'` and `'skip'` today, the callback is to be added | `file`, `pathId` | #427 |
+| `images()` | an image, or a 6000.6 atlas that cannot be read | `file`, `pathId`, and for a sprite packed in a 6000.6 atlas `part` `sprite` | #427 |
 
 `decodeMesh` is a function because `obj.read()` takes no options: it returns the `MeshData` that
 `obj.read()` returns.

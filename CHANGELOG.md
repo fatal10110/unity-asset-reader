@@ -440,8 +440,23 @@ WASM.
 
 ## unity-asset-reader-texture
 
-### 2.0.1 - Unreleased
+### 2.1.0 - Unreleased
 
+- **The plain formats (RGBA32, RGB565, RHalf, ...) decode without the WASM decoder** (#389).
+  `decodeTexture2D`, `decodeSprite`, `decodeCubemap`, `decodeTexture2DArray` and
+  `decodeTexture3D` need `initTexture()` only for block-compressed and Crunch formats.
+  `decodeImage` and `images` load the WASM at the first texture that needs it, so a browser that
+  reads only plain textures does not have to host it. Calling `initTexture()` first still works.
+- **`images(env, { onError })` takes a function** (#427), called with the `where` and the `error`
+  of each image left out. The default is still `"throw"`.
+- **`images()` decodes an atlas once for the sprites that share it** (#389), and merges its alpha
+  texture once. It keeps the textures it used last, up to 128 MiB of pixels, until the iteration
+  ends. With `decodedTextures` it keeps none itself, as before.
+- **`images()` gives the event loop a turn every 8 ms of work** (#389), not before every image,
+  which cost a timer's delay per image.
+- **`decodeCubemap` finds the mip levels of a Cubemap from before Unity 5.2** (#389), which has
+  `m_MipMap` and no `m_MipCount`.
+- Needs `unity-asset-reader` 2.1.0 (`OnError`): the peer range is now `^2.1.0`.
 - **Three crafted inputs throw `CorruptError` instead of running out of memory** (#376):
   - `decodeTexture2DArray` with a depth the image data cannot hold. An array or Cubemap whose
     slices or faces have no bytes or no pixels is refused too; one of 0 x 0 pixels used to decode
