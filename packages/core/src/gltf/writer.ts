@@ -19,8 +19,11 @@ const TARGETS = { ARRAY_BUFFER: 34962, ELEMENT_ARRAY_BUFFER: 34963 } as const;
 // Components per element of each accessor type.
 const WIDTHS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 } as const;
 
-// Component type FLOAT (glTF 2.0 spec, accessor.componentType).
+// Component types (glTF 2.0 spec, accessor.componentType).
 const FLOAT = 5126;
+const UNSIGNED_BYTE = 5121;
+const UNSIGNED_SHORT = 5123;
+const UNSIGNED_INT = 5125;
 
 // The output type of each animation channel path (glTF 2.0 spec, Animations).
 const PATH_TYPES = {
@@ -34,6 +37,9 @@ const PATH_TYPES = {
 const GLB_MAGIC = 0x46546c67;
 const CHUNK_JSON = 0x4e4f534a;
 const CHUNK_BIN = 0x004e4942;
+
+// Typed arrays hold their components in the host's byte order, glTF in little-endian.
+const HOST_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
 /** The typed arrays an accessor's components can come in; each is one glTF component type. */
 export type GltfComponentArray =
@@ -70,17 +76,22 @@ export interface GltfAccessor {
   normalized?: boolean;
   /**
    * Write the per-component `min` and `max`, which glTF requires of `POSITION`
-   * (morph targets included) and of animation sampler inputs.
+   * (morph targets included) and of animation sampler inputs;
+   * {@link GltfWriter.toGlb} throws when they lack them.
    */
   bounds?: boolean;
 }
 
 /** One primitive of a {@link GltfMesh}, drawn as triangles. Values are accessor indices. */
 export interface GltfPrimitive {
-  /** Semantic (`POSITION`, `NORMAL`, `JOINTS_0`, ...) to accessor. */
+  /** Semantic (`POSITION`, `NORMAL`, `JOINTS_0`, ...) to accessor, one element per vertex each. */
   attributes: Record<string, number>;
+  /** SCALAR of unsigned integers. */
   indices?: number;
-  /** Morph targets: semantic (`POSITION`, `NORMAL`, `TANGENT`) to the accessor of its deltas. */
+  /**
+   * Morph targets: semantic (`POSITION`, `NORMAL`, `TANGENT`) to the accessor
+   * of its deltas, one per vertex. Left out when there are none.
+   */
   targets?: Record<string, number>[];
 }
 
@@ -99,7 +110,7 @@ export interface GltfNode {
   mesh?: number;
   /** Skin index; the node needs a mesh, whose primitives have `JOINTS_0` and `WEIGHTS_0`. */
   skin?: number;
-  /** Node indices. */
+  /** Node indices, each a child of one node only. Left out when there are none. */
   children?: number[];
   translation?: [number, number, number];
   /** A unit quaternion, x, y, z, w. */
@@ -114,7 +125,7 @@ export interface GltfSkin {
   name?: string;
   /** Accessor index: a MAT4 per joint, column-major. Identity matrices when left out. */
   inverseBindMatrices?: number;
-  /** Node indices; `JOINTS_0` values index into this list. */
+  /** Node indices, each once; `JOINTS_0` values index into this list. */
   joints: number[];
 }
 
@@ -191,6 +202,7 @@ export class GltfWriter {
   private readonly generator: string;
   private readonly accessors: AccessorJson[] = [];
   private readonly bufferViews: BufferViewJson[] = [];
+  /** Each buffer view's bytes, zero-padded to 4; an accessor and its view share one index. */
   private readonly chunks: Uint8Array[] = [];
   private byteLength = 0;
   private readonly meshes: GltfMesh[] = [];
@@ -227,36 +239,28 @@ export class GltfWriter {
         `a ${type} accessor needs a whole number of elements, at least one`,
       );
     }
-    const bytes = new Uint8Array(data.length * data.BYTES_PER_ELEMENT);
-    const view = new DataView(bytes.buffer);
     let componentType: number;
-    let set: (at: number, value: number, littleEndian: boolean) => void;
     if (data instanceof Float32Array) {
       componentType = FLOAT;
-      set = view.setFloat32;
-      const bad = data.findIndex((value) => !Number.isFinite(value));
-      if (bad >= 0) {
-        throw new UnsupportedError(
-          "glTF accessor value",
-          String(data[bad]),
-          `component ${bad}: glTF holds finite floats only`,
-        );
+      for (let i = 0; i < data.length; i++) {
+        if (!Number.isFinite(data[i])) {
+          throw new UnsupportedError(
+            "glTF accessor value",
+            String(data[i]),
+            `component ${i}: glTF holds finite floats only`,
+          );
+        }
       }
     } else if (data instanceof Uint32Array) {
-      componentType = 5125;
-      set = view.setUint32;
+      componentType = UNSIGNED_INT;
     } else if (data instanceof Uint16Array) {
-      componentType = 5123;
-      set = view.setUint16;
+      componentType = UNSIGNED_SHORT;
     } else if (data instanceof Int16Array) {
       componentType = 5122;
-      set = view.setInt16;
     } else if (data instanceof Uint8Array) {
-      componentType = 5121;
-      set = view.setUint8;
+      componentType = UNSIGNED_BYTE;
     } else if (data instanceof Int8Array) {
       componentType = 5120;
-      set = view.setInt8;
     } else {
       throw new UnsupportedError(
         "glTF accessor data",
@@ -279,10 +283,9 @@ export class GltfWriter {
         "an ARRAY_BUFFER element needs a multiple of 4 bytes",
       );
     }
-    for (let i = 0; i < data.length; i++) set.call(view, i * size, data[i]!, true);
 
     this.accessors.push({
-      bufferView: this.addView(bytes, accessor.target && TARGETS[accessor.target]),
+      bufferView: this.addView(data, accessor.target && TARGETS[accessor.target]),
       componentType,
       normalized: accessor.normalized || undefined,
       count,
@@ -327,18 +330,23 @@ export class GltfWriter {
    * to 4 bytes, then the binary chunk, left out when no accessor was added.
    *
    * @returns the `.glb` file's bytes
-   * @throws {UnsupportedError} when the file would break a rule of the glTF
-   *   2.0 spec: an index past what was added; an empty list (primitives,
-   *   joints, channels, samplers, scene nodes); a node skin without a mesh;
-   *   morph target counts differing between a mesh's primitives, or from the
-   *   length of its or its node's `weights`; node `weights` without a mesh;
-   *   a skin whose inverse bind matrices are not one per joint; an animation
-   *   sampler whose input is not FLOAT SCALAR written with `bounds`, or a
-   *   `CUBICSPLINE` one with fewer than 2 keyframes; a channel whose sampler
-   *   output does not fit its path (see {@link GltfAnimationSampler.output}):
-   *   the wrong type or component type, or not exactly that many values per
-   *   keyframe (3 times as many for `CUBICSPLINE`); a weights channel on a
-   *   node whose mesh has no morph targets; a NaN or infinite TRS or weight
+   * @throws {UnsupportedError} when the file would break one of these rules of
+   *   the glTF 2.0 spec, naming the mesh, node, skin or animation by index:
+   *   - every index is one that was added, and no list is empty;
+   *   - meshes: attributes and morph target deltas of a primitive have one
+   *     element per vertex, each a multiple of 4 bytes; `POSITION` is written
+   *     with `bounds`; `JOINTS_n` is VEC4 of unsigned bytes or shorts, indices
+   *     are SCALAR unsigned integers; every primitive has as many morph
+   *     targets, and the mesh's and its nodes' `weights` one value for each;
+   *   - nodes: at most one parent, and no loop; a skin or `weights` only with
+   *     a mesh; no NaN or infinite TRS or weight;
+   *   - skins: each joint once, and one inverse bind matrix per joint;
+   *   - animation samplers: the input is FLOAT SCALAR written with `bounds`,
+   *     strictly increasing, with at least 2 keyframes for `CUBICSPLINE`;
+   *   - animation channels: each node and path once per animation; the output
+   *     fits the path (see {@link GltfAnimationSampler.output}) in type,
+   *     component type and values per keyframe (3 times as many for
+   *     `CUBICSPLINE`); `weights` only on a node whose mesh has morph targets
    */
   toGlb(): Uint8Array {
     this.check();
@@ -398,21 +406,17 @@ export class GltfWriter {
     return glb(new TextEncoder().encode(JSON.stringify(json)), this.chunks, this.byteLength);
   }
 
-  /** Append bytes to the buffer, 4-aligned, and return their buffer view. */
-  private addView(bytes: Uint8Array, target: number | undefined): number {
-    this.bufferViews.push({
-      buffer: 0,
-      byteOffset: this.byteLength,
-      byteLength: bytes.length,
-      target,
-    });
+  /** Append a copy of the components to the buffer, 4-aligned, and return its buffer view. */
+  private addView(data: GltfComponentArray, target: number | undefined): number {
+    const { byteLength, BYTES_PER_ELEMENT: size } = data;
+    const bytes = new Uint8Array(byteLength + (-byteLength & 3));
+    bytes.set(new Uint8Array(data.buffer, data.byteOffset, byteLength));
+    if (!HOST_LITTLE_ENDIAN) {
+      for (let at = 0; at < byteLength; at += size) bytes.subarray(at, at + size).reverse();
+    }
+    this.bufferViews.push({ buffer: 0, byteOffset: this.byteLength, byteLength, target });
     this.chunks.push(bytes);
     this.byteLength += bytes.length;
-    const pad = -bytes.length & 3;
-    if (pad > 0) {
-      this.chunks.push(new Uint8Array(pad));
-      this.byteLength += pad;
-    }
     return this.bufferViews.length - 1;
   }
 
@@ -444,26 +448,59 @@ export class GltfWriter {
       return m.primitives[0]?.targets?.length ?? 0;
     };
 
+    /** The checks of a primitive's attributes, or of one morph target's. */
+    const vertices = (where: string, attributes: Record<string, number>, count?: number) => {
+      const entries = Object.entries(attributes).filter(([, index]) => index !== undefined);
+      nonEmpty(`${where} attributes`, entries);
+      for (const [key, index] of entries) {
+        const at = `${where} ${key}`;
+        accessor(at, index);
+        const a = this.accessors[index]!;
+        count ??= a.count;
+        if (a.count !== count) {
+          fail(at, `${a.count} elements`, `every attribute needs one per vertex, ${count}`);
+        }
+        if (key === "POSITION" && !a.min) fail(at, `accessor ${index}`, "written without bounds");
+        const size = this.bufferViews[a.bufferView]!.byteLength / a.count;
+        if (size % 4 !== 0) {
+          fail(at, `${size}-byte elements`, "a vertex attribute needs a multiple of 4 bytes");
+        }
+        const bytesOrShorts = [UNSIGNED_BYTE, UNSIGNED_SHORT].includes(a.componentType);
+        if (/^JOINTS_\d+$/.test(key) && !(a.type === "VEC4" && bytesOrShorts && !a.normalized)) {
+          fail(at, format(a), "joints are VEC4 of unsigned bytes or shorts, not normalized");
+        }
+      }
+      return count;
+    };
+    const format = (a: AccessorJson): string =>
+      `${a.normalized ? "normalized " : ""}${a.type} of component type ${a.componentType}`;
+
     this.meshes.forEach((m, i) => {
       const where = `mesh ${i}`;
       nonEmpty(`${where} primitives`, m.primitives);
       m.primitives.forEach((p, k) => {
-        for (const [key, index] of Object.entries(p.attributes)) {
-          accessor(`${where} primitive ${k} ${key}`, index);
-        }
-        accessor(`${where} primitive ${k} indices`, p.indices);
-        p.targets?.forEach((t, j) => {
-          for (const [key, index] of Object.entries(t)) {
-            accessor(`${where} primitive ${k} target ${j} ${key}`, index);
+        const at = `${where} primitive ${k}`;
+        const count = vertices(at, p.attributes);
+        accessor(`${at} indices`, p.indices);
+        const indices = p.indices === undefined ? undefined : this.accessors[p.indices]!;
+        if (indices) {
+          const unsigned = [UNSIGNED_BYTE, UNSIGNED_SHORT, UNSIGNED_INT];
+          const integers = unsigned.includes(indices.componentType) && !indices.normalized;
+          if (indices.type !== "SCALAR" || !integers) {
+            fail(`${at} indices`, format(indices), "indices are SCALAR unsigned integers");
           }
-        });
+        }
+        if (p.targets) nonEmpty(`${at} targets`, p.targets);
+        p.targets?.forEach((t, j) => vertices(`${at} target ${j}`, t, count));
       });
       const targets = targetCount(m, where);
+      if (m.weights) nonEmpty(`${where} weights`, m.weights);
       finite(`${where} weights`, m.weights);
       if (m.weights && m.weights.length !== targets) {
         fail(`${where} weights`, `${m.weights.length}`, `one per morph target, ${targets}`);
       }
     });
+    const parents: (number | undefined)[] = [];
     this.nodes.forEach((n, i) => {
       const where = `node ${i}`;
       ref(`${where} mesh`, n.mesh, this.meshes.length, "meshes");
@@ -471,16 +508,36 @@ export class GltfWriter {
       if (n.skin !== undefined && n.mesh === undefined) {
         fail(`${where} skin`, String(n.skin), "a node with a skin needs a mesh");
       }
-      n.children?.forEach((child) => ref(`${where} child`, child, this.nodes.length, "nodes"));
+      if (n.children) nonEmpty(`${where} children`, n.children);
+      n.children?.forEach((child) => {
+        ref(`${where} child`, child, this.nodes.length, "nodes");
+        if (parents[child] !== undefined) {
+          fail(`${where} child`, String(child), `already a child of node ${parents[child]}`);
+        }
+        parents[child] = i;
+      });
       for (const key of ["translation", "rotation", "scale", "weights"] as const) {
         finite(`${where} ${key}`, n[key]);
       }
+      if (n.weights) nonEmpty(`${where} weights`, n.weights);
       if (n.weights && n.mesh === undefined) {
         fail(`${where} weights`, `${n.weights.length}`, "a node with weights needs a mesh");
       }
       const mesh = n.mesh === undefined ? undefined : this.meshes[n.mesh];
       if (n.weights && mesh && n.weights.length !== targetCount(mesh, `mesh ${n.mesh}`)) {
         fail(`${where} weights`, `${n.weights.length}`, `one per morph target of mesh ${n.mesh}`);
+      }
+    });
+    // Up from every node, stopping at a node an earlier walk passed: each is passed once.
+    const passed: number[] = [];
+    this.nodes.forEach((_, i) => {
+      let at: number | undefined = i;
+      while (at !== undefined && passed[at] === undefined) {
+        passed[at] = i;
+        at = parents[at];
+      }
+      if (at !== undefined && passed[at] === i) {
+        fail(`node ${at}`, "below itself", "the nodes' children form a loop");
       }
     });
     this.skins.forEach((s, i) => {
@@ -496,6 +553,14 @@ export class GltfWriter {
           `one per joint, ${s.joints.length}`,
         );
       }
+      const joints = new Map<number, number>();
+      s.joints.forEach((joint, k) => {
+        const first = joints.get(joint);
+        if (first !== undefined) {
+          fail(`${where} joint ${k}`, `node ${joint}`, `already joint ${first}`);
+        }
+        joints.set(joint, k);
+      });
     });
     this.animations.forEach((a, i) => {
       const where = `animation ${i}`;
@@ -518,11 +583,30 @@ export class GltfWriter {
         if (s.interpolation === "CUBICSPLINE" && input.count < 2) {
           fail(`${where} sampler ${k} input`, `${input.count} keyframes`, "CUBICSPLINE needs 2");
         }
+        const chunk = this.chunks[input.bufferView]!;
+        const times = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+        for (let t = 1; t < input.count; t++) {
+          const [before, time] = [times.getFloat32(t * 4 - 4, true), times.getFloat32(t * 4, true)];
+          if (time <= before) {
+            fail(
+              `${where} sampler ${k} input keyframe ${t}`,
+              `${time} after ${before}`,
+              "keyframe times strictly increase",
+            );
+          }
+        }
       });
+      const targeted = new Map<string, number>();
       a.channels.forEach((c, k) => {
         ref(`${where} channel ${k} sampler`, c.sampler, a.samplers.length, "samplers");
         ref(`${where} channel ${k} node`, c.target.node, this.nodes.length, "nodes");
         const { path } = c.target;
+        const target = `node ${c.target.node} ${path}`;
+        const first = targeted.get(target);
+        if (first !== undefined) {
+          fail(`${where} channel ${k} target`, target, `already the target of channel ${first}`);
+        }
+        targeted.set(target, k);
         const s = a.samplers[c.sampler]!;
         const input = this.accessors[s.input]!;
         const output = this.accessors[s.output]!;

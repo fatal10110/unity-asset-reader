@@ -57,6 +57,16 @@ versioning policy below explains when they ship in a minor version.
   `asset.data.fields`** (#382). In a player build a field such as `m_PrefabAsset` or
   `m_EditorHideFlags` was removed from `fields` and returned as `data.prefabAsset` or
   `data.editorHideFlags`. In an editor file only the names its Unity version writes are header.
+- **`GltfWriter.toGlb()` throws an `UnsupportedError` for invalid files it used to write** (#391):
+  - `POSITION` without `bounds`, attributes or morph targets of a primitive with unequal counts,
+    vertex attribute elements that are not a multiple of 4 bytes when `target` was left out;
+  - indices that are not unsigned integers, `JOINTS_n` that is not VEC4 of unsigned bytes or
+    shorts;
+  - a node with two parents or below itself, a joint twice in a skin;
+  - keyframe times that do not strictly increase, two channels of an animation with one target;
+  - empty `children`, `targets`, `attributes` and `weights`.
+
+  `addAccessor()` copies the data in bulk, 3 to 5 times as fast on a large array.
 
 ### 2.0.0 - 2026-11-26
 
