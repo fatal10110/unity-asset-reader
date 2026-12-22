@@ -519,7 +519,7 @@ function snippetText(reader: StreamReader, offset: number, size: number): string
  *   not decode: "Invalid SMOL-V shader header" for a stream shorter than a
  *   header, "Unable to decode SMOL-V shader" for a failed decode, or for a
  *   decoded size more than `MAX_EXPANSION` times the stage's bytes, to which
- *   no stage decodes
+ *   only a stage that is cut off in an instruction could decode
  */
 export function stageWords(code: Uint8Array, offset: number, size: number): Uint8Array {
   if (offset < 0) {

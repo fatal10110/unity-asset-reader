@@ -21,10 +21,12 @@ export const HEADER_SIZE = 24;
 
 /**
  * The most bytes of SPIR-V a byte of SMOL-V decodes to, in either encoding
- * version. The densest encoding is version 1's run of member decorations: two
- * bytes, the member and its decoration, for an instruction of four words. A
- * varint gives one word for a byte or more, a swizzle at most nine words for
- * six bytes, and the header 20 bytes for 24.
+ * version, for a stage whose instructions end within it. The densest encoding
+ * is version 1's run of member decorations: two bytes, the member and its
+ * decoration, for an instruction of four words. A varint gives one word for a
+ * byte or more, a swizzle at most nine words for six bytes, and the header 20
+ * bytes for 24. A stage that is cut off in an instruction can decode to more: a
+ * varint past its end is a 0 that takes no byte.
  */
 export const MAX_EXPANSION = 8;
 
