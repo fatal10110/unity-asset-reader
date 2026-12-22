@@ -7,6 +7,8 @@ import {
   formatSingle,
   formatSingleInvariant,
   UnsupportedError,
+  type ObjectReader,
+  type OnError,
   type SerializedPass,
   type SerializedProgram,
   type SerializedProperty,
@@ -95,8 +97,6 @@ const PROGRAM_TYPES = [
   "PS5NGGC",
 ] as const;
 
-type ProgramType = (typeof PROGRAM_TYPES)[number];
-
 /** `ShaderGpuProgramType`'s name, or the number for a value it does not name. */
 const programTypeName = (type: number): string => PROGRAM_TYPES[type] ?? String(type);
 
@@ -106,6 +106,23 @@ const HEADER =
   "// NOTE: This is *not* a valid shader file\n" +
   "//\n" +
   "///////////////////////////////////////////\n";
+
+/** Options of {@link shaderToText}. */
+export interface ShaderToTextOptions {
+  /**
+   * What to do with a program or a property that cannot be written: a Direct3D
+   * program, a program of a platform AssetStudio does not know, one whose
+   * bytes are damaged, an `Int` property. `"throw"` by default.
+   *
+   * What is left out is the program's whole `SubProgram` block, or the
+   * property's line; the rest of the text does not change. It is reported with
+   * `where.part` `{ kind: "program", index }`, the index in what
+   * {@link shaderPrograms} returns, or `{ kind: "property", index }`, the index
+   * in `m_ParsedForm.m_PropInfo.m_Props`. `where.file` and `where.pathId` are
+   * there when `shaderToText` was given the object's reader.
+   */
+  onError?: OnError;
+}
 
 /**
  * Turn a `Shader` into the inspection text AssetStudio's
@@ -134,8 +151,11 @@ const HEADER =
  * revision 2026-11-08a). Their parameters (`m_ParameterBlobIndices`) are not
  * written, as AssetStudio writes no `m_Parameters`.
  *
- * @param shader a Shader as `obj.read()` gives it
+ * @param shader a Shader as `obj.read()` gives it, or its reader
+ *   (`asset.reader`), which is then read
+ * @param options `onError`
  * @returns the text
+ * @throws {TypeError} for an `onError` that is not `"throw"`, `"skip"` or a function
  * @throws {UnsupportedError} for a Direct3D program (DX9, DX10 level 9,
  *   DX11), which AssetStudio turns into text with Windows' D3DCompiler or
  *   HLSLDecompiler; for a property of
@@ -143,22 +163,204 @@ const HEADER =
  *   for a platform AssetStudio does not know (NaCl, Flash, PSM, or a value it
  *   has no name for)
  * @throws {CorruptError} when a platform's blob does not decompress to its
- *   size, or a program's entry or bytes run past the blob
+ *   size, or a program's entry or bytes run past the blob. Under `"skip"` or
+ *   a function only the first, which is not one program's own
  * @example
  * const text = shaderToText(env.objects.find((o) => o.type === ClassID.Shader)!.read<Shader>());
+ * @example
+ * const readable = shaderToText(asset.reader, {
+ *   onError: ({ where, error }) => console.warn(where.part, error.message),
+ * });
  */
-export function shaderToText(shader: Shader): string {
-  const form = shader.m_ParsedForm;
-  const programs = readPrograms(shader);
+export function shaderToText(
+  shader: Shader | ObjectReader,
+  options: ShaderToTextOptions = {},
+): string {
+  const skip = skipper(shader, options.onError);
+  const parsed = parsedShader(shader);
+  const form = parsed.m_ParsedForm;
+  const context: Context = { ...compiledPrograms(parsed, skip !== undefined), skip, next: 0 };
   let out = `Shader "${form.m_Name}" {\n`;
-  out += propertiesText(form.m_PropInfo.m_Props);
-  for (const subShader of form.m_SubShaders) {
-    out += subShaderText(subShader, shader.platforms, programs);
-  }
+  out += propertiesText(form.m_PropInfo.m_Props, skip);
+  for (const subShader of form.m_SubShaders) out += subShaderText(subShader, context);
   if (form.m_FallbackName) out += `Fallback "${form.m_FallbackName}"\n`;
   if (form.m_CustomEditorName) out += `CustomEditor "${form.m_CustomEditorName}"\n`;
   out += "}";
   return HEADER + out;
+}
+
+/**
+ * A pass's program stage, as the text names it: vertex, fragment, geometry,
+ * hull, domain, ray tracing.
+ */
+export type ShaderStage = "vp" | "fp" | "gp" | "hp" | "dp" | "rtp";
+
+/**
+ * What a compiled program is: GLSL source, Metal source, SPIR-V, Direct3D
+ * bytecode, a console platform's program, or a type AssetStudio does not
+ * disassemble (`"other"`).
+ */
+export type ShaderProgramKind = "glsl" | "metal" | "spirv" | "direct3d" | "console" | "other";
+
+/** One compiled program of a shader, as {@link shaderPrograms} lists it. */
+export interface ShaderProgram {
+  /** The index of its sub-shader in `m_ParsedForm.m_SubShaders`. */
+  subShader: number;
+  /** The index of its pass in the sub-shader's `m_Passes`. */
+  pass: number;
+  stage: ShaderStage;
+  /** The graphics API, as the text names it: `"gles3"`, `"vulkan"`, `"metal"`, `"d3d11"`, ... */
+  platform: string;
+  /** Unity's hardware tier of the variant (`m_ShaderHardwareTier`). */
+  tier: number;
+  /** The name of its `ShaderGpuProgramType` (`"GLES3"`, `"DX11VertexSM40"`), or its number. */
+  type: string;
+  kind: ShaderProgramKind;
+  /** The variant's keywords; empty when the program could not be read. */
+  keywords: string[];
+  /** Its local keywords, which Unity 2019.1 to 2021.1 lists apart; else empty. */
+  localKeywords: string[];
+  /**
+   * The program's bytes as Unity stores them, a view of the decompressed blob;
+   * absent when they could not be read.
+   */
+  code?: Uint8Array;
+  /**
+   * The program as the text has it, without keywords and `// hash:` line: its
+   * source, or for SPIR-V the disassembly of its modules. Absent when there is
+   * an `error`.
+   */
+  text?: string;
+  /**
+   * For SPIR-V, the modules `code` holds, decoded from SMOL-V: none when it is
+   * empty (Unity 2019.4 stores a pass's modules with its vertex program).
+   * Absent when one does not decode.
+   */
+  spirv?: Uint8Array[];
+  /**
+   * Why there is no `text`: an `UnsupportedError` for a Direct3D program, a
+   * type or a platform AssetStudio does not write, a `CorruptError` for damaged
+   * bytes, an `Error` named `"DisassemblyError"` for SPIR-V that cannot be
+   * decoded or disassembled.
+   */
+  error?: Error;
+}
+
+/**
+ * The compiled programs of a `Shader`, in the order {@link shaderToText} writes
+ * them: one per sub-shader, pass, stage and variant, for the first of the
+ * shader's platforms that runs it. One that cannot be turned into text is
+ * listed too, with the `error` and, where they can be read, its keywords and
+ * bytes.
+ *
+ * @param shader a Shader as `obj.read()` gives it, or its reader
+ *   (`asset.reader`), which is then read
+ * @returns the programs
+ * @throws {CorruptError} when a platform's blob does not decompress to its
+ *   size, or its table of programs runs past it
+ * @example
+ * for (const p of shaderPrograms(asset.reader)) {
+ *   console.log(p.platform, p.stage, p.keywords, p.text ?? p.error!.message);
+ * }
+ */
+export function shaderPrograms(shader: Shader | ObjectReader): ShaderProgram[] {
+  const parsed = parsedShader(shader);
+  const compiled = compiledPrograms(parsed, true);
+  const out: ShaderProgram[] = [];
+  parsed.m_ParsedForm.m_SubShaders.forEach((subShader, s) => {
+    subShader.m_Passes.forEach((pass, p) => {
+      if (pass.m_Type === 1 || pass.m_Type === 2) return; // UsePass, GrabPass: no programs
+      for (const [stage, program] of stages(pass)) {
+        for (const item of written(variants(program), compiled.platforms, true)) {
+          out.push({ subShader: s, pass: p, stage, ...describeProgram(item, compiled) });
+        }
+      }
+    });
+  });
+  return out;
+}
+
+/** What {@link shaderPrograms} says of one variant, whatever pass it is in. */
+function describeProgram(
+  item: WrittenVariant,
+  compiled: CompiledPrograms,
+): Omit<ShaderProgram, "subShader" | "pass" | "stage"> {
+  let program: SubProgram | undefined;
+  let spirv: Uint8Array[] | undefined;
+  let text: string | undefined;
+  let error: Error | undefined;
+  try {
+    program = programOf(item, compiled);
+    if (item.error) throw item.error;
+    const { code } = program;
+    if (programKind(program.type) === "spirv") {
+      spirv = code.length > 0 ? [...stageModules(code)] : [];
+      text = spirv.map(disassemble).join("");
+    } else {
+      text = programSource(program);
+    }
+  } catch (caught) {
+    error = caught as Error;
+  }
+  const type = program?.type ?? item.variant.m_GpuProgramType;
+  return {
+    platform: platformName(compiled.platforms[item.platform]!),
+    tier: item.variant.m_ShaderHardwareTier,
+    type: programTypeName(type),
+    kind: programKind(type),
+    keywords: program?.keywords ?? [],
+    localKeywords: program?.localKeywords ?? [],
+    ...(program && { code: program.code }),
+    ...(text !== undefined && { text }),
+    ...(spirv && { spirv }),
+    ...(error && { error }),
+  };
+}
+
+/** The Shader itself, read when a reader was given. */
+function parsedShader(shader: Shader | ObjectReader): Shader {
+  return "read" in shader ? shader.read<Shader>() : shader;
+}
+
+// --- leaving out what fails (onError) ------------------------------------------
+
+/** Called with a part that is left out and why. */
+type Skip = (kind: "program" | "property", index: number, error: Error) => void;
+
+/**
+ * What to call for a part that is left out, or `undefined` when its error throws.
+ *
+ * @throws {TypeError} for a value that is no `OnError`
+ */
+function skipper(shader: Shader | ObjectReader, onError: OnError | undefined): Skip | undefined {
+  if (onError === undefined || onError === "throw") return undefined;
+  if (onError === "skip") return () => {};
+  if (typeof onError !== "function") {
+    throw new TypeError(
+      `shaderToText: onError must be "throw", "skip" or a function, got ${String(onError)}`,
+    );
+  }
+  const object =
+    "read" in shader
+      ? { ...(shader.fileName && { file: shader.fileName }), pathId: shader.pathId }
+      : {};
+  return (kind, index, error) => onError({ where: { ...object, part: { kind, index } }, error });
+}
+
+/** The text of one part, or `""` for one that fails when there is a `skip`, which is called. */
+function partText(
+  kind: "program" | "property",
+  index: number,
+  skip: Skip | undefined,
+  write: () => string,
+): string {
+  if (!skip) return write();
+  try {
+    return write();
+  } catch (error) {
+    skip(kind, index, error as Error);
+    return "";
+  }
 }
 
 /** One variant to write: a blob index, the program type and the hardware tier. */
@@ -192,9 +394,10 @@ function variants(program: SerializedProgram): Variant[] {
  * blobs also hold parameter entries (`m_ParameterBlobIndices`), which do not
  * read as programs.
  *
- * @throws {UnsupportedError} for a platform AssetStudio throws on
+ * @param tolerant as {@link platformFor} takes it
+ * @throws {UnsupportedError} unless `tolerant`, for a platform AssetStudio throws on
  */
-function playerEntries(shader: Shader): Set<number>[] | undefined {
+function playerEntries(shader: Shader, tolerant: boolean): Set<number>[] | undefined {
   const passes = shader.m_ParsedForm.m_SubShaders.flatMap((s) => s.m_Passes);
   const players = passes.some((pass) =>
     stages(pass).some(([, program]) => program.m_PlayerSubPrograms?.some((g) => g.length > 0)),
@@ -205,8 +408,8 @@ function playerEntries(shader: Shader): Set<number>[] | undefined {
     if (pass.m_Type !== 0) continue;
     for (const [, program] of stages(pass)) {
       for (const variant of variants(program)) {
-        const i = shader.platforms.findIndex((p) => usable(p, variant.m_GpuProgramType));
-        if (i >= 0) wanted[i]!.add(variant.m_BlobIndex);
+        const { index } = platformFor(shader.platforms, variant.m_GpuProgramType, tolerant);
+        if (index >= 0) wanted[index]!.add(variant.m_BlobIndex);
       }
     }
   }
@@ -214,8 +417,8 @@ function playerEntries(shader: Shader): Set<number>[] | undefined {
 }
 
 /** A pass's program stages, with the name ShaderLab gives each. */
-function stages(pass: SerializedPass): [string, SerializedProgram][] {
-  const out: [string, SerializedProgram][] = [
+function stages(pass: SerializedPass): [ShaderStage, SerializedProgram][] {
+  const out: [ShaderStage, SerializedProgram][] = [
     ["vp", pass.progVertex],
     ["fp", pass.progFragment],
     ["gp", pass.progGeometry],
@@ -236,6 +439,49 @@ export interface SubProgram {
   code: Uint8Array;
 }
 
+/** A shader's compiled programs, by platform index and blob index. */
+interface CompiledPrograms {
+  platforms: number[];
+  programs: (SubProgram | undefined)[][];
+  /** Why a program is not in `programs`; only when reading went on without it. */
+  failed: (Error | undefined)[][] | undefined;
+}
+
+/**
+ * Read a shader's compiled programs.
+ *
+ * @param tolerant whether to go on without a program that does not read
+ */
+function compiledPrograms(shader: Shader, tolerant: boolean): CompiledPrograms {
+  const failed: (Error | undefined)[][] | undefined = tolerant
+    ? shader.platforms.map(() => [])
+    : undefined;
+  return { platforms: shader.platforms, programs: readPrograms(shader, failed), failed };
+}
+
+/**
+ * The program a variant names, whether or not it can be written.
+ *
+ * @throws what reading the shader without `onError` throws first: the error of
+ *   a program that did not read, the variant's own `error`, or a `CorruptError`
+ *   when its blob index names no program
+ */
+function programOf(
+  { variant, platform, error }: WrittenVariant,
+  compiled: CompiledPrograms,
+): SubProgram {
+  const index = variant.m_BlobIndex;
+  const program = compiled.programs[platform]?.[index];
+  if (program) return program;
+  throw (
+    compiled.failed?.[platform]?.[index] ??
+    error ??
+    new CorruptError(
+      `Shader: blob index ${index} names no program of platform ${compiled.platforms[platform]}`,
+    )
+  );
+}
+
 /**
  * Every platform's programs, by blob index: each platform's part of the blob,
  * decompressed, holds a table of entries (offset, length and, from Unity
@@ -243,11 +489,17 @@ export interface SubProgram {
  * variants in `m_PlayerSubPrograms`, only the entries the text writes are
  * read; the others stay `undefined`. Exported for the tests.
  *
+ * @param failed where to put the error of a program that does not read, by
+ *   platform index and blob index, one list per platform; without it, the
+ *   error throws
  * @throws {CorruptError} when a platform's blob does not decompress to its
  *   size, or a program's entry or bytes run past the blob
  */
-export function readPrograms(shader: Shader): (SubProgram | undefined)[][] {
-  const wanted = playerEntries(shader);
+export function readPrograms(
+  shader: Shader,
+  failed?: (Error | undefined)[][],
+): (SubProgram | undefined)[][] {
+  const wanted = playerEntries(shader, failed !== undefined);
   // Before 2019.3 each of the three is one value per platform, from 2019.3 a
   // list (the segments); the entries name a segment from 2019.3 on.
   const segmented = shader.offsets.some((o) => Array.isArray(o));
@@ -275,7 +527,15 @@ export function readPrograms(shader: Shader): (SubProgram | undefined)[][] {
       entries.forEach((entry, k) => {
         if (entry.segment !== j || (wanted && !wanted[i]?.has(k))) return;
         reader.position = entry.offset;
-        programs[k] = readSubProgram(reader);
+        try {
+          programs[k] = readSubProgram(reader);
+        } catch (error) {
+          if (!failed) throw error;
+          // `playerEntries` looks at the platforms before anything is read, so
+          // without `failed` one AssetStudio does not know throws first.
+          const unknown = wanted && platformFor([platform], 0, true).error;
+          failed[i]![k] = unknown ?? (error as Error);
+        }
       });
     });
     return programs;
@@ -375,6 +635,16 @@ class BlobReader {
   }
 }
 
+/** What a program type's code is. */
+function programKind(type: number): ShaderProgramKind {
+  const name = programTypeName(type);
+  if (name.startsWith("GL")) return "glsl";
+  if (name.startsWith("DX")) return "direct3d";
+  if (name.startsWith("Metal")) return "metal";
+  if (name.startsWith("Console")) return "console";
+  return name === "SPIRV" ? "spirv" : "other";
+}
+
 /** `ShaderSubProgram.Export()`: keywords, then the program in quotes. Exported for the tests. */
 export function subProgramText(program: SubProgram): string {
   let out = "";
@@ -387,64 +657,59 @@ export function subProgramText(program: SubProgram): string {
   out += '"';
   const code = program.code;
   if (code.length > 0) {
-    const type = programTypeName(program.type) as ProgramType | string;
-    switch (type) {
-      case "GLLegacy":
-      case "GLES31AEP":
-      case "GLES31":
-      case "GLES3":
-      case "GLES":
-      case "GLCore32":
-      case "GLCore41":
-      case "GLCore43":
-        out += `// hash: ${hash64(code)}\n${decodeUtf8(code)}`;
-        break;
-      case "DX9VertexSM20":
-      case "DX9VertexSM30":
-      case "DX9PixelSM20":
-      case "DX9PixelSM30":
-      case "DX10Level9Vertex":
-      case "DX10Level9Pixel":
-      case "DX11VertexSM40":
-      case "DX11VertexSM50":
-      case "DX11PixelSM40":
-      case "DX11PixelSM50":
-      case "DX11GeometrySM40":
-      case "DX11GeometrySM50":
-      case "DX11HullSM50":
-      case "DX11DomainSM50":
-        throw new UnsupportedError(
-          "shader program type",
-          type,
-          "AssetStudio turns Direct3D bytecode into text with Windows' D3DCompiler or " +
-            "HLSLDecompiler",
-        );
-      case "MetalVS":
-      case "MetalFS":
-        out += `// hash: ${hash64(code)}\n${metalSource(code)}`;
-        break;
-      case "SPIRV":
-        out += `// hash: ${hash64(code)}\n`;
-        try {
-          out += spirvText(code);
-        } catch (error) {
-          if (!(error instanceof DisassemblyError)) throw error;
-          out += `// disassembly error ${error.message}\n`;
-        }
-        break;
-      case "ConsoleVS":
-      case "ConsoleFS":
-      case "ConsoleHS":
-      case "ConsoleDS":
-      case "ConsoleGS":
-        out += `//hash: ${hash64(code)}\n${decodeUtf8(code)}`;
-        break;
-      default:
-        out += `//hash: ${hash64(code)}\n//shader disassembly not supported on ${type}`;
-        break;
+    const kind = programKind(program.type);
+    // Upstream writes no space for the types it does not know as source.
+    out += `${kind === "console" || kind === "other" ? "//hash:" : "// hash:"} ${hash64(code)}\n`;
+    if (kind === "other") {
+      out += `//shader disassembly not supported on ${programTypeName(program.type)}`;
+    } else {
+      try {
+        out += programSource(program);
+      } catch (error) {
+        if (!(error instanceof DisassemblyError)) throw error;
+        out += `// disassembly error ${error.message}\n`;
+      }
     }
   }
   return out + '"';
+}
+
+/**
+ * A program as text: its source, or the disassembly of its SPIR-V. `""` for a
+ * program without code, whatever its type.
+ *
+ * @throws {UnsupportedError} for Direct3D bytecode and the types AssetStudio
+ *   does not disassemble
+ * @throws {CorruptError} for a Metal program whose header is damaged
+ * @throws {DisassemblyError} for SPIR-V that cannot be decoded or disassembled
+ */
+function programSource({ type, code }: SubProgram): string {
+  if (code.length === 0) return "";
+  switch (programKind(type)) {
+    case "glsl":
+    case "console":
+      return decodeUtf8(code);
+    case "metal":
+      return metalSource(code);
+    case "spirv": {
+      let out = "";
+      for (const words of stageModules(code)) out += disassemble(words);
+      return out;
+    }
+    case "direct3d":
+      throw new UnsupportedError(
+        "shader program type",
+        programTypeName(type),
+        "AssetStudio turns Direct3D bytecode into text with Windows' D3DCompiler or " +
+          "HLSLDecompiler",
+      );
+    case "other":
+      throw new UnsupportedError(
+        "shader program type",
+        programTypeName(type),
+        "AssetStudio does not disassemble it",
+      );
+  }
 }
 
 /**
@@ -477,30 +742,22 @@ function metalSource(code: Uint8Array): string {
 /**
  * `SpirVShaderConverter.Convert`: a Vulkan program's requirements word, then
  * up to five (offset, size) pairs, one per stage snippet, each SMOL-V; the
- * first snippet's offset ends the table.
+ * first snippet's offset ends the table. Gives each snippet's SPIR-V, decoded
+ * as it is asked for, so that the first failure is upstream's.
  */
-function spirvText(code: Uint8Array): string {
+function* stageModules(code: Uint8Array): Generator<Uint8Array> {
   const reader = new StreamReader(code);
   reader.readInt32(); // requirements
   let minOffset = code.length;
-  let out = "";
   for (let i = 0; i < 5; i++) {
     if (reader.position >= minOffset) break;
     const offset = reader.readInt32();
     const size = reader.readInt32();
     if (size > 0) {
       if (offset < minOffset) minOffset = offset;
-      const position = reader.position;
-      out += snippetText(reader, offset, size);
-      reader.position = position;
+      yield stageWords(code, offset, size);
     }
   }
-  return out;
-}
-
-/** `SpirVShaderConverter.ExportSnippet`: one stage, SMOL-V decoded and disassembled. */
-function snippetText(reader: StreamReader, offset: number, size: number): string {
-  return disassemble(stageWords(reader.bytes, offset, size));
 }
 
 /**
@@ -573,25 +830,24 @@ function hash64(bytes: Uint8Array): string {
 
 // --- the ShaderLab text -------------------------------------------------------
 
+/** What writing the passes needs: the programs, and what to do with one that fails. */
+interface Context extends CompiledPrograms {
+  skip: Skip | undefined;
+  /** The index of the next program, in the order {@link shaderPrograms} lists them. */
+  next: number;
+}
+
 /** `ConvertSerializedSubShader`. */
-function subShaderText(
-  subShader: SerializedSubShader,
-  platforms: number[],
-  programs: (SubProgram | undefined)[][],
-): string {
+function subShaderText(subShader: SerializedSubShader, context: Context): string {
   let out = "SubShader {\n";
   if (subShader.m_LOD !== 0) out += ` LOD ${subShader.m_LOD}\n`;
   out += tagsText(subShader.m_Tags, 1);
-  for (const pass of subShader.m_Passes) out += passText(pass, platforms, programs);
+  for (const pass of subShader.m_Passes) out += passText(pass, context);
   return out + "}\n";
 }
 
 /** `ConvertSerializedPass`: upstream's `PassType` 0 normal, 1 `UsePass`, 2 `GrabPass`. */
-function passText(
-  pass: SerializedPass,
-  platforms: number[],
-  programs: (SubProgram | undefined)[][],
-): string {
+function passText(pass: SerializedPass, context: Context): string {
   let out = [" Pass ", " UsePass ", " GrabPass "][pass.m_Type] ?? "";
   if (pass.m_Type === 1) return `${out}"${pass.m_UseName}"\n`;
   out += "{\n";
@@ -603,7 +859,7 @@ function passText(
       const list = variants(program);
       if (list.length > 0) {
         out += `Program "${name}" {\n`;
-        out += subProgramsText(list, platforms, programs);
+        out += subProgramsText(list, context);
         out += "}\n";
       }
     }
@@ -611,39 +867,79 @@ function passText(
   return out + "}\n";
 }
 
-/**
- * `ConvertSerializedSubPrograms`: the variants grouped by blob index, then by
- * program type, each written for the first platform that runs its type.
- */
-function subProgramsText(
-  subPrograms: Variant[],
-  platforms: number[],
-  programs: (SubProgram | undefined)[][],
-): string {
+/** A variant with the platform it is written for. */
+interface WrittenVariant {
+  variant: Variant;
+  /** The index of the platform. */
+  platform: number;
+  /** Whether its blob index and program type have several variants, one per hardware tier. */
+  isTier: boolean;
+  /** Why it cannot be written, when no platform AssetStudio knows runs it. */
+  error?: Error;
+}
+
+/** `ConvertSerializedSubPrograms`: each variant's program under its platform's name. */
+function subProgramsText(subPrograms: Variant[], context: Context): string {
+  const { platforms, skip } = context;
   let out = "";
-  for (const group of groupBy(subPrograms, (s) => s.m_BlobIndex)) {
-    for (const variants of groupBy(group, (s) => s.m_GpuProgramType)) {
-      const type = variants[0]!.m_GpuProgramType;
-      const i = platforms.findIndex((platform) => usable(platform, type));
-      if (i < 0) continue;
-      const isTier = variants.length > 1;
-      for (const variant of variants) {
-        out += `SubProgram "${platformName(platforms[i]!)} `;
-        if (isTier) out += `hw_tier${tier(variant.m_ShaderHardwareTier)} `;
-        out += '" {\n';
-        const program = programs[i]?.[variant.m_BlobIndex];
-        if (!program) {
-          throw new CorruptError(
-            `Shader: blob index ${variant.m_BlobIndex} names no program of platform ` +
-              `${platforms[i]}`,
-          );
-        }
-        out += subProgramText(program);
-        out += "\n}\n";
-      }
-    }
+  for (const item of written(subPrograms, platforms, skip !== undefined)) {
+    out += partText("program", context.next++, skip, () => {
+      const program = programOf(item, context);
+      if (item.error) throw item.error;
+      let text = `SubProgram "${platformName(platforms[item.platform]!)} `;
+      if (item.isTier) text += `hw_tier${tier(item.variant.m_ShaderHardwareTier)} `;
+      return `${text}" {\n${subProgramText(program)}\n}\n`;
+    });
   }
   return out;
+}
+
+/**
+ * The variants `ConvertSerializedSubPrograms` writes, in its order: grouped by
+ * blob index, then by program type, each for the first platform that runs its
+ * type; one that no platform runs is not written. One at a time, so that a
+ * platform AssetStudio does not know throws where upstream's loop does.
+ *
+ * @param tolerant as {@link platformFor} takes it
+ * @throws {UnsupportedError} unless `tolerant`, for a platform AssetStudio throws on
+ */
+function* written(
+  subPrograms: Variant[],
+  platforms: number[],
+  tolerant: boolean,
+): Generator<WrittenVariant> {
+  for (const group of groupBy(subPrograms, (s) => s.m_BlobIndex)) {
+    for (const variants of groupBy(group, (s) => s.m_GpuProgramType)) {
+      const { index, error } = platformFor(platforms, variants[0]!.m_GpuProgramType, tolerant);
+      if (index < 0) continue;
+      const isTier = variants.length > 1;
+      for (const variant of variants) yield { variant, platform: index, isTier, error };
+    }
+  }
+}
+
+/**
+ * The index of the first platform that runs a program type, or -1.
+ *
+ * @param tolerant whether to look past a platform AssetStudio does not know;
+ *   when no other runs the type, the result is that platform and its error
+ * @throws {UnsupportedError} unless `tolerant`, for a platform AssetStudio throws on
+ */
+function platformFor(
+  platforms: number[],
+  type: number,
+  tolerant: boolean,
+): { index: number; error?: Error } {
+  let unknown: { index: number; error: Error } | undefined;
+  for (const [index, platform] of platforms.entries()) {
+    try {
+      if (usable(platform, type)) return { index };
+    } catch (error) {
+      if (!tolerant) throw error;
+      unknown ??= { index, error: error as Error };
+    }
+  }
+  return unknown ?? { index: -1 };
 }
 
 /** LINQ's `GroupBy`: groups in the order their keys first appear. */
@@ -715,36 +1011,38 @@ function usable(platform: number, type: number): boolean {
   );
 }
 
+/** `GetPlatformString`'s names. */
+const PLATFORM_NAMES: Readonly<Record<number, string>> = {
+  [Platform.GL]: "openGL",
+  [Platform.D3D9]: "d3d9",
+  [Platform.Xbox360]: "xbox360",
+  [Platform.PS3]: "ps3",
+  [Platform.D3D11]: "d3d11",
+  [Platform.GLES20]: "gles",
+  [Platform.NaCl]: "glesdesktop",
+  [Platform.Flash]: "flash",
+  [Platform.D3D11_9x]: "d3d11_9x",
+  [Platform.GLES3Plus]: "gles3",
+  [Platform.PSP2]: "psp2",
+  [Platform.PS4]: "ps4",
+  [Platform.XboxOne]: "xboxone",
+  [Platform.PSM]: "psm",
+  [Platform.Metal]: "metal",
+  [Platform.OpenGLCore]: "glcore",
+  [Platform.N3DS]: "n3ds",
+  [Platform.WiiU]: "wiiu",
+  [Platform.Vulkan]: "vulkan",
+  [Platform.Switch]: "switch",
+  [Platform.XboxOneD3D12]: "xboxone_d3d12",
+  [Platform.GameCoreXboxOne]: "xboxone",
+  [Platform.GameCoreScarlett]: "xbox_scarlett",
+  [Platform.PS5]: "ps5",
+  [Platform.PS5NGGC]: "ps5_nggc",
+};
+
 /** `GetPlatformString`. */
 function platformName(platform: number): string {
-  const names: Record<number, string> = {
-    [Platform.GL]: "openGL",
-    [Platform.D3D9]: "d3d9",
-    [Platform.Xbox360]: "xbox360",
-    [Platform.PS3]: "ps3",
-    [Platform.D3D11]: "d3d11",
-    [Platform.GLES20]: "gles",
-    [Platform.NaCl]: "glesdesktop",
-    [Platform.Flash]: "flash",
-    [Platform.D3D11_9x]: "d3d11_9x",
-    [Platform.GLES3Plus]: "gles3",
-    [Platform.PSP2]: "psp2",
-    [Platform.PS4]: "ps4",
-    [Platform.XboxOne]: "xboxone",
-    [Platform.PSM]: "psm",
-    [Platform.Metal]: "metal",
-    [Platform.OpenGLCore]: "glcore",
-    [Platform.N3DS]: "n3ds",
-    [Platform.WiiU]: "wiiu",
-    [Platform.Vulkan]: "vulkan",
-    [Platform.Switch]: "switch",
-    [Platform.XboxOneD3D12]: "xboxone_d3d12",
-    [Platform.GameCoreXboxOne]: "xboxone",
-    [Platform.GameCoreScarlett]: "xbox_scarlett",
-    [Platform.PS5]: "ps5",
-    [Platform.PS5NGGC]: "ps5_nggc",
-  };
-  return names[platform] ?? "unknown";
+  return PLATFORM_NAMES[platform] ?? "unknown";
 }
 
 /** `ConvertSerializedShaderState`: what differs from ShaderLab's defaults. */
@@ -970,8 +1268,9 @@ const PROPERTY_FLAGS = [
 ];
 
 /** `ConvertSerializedProperties`. */
-function propertiesText(props: SerializedProperty[]): string {
-  return `Properties {\n${props.map(propertyText).join("")}}\n`;
+function propertiesText(props: SerializedProperty[], skip: Skip | undefined): string {
+  const lines = props.map((prop, i) => partText("property", i, skip, () => propertyText(prop)));
+  return `Properties {\n${lines.join("")}}\n`;
 }
 
 /**

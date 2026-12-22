@@ -779,8 +779,16 @@ First release. Peer: `unity-asset-reader@^1`.
 
 ## unity-asset-reader-shader
 
-### 2.0.1 - Unreleased
+### 2.1.0 - Unreleased
 
+- **`shaderPrograms(shader)`:** the compiled programs of a shader as data (#390). Per program: its
+  sub-shader, pass, stage, platform, tier, type, kind, keywords and bytes, its text (GLSL or Metal
+  source, SPIR-V disassembly), the decoded SPIR-V modules, and the `error` of one that has no text,
+  such as Direct3D bytecode.
+- **`shaderToText(shader, { onError })`** (#390): `"skip"`, or a function called with each failure,
+  leaves out only the program or property that cannot be written. The default, `"throw"`, and its
+  text do not change. The types are core's `OnError` and `Failure`, new in core 2.1.0.
+- **Both take the object's reader** (`asset.reader`) as well as what `read()` returns (#390).
 - **A damaged Vulkan program no longer hangs, exhausts memory or throws a `RangeError`** (#377).
   Its text is a `// disassembly error ...` line, as for any program that cannot be disassembled, for:
   - a stage whose SMOL-V header gives a decoded size over 8 times its encoded bytes, more than a

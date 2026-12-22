@@ -129,7 +129,7 @@ What each package does, and what it leaves out:
   read bundles built without type trees.
 - **[Shaders](packages/shader/README.md)** (`unity-asset-reader-shader`): writes a `Shader` as
   the inspection text AssetStudio exports, with `shaderToText()`: OpenGL and Metal source, and
-  SPIR-V disassembly.
+  SPIR-V disassembly. Lists its compiled programs as data with `shaderPrograms()`.
   It does not write Direct3D programs, and its text is not a shader Unity can compile.
 - **[Animation](packages/animation/README.md)** (`unity-asset-reader-animation`):
   - `clipCurves(env, clip)` decodes an `AnimationClip` into the curves AssetStudio's `.anim`
@@ -163,7 +163,8 @@ What each package does, and what it leaves out:
   - [`unity-asset-reader-mesh`](packages/mesh/README.md): `meshToObj()`, `meshToGltf()`.
   - [`unity-asset-reader-audio`](packages/audio/README.md): FSB5 codecs to WAV and Ogg.
   - [`unity-asset-reader-spine`](packages/spine/README.md): `spineSkeletons()`.
-  - [`unity-asset-reader-shader`](packages/shader/README.md): `shaderToText()`.
+  - [`unity-asset-reader-shader`](packages/shader/README.md): `shaderToText()`,
+    `shaderPrograms()`.
   - [`unity-asset-reader-animation`](packages/animation/README.md): `clipCurves()`,
     `sceneToGltf()`.
   - [`unity-asset-reader-cli`](packages/cli/README.md): the `ls`, `info`, `extract`, `dump`

@@ -148,6 +148,7 @@ test("smol-v's refusals: bad magic, SPIR-V version, encoding version, size or tr
   assert.equal(decodeSmolvV1(magic), undefined, "magic");
   assert.equal(decodeSmolvV1(header(0x01010700, 20)), undefined, "SPIR-V 1.7");
   assert.equal(decodeSmolvV1(header(0x02010000, 20)), undefined, "encoding 2");
+  assert.equal(decodeSmolvV1(header(0x00010000, 20)), undefined, "encoding 0");
   assert.equal(decodeSmolvV1(header(0x01010000, 0)), undefined, "decoded size 0");
   assert.equal(decodeSmolvV1(header(0x01010000, 16)), undefined, "decoded size below the header");
   assert.equal(decodeSmolvV1(header(0x01010000, 24)), undefined, "decodes short of its size");
@@ -196,18 +197,15 @@ function words(bytes: Uint8Array): number[] {
   return Array.from({ length: bytes.length / 4 }, (_, i) => view.getUint32(i * 4, true));
 }
 
-test("ops 331 to 366 have op data in encoding 1 and raw words in smol-v's encoding 0", () => {
+test("ops 331 to 366 have op data in encoding 1", () => {
   // OpGroupNonUniformElect (333): result type, result (zigzag delta 10 -> 5),
   // execution scope relative to the result (zigzag 4 -> 2, so 5 - 2 = 3).
   const v1 = decodeSmolvV1(stage(0x01010000, 4, [...lengthOp(333, 4), 2, 10, 4]));
   assert.ok(v1);
   assert.deepEqual(words(v1).slice(5), [(4 << 16) | 333, 2, 5, 3]);
-  // Encoding 0 knows ops up to OpModuleProcessed (330): the operands are raw words.
+  // As raw words, which is what an op without data has, the bytes are varints
+  // and do not decode to 4 words.
   const raw = [2, 0, 0, 0, 5, 0, 0, 0, 3, 0, 0, 0];
-  const v0 = decodeSmolvV1(stage(0x00010000, 4, [...lengthOp(333, 4), ...raw]));
-  assert.ok(v0);
-  assert.deepEqual(words(v0).slice(5), [(4 << 16) | 333, 2, 5, 3]);
-  // Read as encoding 1, those raw bytes are varints and do not decode to 4 words.
   assert.equal(decodeSmolvV1(stage(0x01010000, 4, [...lengthOp(333, 4), ...raw])), undefined);
 });
 
