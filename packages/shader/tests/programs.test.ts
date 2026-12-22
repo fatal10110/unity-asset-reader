@@ -98,6 +98,44 @@ function merge(a: Shader, b: Shader): Shader {
   };
 }
 
+/** An LZ4 block of literals only. */
+function lz4Literals(bytes: Uint8Array): Uint8Array {
+  const rest = bytes.length - 15;
+  assert.ok(rest >= 0);
+  const extra = [...Array<number>(Math.floor(rest / 255)).fill(255), rest % 255];
+  return new Uint8Array([0xf0, ...extra, ...bytes]);
+}
+
+/** A shader with the first segment of its `i`-th platform's programs edited, decompressed. */
+function editBlob(shader: Shader, i: number, edit: (bytes: Uint8Array) => void): Shader {
+  const offset = (shader.offsets[i] as number[])[0]!;
+  const packed = (shader.compressedLengths[i] as number[])[0]!;
+  const size = (shader.decompressedLengths[i] as number[])[0]!;
+  const bytes = decompressLz4(shader.compressedBlob.subarray(offset, offset + packed), size);
+  edit(bytes);
+  const block = lz4Literals(bytes);
+  const change = (list: Shader["offsets"], value: number): Shader["offsets"] =>
+    (list as number[][]).map((v, k) => (k === i ? [value, ...v.slice(1)] : v));
+  return {
+    ...shader,
+    compressedBlob: new Uint8Array([...shader.compressedBlob, ...block]),
+    offsets: change(shader.offsets, shader.compressedBlob.length),
+    compressedLengths: change(shader.compressedLengths, block.length),
+  };
+}
+
+/** A shader whose `i`-th platform has the program of a blob index start at the segment's end. */
+function damageEntry(shader: Shader, i: number, blobIndex: number): Shader {
+  return editBlob(shader, i, (bytes) => {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // A count, then each entry's offset, length and segment.
+    const entry = 4 + 12 * blobIndex;
+    assert.ok(blobIndex < view.getInt32(0, true));
+    assert.equal(view.getInt32(entry + 8, true), 0);
+    view.setInt32(entry, bytes.length, true);
+  });
+}
+
 test("every windows fixture shader lists its programs and marks the Direct3D ones unsupported", () => {
   assert.ok(WINDOWS.length > 0);
   for (const s of WINDOWS) {
@@ -227,7 +265,99 @@ test("a program left out is reported by its index in shaderPrograms", () => {
   assert.ok(!text.includes("SubProgram"));
 });
 
-test("a program with damaged bytes is one failure; a damaged blob throws in every mode", () => {
+test("a program with damaged bytes fails alone, with the error the default throws", () => {
+  const shader = named(ANDROID, SECOND).read<Shader>();
+  const all = shaderPrograms(shader);
+  const first = all.findIndex((p) => p.kind === "spirv");
+  assert.equal(all[first]!.stage, "vp");
+  const { m_SubPrograms } = shader.m_ParsedForm.m_SubShaders[0]!.m_Passes[0]!.progVertex;
+  const { m_BlobIndex } = m_SubPrograms.find((v) => v.m_GpuProgramType === 25)!;
+  const changed = damageEntry(shader, shader.platforms.indexOf(18), m_BlobIndex);
+
+  let thrown: Error | undefined;
+  assert.throws(
+    () => shaderToText(changed),
+    (error: Error) => {
+      thrown = error;
+      return error instanceof CorruptError && /past the end/.test(error.message);
+    },
+  );
+  const failures: Failure[] = [];
+  const text = shaderToText(changed, { onError: (failure) => failures.push(failure) });
+  const programs = shaderPrograms(changed);
+  assert.equal(programs.length, all.length);
+  // The hardware tiers of one variant share its program.
+  const damaged = all.flatMap((p, index) =>
+    p.kind === "spirv" && p.code!.byteOffset === all[first]!.code!.byteOffset ? [index] : [],
+  );
+  assert.ok(damaged.length > 0 && damaged.length < all.length);
+  programs.forEach((p, index) => {
+    if (!damaged.includes(index)) return assert.deepEqual(p, all[index]);
+    assert.ok(p.error instanceof CorruptError);
+    assert.equal(p.error.message, thrown!.message);
+    assert.equal(p.code, undefined);
+    assert.equal(p.text, undefined);
+  });
+  assert.deepEqual(
+    failures.map(({ where, error }) => ({ where, message: error.message })),
+    damaged.map((index) => ({
+      where: { part: { kind: "program", index } },
+      message: thrown!.message,
+    })),
+  );
+  assert.equal(count(text, 'SubProgram "'), all.length - damaged.length);
+});
+
+for (const [what, fixture, breakProgram] of [
+  [
+    "a blob index that names no program",
+    ANDROID,
+    (shader: Shader): Shader => {
+      const m_ParsedForm = structuredClone(shader.m_ParsedForm);
+      const { progVertex } = m_ParsedForm.m_SubShaders[0]!.m_Passes[0]!;
+      progVertex.m_SubPrograms[0]!.m_BlobIndex = 9999;
+      return { ...shader, m_ParsedForm };
+    },
+  ],
+  [
+    "damaged bytes",
+    ANDROID,
+    (shader: Shader): Shader => {
+      const { progVertex } = shader.m_ParsedForm.m_SubShaders[0]!.m_Passes[0]!;
+      return damageEntry(shader, 0, progVertex.m_SubPrograms[0]!.m_BlobIndex);
+    },
+  ],
+  [
+    "damaged bytes, in m_PlayerSubPrograms",
+    "editor/6000.3.26f1/shader/lz4/android",
+    (shader: Shader): Shader => {
+      const { progVertex } = shader.m_ParsedForm.m_SubShaders[0]!.m_Passes[0]!;
+      return damageEntry(shader, 0, progVertex.m_PlayerSubPrograms!.flat()[0]!.m_BlobIndex);
+    },
+  ],
+] as const) {
+  test(`an unknown platform and ${what}: the error is the one the default throws`, () => {
+    const shader = named(fixture, SECOND).read<Shader>();
+    assert.notEqual(shaderPrograms(shader)[0]!.platform, "vulkan");
+    // NaCl (6) in place of GLES3Plus.
+    const changed = breakProgram({ ...shader, platforms: [6, ...shader.platforms.slice(1)] });
+    let message = "";
+    assert.throws(
+      () => shaderToText(changed),
+      (error: Error) => {
+        message = error.message;
+        return true;
+      },
+    );
+    const failures: Failure[] = [];
+    shaderToText(changed, { onError: (failure) => failures.push(failure) });
+    assert.deepEqual(failures[0]!.where.part, { kind: "program", index: 0 });
+    assert.equal(failures[0]!.error.message, message);
+    assert.equal(shaderPrograms(changed)[0]!.error!.message, message);
+  });
+}
+
+test("a blob index that names no program is one failure; a damaged blob throws in every mode", () => {
   const shader = named(ANDROID, SECOND).read<Shader>();
   const all = shaderPrograms(shader);
   // The first variant names an entry the blob does not have.
@@ -278,39 +408,18 @@ test("an unknown platform fails only the programs no other platform runs", () =>
   assert.equal(count(text, 'SubProgram "'), count(text, 'SubProgram "vulkan'));
 });
 
-/** An LZ4 block of literals only. */
-function lz4Literals(bytes: Uint8Array): Uint8Array {
-  const rest = bytes.length - 15;
-  assert.ok(rest >= 0);
-  const extra = [...Array<number>(Math.floor(rest / 255)).fill(255), rest % 255];
-  return new Uint8Array([0xf0, ...extra, ...bytes]);
-}
-
 test("SPIR-V that does not decode has AssetStudio's message as its error, and is not left out", () => {
   const shader = named(ANDROID, SECOND).read<Shader>();
   const all = shaderPrograms(shader);
   const broken = all.findIndex((p) => p.kind === "spirv");
-  // The Vulkan part of the blob again, with the magic of that program's first module zeroed.
-  const i = shader.platforms.indexOf(18);
-  const offset = (shader.offsets[i] as number[])[0]!;
-  const packed = (shader.compressedLengths[i] as number[])[0]!;
-  const size = (shader.decompressedLengths[i] as number[])[0]!;
-  const bytes = decompressLz4(shader.compressedBlob.subarray(offset, offset + packed), size);
+  // The magic of that program's first module zeroed, in the Vulkan part of the blob.
   const code = all[broken]!.code!;
-  const start = Buffer.from(bytes).indexOf(code);
-  assert.ok(start >= 0);
-  const first = new DataView(code.buffer, code.byteOffset).getInt32(4, true);
-  bytes.fill(0, start + first, start + first + 4);
-  const block = lz4Literals(bytes);
-  const compressedBlob = new Uint8Array([...shader.compressedBlob, ...block]);
-  const change = (list: Shader["offsets"], value: number): Shader["offsets"] =>
-    (list as number[][]).map((v, k) => (k === i ? [value, ...v.slice(1)] : v));
-  const changed: Shader = {
-    ...shader,
-    compressedBlob,
-    offsets: change(shader.offsets, shader.compressedBlob.length),
-    compressedLengths: change(shader.compressedLengths, block.length),
-  };
+  const changed = editBlob(shader, shader.platforms.indexOf(18), (bytes) => {
+    const start = Buffer.from(bytes).indexOf(code);
+    assert.ok(start >= 0);
+    const first = new DataView(code.buffer, code.byteOffset).getInt32(4, true);
+    bytes.fill(0, start + first, start + first + 4);
+  });
 
   const program = shaderPrograms(changed)[broken]!;
   assert.equal(program.error?.name, "DisassemblyError");

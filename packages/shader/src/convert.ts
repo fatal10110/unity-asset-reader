@@ -460,16 +460,22 @@ function compiledPrograms(shader: Shader, tolerant: boolean): CompiledPrograms {
 }
 
 /**
- * The program a variant names.
+ * The program a variant names, whether or not it can be written.
  *
- * @throws {CorruptError} when there is none, or it did not read
+ * @throws what reading the shader without `onError` throws first: the error of
+ *   a program that did not read, the variant's own `error`, or a `CorruptError`
+ *   when its blob index names no program
  */
-function programOf({ variant, platform }: WrittenVariant, compiled: CompiledPrograms): SubProgram {
+function programOf(
+  { variant, platform, error }: WrittenVariant,
+  compiled: CompiledPrograms,
+): SubProgram {
   const index = variant.m_BlobIndex;
   const program = compiled.programs[platform]?.[index];
   if (program) return program;
   throw (
     compiled.failed?.[platform]?.[index] ??
+    error ??
     new CorruptError(
       `Shader: blob index ${index} names no program of platform ${compiled.platforms[platform]}`,
     )
@@ -525,7 +531,10 @@ export function readPrograms(
           programs[k] = readSubProgram(reader);
         } catch (error) {
           if (!failed) throw error;
-          failed[i]![k] = error as Error;
+          // `playerEntries` looks at the platforms before anything is read, so
+          // without `failed` one AssetStudio does not know throws first.
+          const unknown = wanted && platformFor([platform], 0, true).error;
+          failed[i]![k] = unknown ?? (error as Error);
         }
       });
     });
