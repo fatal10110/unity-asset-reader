@@ -183,7 +183,7 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
   const jobs = [...listJobs(env, options)];
   if (options.scene) {
     try {
-      jobs.push(...sceneJobs(env));
+      for (const job of sceneJobs(env)) jobs.push(job);
     } catch (error) {
       // No GameObject to name: a Transform is damaged, so the roots are not known.
       const status = errorStatus(error);
@@ -191,7 +191,7 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
       io.err(`${status}: scenes: ${describeError(error)}\n`);
     }
   }
-  if (options.spine) jobs.push(...spineJobs(env));
+  if (options.spine) for (const job of spineJobs(env)) jobs.push(job);
   const names = uniqueNames(jobs.map((job) => (job.file ? [job.file] : jobNames(job))));
   const manifest: ManifestEntry[] = [];
   const fileIndex = fileIndexer(env);
