@@ -158,7 +158,9 @@ ones it could not write included:
   path id as a decimal string, and the file inside the bundle that holds the asset, with its index.
   A sprite of a Unity 6000.6 atlas has the atlas's.
 
-A container path that cannot be read, or a manifest that cannot be written, gives exit status 1.
+A container path that cannot be read is reported like an asset, and its entry has `""`. The exit
+status is 1 when reading it failed, and stays 0 when the bundle's layout is unsupported. A manifest
+that cannot be written gives exit status 1.
 
 #### Vorbis audio: `--vorbis-headers`
 

@@ -140,6 +140,16 @@ test("a container path that cannot be read is reported, and the asset still writ
   assert.equal(cli("extract", input, "-o", join(tempDir(), "out")).status, 0);
 });
 
+test("a container path the packages refuse by design does not fail the run", () => {
+  // No AssetBundle layout is known before Unity 3.4.
+  const old = patch(SHARED, Buffer.from("2020.3.30f1"), Buffer.from("3.3.30f0001"));
+  const { run, entries } = extract(inputDir({ old }));
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stderr, /^unsupported: TextAsset path \(.*3\.3\.30f0001/m);
+  assert.doesNotMatch(run.stderr, /^failed: /m);
+  assert.deepEqual(entries.map((e) => [e.type, e.path]), [["TextAsset", ""]]);
+});
+
 test("a manifest that cannot be written fails the run", () => {
   const dir = tempDir();
   const input = inputDir({ shared: SHARED });

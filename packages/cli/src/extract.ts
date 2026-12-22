@@ -150,7 +150,8 @@ const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
  * @param env what `loadPath` loaded
  * @param options the output directory, the classes, the formats and the manifest
  * @param io where to report
- * @returns 1 when an asset failed, else 0; an unsupported one is no failure
+ * @returns 1 when an asset, or a container path for the manifest, failed, else 0;
+ *   an unsupported one is no failure
  * @throws when the manifest cannot be written
  */
 export async function extract(env: Env, options: ExtractOptions, io: Io): Promise<number> {
@@ -181,7 +182,7 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
         io.out(`${file}\n`);
       }
     } catch (error) {
-      status = error instanceof UnsupportedError ? "unsupported" : "failed";
+      status = errorStatus(error);
       io.err(`${status}: ${what}: ${describeError(error)}\n`);
     }
     tally[status]++;
@@ -191,8 +192,9 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
       path = job.asset.path ?? "";
     } catch (error) {
       // As in `ls`: reported, and the entry kept.
-      io.err(`failed: ${job.type} path (${where(reader)}): ${describeError(error)}\n`);
-      pathsRead = false;
+      const why = errorStatus(error);
+      io.err(`${why}: ${job.type} path (${where(reader)}): ${describeError(error)}\n`);
+      if (why === "failed") pathsRead = false;
     }
     manifest.push({
       output,
@@ -214,6 +216,11 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
     writeFileSync(options.manifest, `${JSON.stringify(manifest, null, 2)}\n`);
   }
   return tally.failed > 0 || !pathsRead ? 1 : 0;
+}
+
+/** Whether an error is a refusal by design or a real failure. */
+function errorStatus(error: unknown): "unsupported" | "failed" {
+  return error instanceof UnsupportedError ? "unsupported" : "failed";
 }
 
 /** The files to write, in `env.assets()` order. */
