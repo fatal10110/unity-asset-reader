@@ -1,6 +1,6 @@
 // Long clips and many clips stay cheap (#380): decoding, glTF sampling and object
-// reads grow with the data, not with its square. The old loops took over 10 s at
-// each of these sizes; one pass takes under 1 s.
+// reads grow with the data, not with its square. Each old loop, put back alone,
+// takes over 10 s at these sizes; one pass takes a second or two.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
@@ -104,9 +104,10 @@ function convertStream(attributes: number[], frames: [number, Key[]][]): Curves 
 const POSITION = 1;
 const ROTATION = 2;
 
-test("a streamed clip of 4000 bones and 30 frames decodes in linear time", () => {
-  const bones = Array<number>(4000).fill(ROTATION);
-  const frames = Array.from({ length: 30 }, (_, f): [number, Key[]] => [
+test("a streamed clip of 24,000 bones and 8 frames decodes in linear time", () => {
+  // Many bones, few frames: the binding and the earlier key searches cost bones² x frames.
+  const bones = Array<number>(24_000).fill(ROTATION);
+  const frames = Array.from({ length: 8 }, (_, f): [number, Key[]] => [
     f / 30,
     Array.from({ length: bones.length * 4 }, (_, i): Key => [i, 1, 0, 0, i + f]),
   ]);
@@ -114,11 +115,11 @@ test("a streamed clip of 4000 bones and 30 frames decodes in linear time", () =>
   assert.equal(rotation.length, bones.length);
   // The first frame only gives slopes.
   assert.ok(rotation.every((c) => c.keyframes.length === frames.length - 1));
-  assert.deepEqual(rotation[3999]!.keyframes[28]!.value, {
-    x: 16025,
-    y: 16026,
-    z: 16027,
-    w: 16028,
+  assert.deepEqual(rotation[23_999]!.keyframes[6]!.value, {
+    x: 96_003,
+    y: 96_004,
+    z: 96_005,
+    w: 96_006,
   });
 });
 
