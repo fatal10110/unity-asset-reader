@@ -223,7 +223,7 @@ const handlers = {
   },
 
   /** `env.get(path)`: the index of the asset a container path names, or -1. */
-  async get(lib, { path }) {
+  async get(_lib, { path }) {
     const asset = loaded().env.get(path);
     return { index: asset ? current.indexOf.get(assetKey(asset.file, asset.pathId)) : -1 };
   },

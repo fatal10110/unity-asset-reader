@@ -13,7 +13,7 @@ import {
   type VideoClipData,
 } from "../src/classes/VideoClip.js";
 import { load, type LoadedFile } from "../src/env.js";
-import { CorruptError, ResourceNotFoundError, UnsupportedError } from "../src/errors.js";
+import { CorruptError, ResourceNotFoundError, type UnsupportedError } from "../src/errors.js";
 import { BuildTarget } from "../src/serialized/BuildTarget.js";
 import { ClassID } from "../src/serialized/ClassID.js";
 import { ObjectReader } from "../src/serialized/ObjectReader.js";

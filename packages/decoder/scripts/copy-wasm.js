@@ -10,8 +10,8 @@
  *   npx texture2ddecoder-copy-wasm public/wasm
  */
 
-const fs = require("fs");
-const path = require("path");
+const fs = require("node:fs");
+const path = require("node:path");
 
 // Get destination from command line or use default
 const args = process.argv.slice(2);

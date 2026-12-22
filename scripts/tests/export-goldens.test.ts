@@ -347,7 +347,7 @@ test("ExportTexture2D agrees with section 15's executed DecodeRG16", () => {
     plain: Record<string, { rgbaHex: string; width: number; imageSha256: string }>;
   }>("assetstudio-fixture-cross-checks.json").plain.RG16!;
   const o = all.find((x) => x.entry!.input.imageSha256 === reference.imageSha256);
-  assert.ok(o?.entry!.png, "no RG16 export golden");
+  assert.ok(o?.entry?.png, "no RG16 export golden");
   const topDown = reverseRows(
     Uint8Array.from(Buffer.from(reference.rgbaHex, "hex")),
     reference.width,

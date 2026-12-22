@@ -42,7 +42,7 @@ async function assertValid(glb: Uint8Array): Promise<void> {
 // --- reading the .glb back (glTF 2.0 spec: GLB container, accessors) ------------------
 
 /** The file's JSON as parsed: `any`, as the tests read whatever the writer put there. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// biome-ignore lint/suspicious/noExplicitAny: the tests read whatever the writer put there
 type Json = any;
 
 /** The JSON and binary chunks of a .glb, checking its header and chunk layout. */

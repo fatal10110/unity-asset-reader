@@ -9,7 +9,7 @@ import { golden, sha256 } from "../../../fixtures/helpers.js";
 import { readFont, type CharacterInfo, type Font } from "../src/classes/Font.js";
 import type { Texture2DData } from "../src/classes/registry.js";
 import { readTexture2D } from "../src/classes/Texture2D.js";
-import { CorruptError, UnsupportedError } from "../src/errors.js";
+import { CorruptError, type UnsupportedError } from "../src/errors.js";
 import { BuildTarget } from "../src/serialized/BuildTarget.js";
 import { ClassID } from "../src/serialized/ClassID.js";
 import type { UnityVersion } from "../src/serialized/SerializedFile.js";

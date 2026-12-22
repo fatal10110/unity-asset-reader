@@ -33,7 +33,7 @@ import {
   type ScalarKey,
 } from "./cubic.js";
 import { qconj, qmul, sampleHumanoid, type Quat } from "./humanoid.js";
-import { children, CLASS, Scene } from "./tos.js";
+import { children, CLASS, type Scene } from "./tos.js";
 
 const MESH_FILTER = 33;
 const SKINNED = CLASS.SkinnedMeshRenderer;

@@ -521,7 +521,7 @@ test("the release plan's base is the push's before or the pull request's base", 
     "npm run check:types",
     "npm run check:no-csharp",
   ]) {
-    assert.match(gate, new RegExp(`${gated}${escape(step)}\\n`), step);
+    assert.match(gate, new RegExp(`${gated}${literal(step)}\\n`), step);
   }
 });
 
@@ -563,8 +563,8 @@ test("only the publish job publishes, in the npm environment, with an OIDC token
   const dispatch = "github.event_name == 'workflow_dispatch'";
   const real = `github.event_name == 'push' || (${dispatch} && !inputs.dry_run)`;
   const dry = `github.event_name == 'pull_request' || (${dispatch} && inputs.dry_run)`;
-  assert.match(job("publish"), new RegExp(`\\n {4}if: ${escape(real)}\\n`));
-  assert.match(job("dry-run"), new RegExp(`\\n {4}if: ${escape(dry)}\\n`));
+  assert.match(job("publish"), new RegExp(`\\n {4}if: ${literal(real)}\\n`));
+  assert.match(job("dry-run"), new RegExp(`\\n {4}if: ${literal(dry)}\\n`));
   const environments = [...workflow.matchAll(/^\s*environment:\s*(.+)$/gm)].map((m) => m[1]);
   assert.deepEqual(environments, ["npm"]);
   assert.match(job("publish"), /\n {4}environment: npm\n/);
@@ -594,7 +594,7 @@ test("only the publish job reads NPM_TOKEN, and only as a reference in .npmrc", 
   assert.match(job("publish"), /\n {10}NPM_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}\n/);
   const npmrc = 'echo "//registry.npmjs.org/:_authToken=\\${NPM_TOKEN}" > "$HOME/.npmrc"';
   const ifSet = 'if [ -n "$NPM_TOKEN" ]; then';
-  const written = `\\n {10}${escape(ifSet)}\\n.*::warning::.*\\n {12}${escape(npmrc)}\\n {10}fi\\n`;
+  const written = `\\n {10}${literal(ifSet)}\\n.*::warning::.*\\n {12}${literal(npmrc)}\\n {10}fi\\n`;
   assert.match(job("publish"), new RegExp(written));
 });
 
@@ -624,6 +624,6 @@ test("release runs queue instead of cancelling each other", () => {
 });
 
 /** A string as a literal regular expression. */
-function escape(text) {
+function literal(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
