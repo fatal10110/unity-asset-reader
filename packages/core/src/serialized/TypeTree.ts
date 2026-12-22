@@ -172,6 +172,7 @@ export function readSerializedType(
  *
  * Upstream recurses; this walks an explicit stack instead, so a crafted file
  * nesting thousands deep runs out of bytes rather than out of call stack.
+ * Reading an object with such a tree is refused, see `TypeTreeReader.ts`.
  */
 function readTypeTreeLegacy(reader: BinaryReader, format: number): TypeTreeNode[] {
   const nodes: TypeTreeNode[] = [];

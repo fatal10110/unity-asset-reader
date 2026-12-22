@@ -13,6 +13,28 @@ const ALIGN_BYTES = 0x4000;
 const BYTE_TYPES = new Set(["UInt8", "SInt8", "char"]);
 
 /**
+ * How deep values may nest. Unity's own trees are far shallower: the 5.0+ layout
+ * stores a node's level in one byte, so only a pre-5.0 tree, or referenced data
+ * leading back into itself, can pass this. {@link readValue} recurses, so
+ * without a limit those end in a stack overflow.
+ */
+const MAX_DEPTH = 256;
+
+/**
+ * How many values an object may hold per byte of its data, on top of one per
+ * type tree node and {@link SPARE_VALUES}. A node without children takes no
+ * bytes, so the data alone does not bound how many values a crafted tree yields.
+ * The most any fixture object holds is one per 2 bytes.
+ *
+ * ponytail: a legitimate object nesting single bytes in 4 or more structs, in
+ * vectors that make up most of it, would be refused; raise this if one turns up.
+ */
+const VALUES_PER_BYTE = 4;
+
+/** Values any object may hold, however small: a few vectors of empty structs. */
+const SPARE_VALUES = 1024;
+
+/**
  * One value read by {@link readTypeTree}, by node type:
  *
  * - `SInt8` to `SInt32`, `UInt8` to `UInt32`, `char`, `Type*`, `float`,
@@ -60,6 +82,36 @@ interface Walk {
   classHasRegistry: boolean;
   /** The script a supplied type tree was found for; `undefined` for the file's own tree. */
   script: string | undefined;
+  /** How many {@link readValue} calls are open, at most {@link MAX_DEPTH}. */
+  depth: number;
+  /** How many more values may be read before the data is refused, see {@link spend}. */
+  valuesLeft: number;
+}
+
+/** A walk over `reader` from its start, with the limits its size and tree allow. */
+function startWalk(reader: ObjectReader, nodes: TypeTreeNode[], script?: string): Walk {
+  return {
+    reader,
+    refTrees: new Map(),
+    classHasRegistry: false,
+    script,
+    depth: 0,
+    valuesLeft: reader.byteSize * VALUES_PER_BYTE + nodes.length + SPARE_VALUES,
+  };
+}
+
+/**
+ * Count one value, or one node skipped, against the walk's limit.
+ *
+ * @throws {CorruptError} when the object holds more values than its size allows
+ */
+function spend(walk: Walk, node: TypeTreeNode): void {
+  if (walk.valuesLeft-- > 0) return;
+  const { reader } = walk;
+  throw new CorruptError(
+    `object ${reader.pathId} holds more values than its ${reader.byteSize} bytes allow, ` +
+      `at "${node.name}", offset ${reader.position}`,
+  );
 }
 
 /**
@@ -135,8 +187,10 @@ export function typeTreeOf(
  *   referenced object: the file's ref types lost their trees too
  * @throws {CorruptError} when the data runs out, holds a negative or impossible
  *   count, references a ref type the file does not declare, or ends after
- *   more or fewer bytes than the object's `byteSize`; for a supplied tree, the
- *   message names its script
+ *   more or fewer bytes than the object's `byteSize`; also when values nest more
+ *   than 256 deep, when a version 1 registry entry takes no bytes, or when the
+ *   object holds far more values than its size allows (4 per byte, plus one per
+ *   type tree node, plus 1024). For a supplied tree, the message names its script
  */
 export function readTypeTree(reader: ObjectReader): TypeTreeObject {
   const found = typeTreeOf(reader);
@@ -148,7 +202,7 @@ export function readTypeTree(reader: ObjectReader): TypeTreeObject {
     );
   }
 
-  const walk: Walk = { reader, refTrees: new Map(), classHasRegistry: false, script: found.script };
+  const walk = startWalk(reader, found.nodes, found.script);
   try {
     reader.position = 0;
     // The root's own align flag is not applied, as upstream reads its children only.
@@ -202,7 +256,7 @@ export function readTypeTreeName(reader: ObjectReader): string | undefined {
   }
   if (at < 0) return undefined;
 
-  const walk: Walk = { reader, refTrees: new Map(), classHasRegistry: false, script: undefined };
+  const walk = startWalk(reader, nodes);
   reader.position = 0;
   // The fields before it as `readClass` reads them; only their bytes matter.
   for (let c = 1; c < at; c = t.end[c]!) {
@@ -244,6 +298,14 @@ function readValue(walk: Walk, t: Tree, i: number): TypeTreeValue {
   const node = t.nodes[i]!;
   let align = (node.metaFlag & ALIGN_BYTES) !== 0;
   let value: TypeTreeValue;
+
+  spend(walk, node);
+  if (++walk.depth > MAX_DEPTH) {
+    throw new CorruptError(
+      `object ${reader.pathId} nests values more than ${MAX_DEPTH} deep, ` +
+        `at "${node.name}", offset ${reader.position}`,
+    );
+  }
 
   switch (node.type) {
     case "SInt8":
@@ -316,6 +378,7 @@ function readValue(walk: Walk, t: Tree, i: number): TypeTreeValue {
   }
 
   if (align) reader.align(4);
+  walk.depth--;
   return value;
 }
 
@@ -362,7 +425,10 @@ function readClass(walk: Walk, t: Tree, i: number): TypeTreeObject {
   for (let c = i + 1; c < t.end[i]!; c = t.end[c]!) {
     const child = t.nodes[c]!;
     if (child.type === "ManagedReferencesRegistry") {
-      if (walk.classHasRegistry) continue;
+      if (walk.classHasRegistry) {
+        spend(walk, child);
+        continue;
+      }
       walk.classHasRegistry = true;
     }
     setField(out, child.name, readValue(walk, t, c));
@@ -389,6 +455,7 @@ function readArray(walk: Walk, t: Tree, arrayIndex: number, isMap: boolean): Typ
   const elementNode = t.nodes[element]!;
   // ponytail: refuses more elements than bytes left, which a vector of empty
   // (0-byte) structs could in theory legitimately hold; relax for 0-size elements.
+  // Fewer of them, but in many vectors or with many fields, is up to `spend`.
   const count = readCount(reader, `"${t.nodes[arrayIndex - 1]!.name}" array element`);
 
   if (BYTE_TYPES.has(elementNode.type) && (elementNode.metaFlag & ALIGN_BYTES) === 0) {
@@ -445,7 +512,10 @@ function readReferencedObject(
       return { value: out, terminus: true };
     }
     // A null reference names no class and carries no data.
-    if (cls === "") continue;
+    if (cls === "") {
+      spend(walk, child);
+      continue;
+    }
     setField(out, child.name, readRefData(walk, cls, ns, asm));
   }
   return { value: out, terminus: false };
@@ -490,6 +560,9 @@ function readRefData(walk: Walk, cls: unknown, ns: unknown, asm: unknown): TypeT
  * consumed and not returned. The golden oracle (UnityPy 1.25.3) and upstream
  * both read only the first entry, so they stop before the entries after it
  * and the sentinel: 44 bytes short when there is one entry.
+ *
+ * @throws {CorruptError} when a version 1 entry takes no bytes: reading on would
+ *   never reach the sentinel
  */
 function readRegistry(walk: Walk, t: Tree, i: number): TypeTreeObject {
   const out: TypeTreeObject = {};
@@ -501,9 +574,15 @@ function readRegistry(walk: Walk, t: Tree, i: number): TypeTreeObject {
     }
     const align = (child.metaFlag & ALIGN_BYTES) !== 0;
     for (let k = 0; ; k++) {
+      const start = walk.reader.position;
       const entry = readReferencedObject(walk, t, c);
       if (align) walk.reader.align(4);
       if (entry.terminus) break;
+      if (walk.reader.position === start) {
+        throw new CorruptError(
+          `registry entry ${k} of object ${walk.reader.pathId} takes no bytes at offset ${start}`,
+        );
+      }
       // Entries are stored in id order, without the id. Unity's YAML names each
       // by its id in 8 uppercase hex digits: 00000009, then 0000000A (2019.4
       // and 2020.3, #96).
