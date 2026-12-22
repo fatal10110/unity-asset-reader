@@ -8,10 +8,13 @@ import { gunzipSync } from "node:zlib";
 import {
   CorruptError,
   detectFileType,
+  isResourceFileName,
   load,
   readSerializedFile,
   UnsupportedError,
   type Env,
+  type Failure,
+  type LoadOptions,
 } from "unity-asset-reader";
 
 /**
@@ -23,6 +26,9 @@ const SPLIT_PART = /^(.+)\.split(0|[1-9]\d*)$/;
 
 /** How many gzip wrappers one file may have, as core's `open()` and `load()` limit nesting. */
 const MAX_GZIP_DEPTH = 16;
+
+/** The most bytes one file may have: what Node's `readFileSync` reads, one below 2 GiB. */
+const MAX_FILE_SIZE = 2 ** 31 - 1;
 
 /** One file {@link readPath} read: an input of `load()` from `unity-asset-reader`. */
 export interface PathInput {
@@ -36,6 +42,9 @@ export interface PathInput {
   /** How many `.splitN` parts it was merged from; 0 for a file that is not split. */
   parts: number;
 }
+
+/** What to call with a file or folder that is left out. */
+type Report = (failure: Failure) => void;
 
 /**
  * Load a Unity file, or every file below a directory, from disk and unpack it
@@ -80,28 +89,86 @@ export interface PathInput {
  * again while the result is gzip too, and keeps its name, as core's `open()`
  * does it: a wrapped bundle's files carry their own names, a wrapped leaf the
  * `.gz` one. `load()` refuses gzip because the platform inflate it has is
- * async; this uses `node:zlib`'s sync one instead.
+ * async; this uses `node:zlib`'s sync one instead. A `.resS` or `.resource` file
+ * is raw asset data, so it is never inflated, whatever its first bytes are.
  *
  * Sync on purpose: `load()` is sync (D4, parsing blocks either way), so an
  * async read would only make this the one promise outside texture decoding.
  *
  * @param fileOrDir a file or directory path, absolute or relative to the
  *   working directory
+ * @param options `onError`: what to do with a file or subdirectory that cannot
+ *   be read (#384). `"throw"` by default. `"skip"` and a function leave it out,
+ *   keep it in `env.errors` and go on with the others.
+ *   - `where.file` is its path on disk (for a split file, the path its parts
+ *     merge to). A file inside a container has its path in there, and
+ *     `where.container`, as `load()` reports it.
+ *   - What cannot be listed, read, merged or inflated is reported while the
+ *     files are read, before what `load()` reports; `env.errors` has the same
+ *     order. A SerializedFile that does not parse is reported at the first
+ *     access that parses it, as `load()` does.
+ *   - `fileOrDir` itself throws in every mode when it does not exist, is
+ *     neither a file nor a directory, or is a directory that cannot be listed;
+ *     so does a file's own directory.
  * @returns the env `load()` returns for those files; an empty directory gives
  *   an empty env, as `load([])` does
+ * @throws {TypeError} when `options.onError` is not `"throw"`, `"skip"` or a
+ *   function
  * @throws {Error} Node's own file system error (`code` `ENOENT`, `EACCES`,
  *   ...) when `fileOrDir` does not exist, or when any file or directory in the
  *   scan cannot be listed or read, a dangling link included: a scan that skips
- *   what it cannot read would hand back an env with holes in it
+ *   what it cannot read without being asked to would hand back an env with
+ *   holes in it
  * @throws {Error} when `fileOrDir` is neither a file nor a directory
+ * @throws {UnsupportedError} when a file, or one part of a split file, is 2 GiB
+ *   or larger (`kind` `"file size"`), naming it
  * @throws {CorruptError} when the parts of a split file do not run 0..N without
  *   a gap, naming the file and the first missing part; or when a gzip-wrapped
  *   file does not inflate (truncated, damaged, a bad CRC32 or length), naming it
  * @throws {UnsupportedError} when a file is wrapped in gzip more than 16 times
  * @throws {UnsupportedError} / {CorruptError} as `load()` does
  */
-export function loadPath(fileOrDir: string): Env {
-  return load(readPath(fileOrDir));
+export function loadPath(fileOrDir: string, options: Pick<LoadOptions, "onError"> = {}): Env {
+  const report = reporter(options.onError);
+  if (!report) return load(readPath(fileOrDir));
+
+  const unread: Failure[] = [];
+  const { root, inputs } = readFrom(fileOrDir, (failure) => {
+    unread.push(failure);
+    report(failure);
+  });
+  // `load()` knows an input by its name only.
+  const onDisk = ({ where, error }: Failure): Failure => ({
+    where: where.container === undefined && where.file !== undefined
+      ? { ...where, file: fromRoot(root, where.file) }
+      : where,
+    error,
+  });
+  const env = load(inputs, { onError: (failure) => report(onDisk(failure)) });
+
+  // The same env object, since core knows an env by identity, and still a
+  // getter, since reading `errors` parses the SerializedFiles.
+  const loaded = Object.getOwnPropertyDescriptor(env, "errors")!.get!;
+  let errors: Failure[] | undefined;
+  Object.defineProperty(env, "errors", {
+    get: () => errors ??= [...unread, ...(loaded.call(env) as Failure[]).map(onDisk)],
+  });
+  return env;
+}
+
+/**
+ * What to call with each failure under `onError`, or `undefined` when a
+ * failure throws.
+ *
+ * @throws {TypeError} for any other value
+ */
+function reporter(onError: LoadOptions["onError"]): Report | undefined {
+  if (onError === undefined || onError === "throw") return undefined;
+  if (onError === "skip") return () => {};
+  if (typeof onError === "function") return onError;
+  throw new TypeError(
+    `loadPath: onError must be "throw", "skip" or a function, got ${String(onError)}`,
+  );
 }
 
 /**
@@ -112,19 +179,32 @@ export function loadPath(fileOrDir: string): Env {
  * @param fileOrDir a file or directory path, as {@link loadPath} takes it
  * @returns the files in the order `loadPath()` passes them to `load()`:
  *   sidecars and externals included, split parts merged, gzip unwrapped
- * @throws as {@link loadPath} does, except for what `load()` throws
+ * @throws as {@link loadPath} does without `onError`, except for what `load()` throws
  */
 export function readPath(fileOrDir: string): PathInput[] {
+  return readFrom(fileOrDir).inputs;
+}
+
+/**
+ * {@link readPath}, and the directory the names are relative to.
+ *
+ * @param report called with each file or subdirectory that cannot be read,
+ *   which is then left out; without it the first one throws
+ */
+function readFrom(fileOrDir: string, report?: Report): { root: string; inputs: PathInput[] } {
   const stats = statSync(fileOrDir);
-  if (stats.isDirectory()) return readInputs(fileOrDir, listFiles(fileOrDir));
+  if (stats.isDirectory()) {
+    const names: string[] = [];
+    listFiles(fileOrDir, "", names, report);
+    return { root: fileOrDir, inputs: readInputs(fileOrDir, names, report) };
+  }
   if (!stats.isFile()) throw new Error(`${fileOrDir} is neither a file nor a directory`);
 
-  const dir = dirname(fileOrDir);
-  const own = basename(fileOrDir);
-  const target = SPLIT_PART.exec(own)?.[1] ?? own;
-  const names = readdirSync(dir);
-  const inputs = readFileInputs(dir, names, target);
-  const loaded = new Set(inputs.map((input) => input.name.toLowerCase()));
+  const root = dirname(fileOrDir);
+  const names = readdirSync(root);
+  // Every name read or tried, lower-cased, so that none is read or reported twice.
+  const tried = new Set<string>();
+  const inputs = readFileInputs(root, names, mergedName(basename(fileOrDir)), tried, report);
 
   // Walk inputs as a queue: each newly found loose file can name more files.
   // Bundles resolve their nodes in core and do not add disk dependencies here.
@@ -135,43 +215,61 @@ export function readPath(fileOrDir: string): PathInput[] {
     try {
       externals = readSerializedFile(input.data).externals;
     } catch (error) {
-      if (error instanceof Error) error.message = `${join(dir, input.name)}: ${error.message}`;
-      throw error;
+      // `load()` keeps the file and reports it when it is parsed.
+      if (report) continue;
+      throw withPath(join(root, input.name), error);
     }
     for (const external of externals) {
       const key = external.fileName.toLowerCase();
-      if (loaded.has(key)) continue;
+      if (tried.has(key)) continue;
       const match = names.find((name) =>
-        (SPLIT_PART.exec(name)?.[1] ?? name).toLowerCase() === key &&
-        statSync(join(dir, name), { throwIfNoEntry: false })?.isFile());
+        mergedName(name).toLowerCase() === key && isFile(join(root, name)));
       if (match !== undefined) {
-        const externalName = SPLIT_PART.exec(match)?.[1] ?? match;
-        const unread = names.filter((name) =>
-          !loaded.has((SPLIT_PART.exec(name)?.[1] ?? name).toLowerCase()));
-        for (const next of readFileInputs(dir, unread, externalName)) {
-          loaded.add(next.name.toLowerCase());
-          inputs.push(next);
-        }
+        inputs.push(...readFileInputs(root, names, mergedName(match), tried, report));
       }
       // Remember missing files too, so repeated references do not retry them.
-      loaded.add(key);
+      tried.add(key);
     }
   }
-  return inputs.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return { root, inputs: inputs.sort(byName) };
 }
 
-/** Read one neighboring file with its sidecars, merging any split parts. */
-function readFileInputs(dir: string, names: readonly string[], target: string): PathInput[] {
+/**
+ * Read one neighboring file with its sidecars, merging any split parts.
+ *
+ * @param tried lower-cased names to leave alone; the ones read here are added
+ */
+function readFileInputs(
+  dir: string,
+  names: readonly string[],
+  target: string,
+  tried: Set<string>,
+  report: Report | undefined,
+): PathInput[] {
   const sidecars = [`${target}.resS`, `${stem(target)}.resource`].map((n) => n.toLowerCase());
   // Match names first, so an unrelated entry next to the file is never
   // touched; then keep the matches that are files or links to files, as
   // upstream's `File.Exists` does (a folder named `main.resS` is no sidecar).
   const wanted = names.filter((name) => {
-    const merged = SPLIT_PART.exec(name)?.[1] ?? name;
+    const merged = mergedName(name);
     if (merged !== target && !sidecars.includes(merged.toLowerCase())) return false;
-    return statSync(join(dir, name)).isFile();
+    return !tried.has(merged.toLowerCase()) && (isFile(join(dir, name)) ?? true);
   });
-  return readInputs(dir, wanted);
+  for (const name of wanted) tried.add(mergedName(name).toLowerCase());
+  return readInputs(dir, wanted, report);
+}
+
+/**
+ * Whether `path` is a file or a link to one; `undefined` when nothing is there
+ * (a dangling link). `true` when that cannot be told, so that the path is not
+ * dropped without a word: reading it then fails with the reason.
+ */
+function isFile(path: string): boolean | undefined {
+  try {
+    return statSync(path, { throwIfNoEntry: false })?.isFile();
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -179,9 +277,15 @@ function readFileInputs(dir: string, names: readonly string[], target: string): 
  * order of their (merged) names.
  *
  * @param names `/`-separated paths relative to `root`
+ * @param report as for {@link readFrom}; a split file is left out whole when
+ *   one of its parts cannot be read
  * @throws {CorruptError} when a split file's parts have a gap
  */
-function readInputs(root: string, names: readonly string[]): PathInput[] {
+function readInputs(
+  root: string,
+  names: readonly string[],
+  report: Report | undefined,
+): PathInput[] {
   const whole = new Set<string>();
   const parts = new Map<string, Map<number, string>>();
   for (const name of names) {
@@ -196,39 +300,80 @@ function readInputs(root: string, names: readonly string[]): PathInput[] {
     parts.set(merged, own);
   }
 
-  const inputs: PathInput[] = [...whole].map((name) => ({
-    name,
-    data: unwrapGzip(fromRoot(root, name), view(readFileSync(fromRoot(root, name)))),
-    parts: 0,
-  }));
+  const inputs: PathInput[] = [];
+  const add = (name: string, count: number, read: () => Uint8Array): void => {
+    const path = fromRoot(root, name);
+    const data = attempt(path, report, () => unwrapGzip(path, read()));
+    if (data) inputs.push({ name, data, parts: count });
+  };
+  for (const name of whole) add(name, 0, () => readFile(fromRoot(root, name)));
   for (const [name, own] of parts) {
     // Upstream merges only when `<name>` is not there yet, and then loads
     // `<name>` instead of the parts either way.
-    if (whole.has(name)) continue;
-    const data = unwrapGzip(fromRoot(root, name), merge(root, name, own));
-    inputs.push({ name, data, parts: own.size });
+    if (!whole.has(name)) add(name, own.size, () => merge(root, name, own));
   }
-  return inputs.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return inputs.sort(byName);
+}
+
+/**
+ * What `read` returns; when it throws, the error, which then names `path`, is
+ * thrown, or with `report` reported for `path`.
+ */
+function attempt<T>(path: string, report: Report | undefined, read: () => T): T | undefined {
+  try {
+    return read();
+  } catch (cause) {
+    const error = withPath(path, cause);
+    if (!report) throw error;
+    // Not in the `try`: what the caller's function throws is no failure of `path`.
+    report({ where: { file: path }, error });
+    return undefined;
+  }
+}
+
+/** `error` with `path` in its message: Node leaves it out when reading an open file fails. */
+function withPath(path: string, error: unknown): Error {
+  if (!(error instanceof Error)) return new Error(`${path}: ${String(error)}`);
+  if (!error.message.includes(path)) error.message = `${path}: ${error.message}`;
+  return error;
+}
+
+/**
+ * The bytes of one file.
+ *
+ * ponytail: a file above {@link MAX_FILE_SIZE} is refused, not read in pieces;
+ * read it in chunks into one array if files that big show up.
+ *
+ * @throws {UnsupportedError} when it is larger than that, before reading it
+ */
+function readFile(path: string): Uint8Array {
+  const { size } = statSync(path);
+  if (size > MAX_FILE_SIZE) {
+    const error = new UnsupportedError("file size", size, `above the ${MAX_FILE_SIZE} byte limit`);
+    throw withPath(path, error);
+  }
+  try {
+    return view(readFileSync(path));
+  } catch (error) {
+    throw withPath(path, error);
+  }
 }
 
 /**
  * Inflate `data` for as long as it is gzip-wrapped: what core's `open()` does
- * before its `load()`, which refuses gzip, but sync (`node:zlib`).
+ * before its `load()`, which refuses gzip, but sync (`node:zlib`). A resource
+ * file's bytes are its own, whatever they start with.
  *
  * @param path the file, for error messages
  * @throws {CorruptError} when it does not inflate, naming the file
  * @throws {UnsupportedError} past {@link MAX_GZIP_DEPTH} wrappers
  */
 function unwrapGzip(path: string, data: Uint8Array): Uint8Array {
+  if (isResourceFileName(path)) return data;
   for (let depth = 1; detectFileType(data) === "gzip"; depth++) {
     if (depth > MAX_GZIP_DEPTH) {
-      const error = new UnsupportedError(
-        "container nesting",
-        depth,
-        `above the ${MAX_GZIP_DEPTH} level limit`,
-      );
-      error.message = `${path}: ${error.message}`;
-      throw error;
+      const limit = `above the ${MAX_GZIP_DEPTH} level limit`;
+      throw withPath(path, new UnsupportedError("container nesting", depth, limit));
     }
     try {
       data = view(gunzipSync(data));
@@ -268,7 +413,7 @@ function merge(root: string, name: string, parts: ReadonlyMap<number, string>): 
           `(found ${found.join(", ")})`,
       );
     }
-    chunks.push(readFileSync(fromRoot(root, part)));
+    chunks.push(readFile(fromRoot(root, part)));
   }
   const out = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
   let at = 0;
@@ -280,22 +425,39 @@ function merge(root: string, name: string, parts: ReadonlyMap<number, string>): 
 }
 
 /**
- * Every file below `root`, as `/`-separated paths relative to it, following
- * links to files but not links to directories.
+ * Add every file below `root` to `out`, as `/`-separated paths relative to it,
+ * following links to files but not links to directories. A link that leads
+ * nowhere is added too, so that reading it fails with the reason.
+ *
+ * @param dir the subdirectory to list, `""` for `root` itself
+ * @param report called with a subdirectory that cannot be listed, which is
+ *   then left out; `root` itself always throws
  */
-function listFiles(root: string, dir = ""): string[] {
-  const out: string[] = [];
-  for (const entry of readdirSync(dir ? fromRoot(root, dir) : root, { withFileTypes: true })) {
+function listFiles(root: string, dir: string, out: string[], report: Report | undefined): void {
+  const path = dir ? fromRoot(root, dir) : root;
+  const entries = attempt(path, dir ? report : undefined, () =>
+    readdirSync(path, { withFileTypes: true }));
+  for (const entry of entries ?? []) {
     const name = dir ? `${dir}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {
-      out.push(...listFiles(root, name));
-    } else if (entry.isFile()) {
-      out.push(name);
-    } else if (entry.isSymbolicLink() && statSync(fromRoot(root, name)).isFile()) {
+      listFiles(root, name, out, report);
+    } else if (
+      entry.isFile() ||
+      (entry.isSymbolicLink() && (isFile(fromRoot(root, name)) ?? true))
+    ) {
       out.push(name);
     }
   }
-  return out;
+}
+
+/** The name a split part merges to; any other name as it is. */
+function mergedName(name: string): string {
+  return SPLIT_PART.exec(name)?.[1] ?? name;
+}
+
+/** Code-unit order of the names. */
+function byName(a: PathInput, b: PathInput): number {
+  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
 }
 
 /** The file system path of a `/`-separated `name` below `root`. */

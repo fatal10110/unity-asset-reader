@@ -98,19 +98,46 @@ the `.gz` one. That is what core's `open()` does; `load()` itself refuses gzip, 
 platform's inflate is async. `loadPath()` uses `node:zlib`'s sync one instead, so it stays
 synchronous.
 
+A `.resS` or `.resource` file is raw asset data, so it is never unwrapped, even when its first
+bytes look like gzip.
+
 ### Synchronous, like `load()`
 
 `loadPath()` is synchronous, like `load()`: it reads with `readFileSync`, and inflates gzip with
 `gunzipSync`.
 
+## Files that cannot be read
+
+By default one file that cannot be read fails the whole call. With `onError`, `loadPath()` leaves it
+out and loads the others:
+
+```js
+const env = loadPath("Build/StreamingAssets", {
+  onError: ({ where, error }) => console.warn(where.file, error.message),
+});
+env.errors; // the same failures, as a list
+```
+
+- `"throw"` is the default. `"skip"` leaves files out without calling anything; `env.errors` still
+  lists them.
+- `where.file` is the path on disk. For a split file, it is the path its parts merge to. For a file
+  inside a container, it is the path in there, and `where.container` names the container.
+- A subfolder that cannot be listed is one failure, and a split file with a missing or unreadable
+  part is left out whole.
+- A serialized file that does not parse is reported at the first access that parses it
+  (`env.objects`, `env.errors`, ...), as with `load()`. It stays in `env.files`.
+- The path you give still throws when it does not exist, is neither a file nor a folder, or is a
+  folder that cannot be listed. For a file, so does its own folder.
+
 ## Errors
 
-`loadPath()` throws:
+Without `onError`, `loadPath()` throws:
 
 - Node.js's own file system error (`ENOENT`, `EACCES`, ...) when the path does not exist, or when
-  any file or folder in the scan cannot be read. A dangling symbolic link counts too. The scan
-  never skips what it cannot read.
+  any file or folder in the scan cannot be read. A dangling symbolic link counts too.
 - `Error` when the path is neither a file nor a folder (a socket, a device).
+- `UnsupportedError` (`kind` `"file size"`) when a file, or one part of a split file, is 2 GiB or
+  larger. The message names the file and the limit, 2147483647 bytes.
 - `CorruptError` when the parts of a split file have a gap. The message names the file and the
   first missing part.
 - `CorruptError` when a gzip-wrapped file does not inflate (truncated, damaged, a CRC32 or length
@@ -118,13 +145,14 @@ synchronous.
 - Anything `load()` or `readSerializedFile()` throws: `UnsupportedError`, `CorruptError`.
 
 Loading a single loose serialized file parses its metadata to find its externals. So invalid
-metadata fails during `loadPath()`, rather than on the first access to `env.objects`.
+metadata fails during `loadPath()`, rather than on the first access to `env.objects`. With
+`onError`, it is reported at that access instead, and the file's externals are not loaded.
 
 ## API reference
 
 | Export | What |
 |---|---|
-| `loadPath(fileOrDir)` | Read a file with its externals and sidecars, or every file below a folder, and `load()` them. Returns the `Env`. |
+| `loadPath(fileOrDir, options?)` | Read a file with its externals and sidecars, or every file below a folder, and `load()` them. `options.onError` says what to do with a file that cannot be read. Returns the `Env`. |
 | `readPath(fileOrDir)` | Read the same files without loading them: `loadPath(path)` is `load(readPath(path))`. For when you also need the input files, which the `Env` does not keep. Returns `PathInput[]`. |
 | `PathInput` | One file read: its `name`, its `data` (split parts merged, gzip unwrapped) and `parts`, how many split parts it was merged from (0 when it is not split). |
 
@@ -135,7 +163,8 @@ Full JSDoc is in the bundled `index.d.ts`.
 - Looking up a bundle node's externals on disk. Automatic external lookup applies to loose
   serialized files only. Pass all dependency bundles to `load()`, or pass their folder to
   `loadPath()`.
-- Streaming, or reading a large `.resS` in pieces: every file is read into memory whole.
+- Streaming, or reading a large `.resS` in pieces: every file is read into memory whole, and one
+  of 2 GiB or more is refused.
 - Browsers. Use `unity-asset-reader`'s `load()` with the bytes of a `File` or `fetch` response.
 
 ## How it is tested
