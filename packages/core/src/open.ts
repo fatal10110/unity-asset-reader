@@ -107,8 +107,8 @@ declare const fetch: ((input: string | RequestLike) => Promise<ResponseLike>) | 
  * @param options a `fetch` of your own and {@link LoadOptions} passed to `load()`
  * @returns the `Env` that `load()` returns for the files
  * @throws {Error} when a response is not OK (its status outside 200-299),
- *   naming the URL and the status; and a failed `fetch`'s own error, its
- *   message prefixed with the URL
+ *   naming the URL and the status; and a `fetch` `TypeError`, its message
+ *   prefixed with the URL (other fetch errors are rethrown untouched)
  * @throws {TypeError} when a source is none of the above, or a URL is given
  *   and there is neither `options.fetch` nor a global `fetch`; both whatever
  *   `options.onError` is, which covers every other failure of one source
@@ -252,7 +252,20 @@ async function fetched(
   try {
     response = await fetchFn(input);
   } catch (error) {
-    if (error instanceof Error) error.message = `${href}: ${error.message}`;
+    // Wrap only a `TypeError`: a DOMException (`AbortError`, `TimeoutError`)
+    // has a getter-only `message`, so assigning to it throws in strict mode
+    // and silently does nothing in sloppy mode. Aborts, timeouts and callers'
+    // own error classes are rethrown untouched.
+    if (error instanceof TypeError) {
+      const wrapped = new TypeError(`${href}: ${error.message}`);
+      Object.defineProperty(wrapped, "cause", {
+        value: error,
+        enumerable: false,
+        writable: true,
+        configurable: true,
+      });
+      throw wrapped;
+    }
     throw error;
   }
   return fromResponse(response, url, href);

@@ -135,9 +135,73 @@ test("a non-OK response throws, naming the URL and the status", async () => {
 
 test("a failed fetch names the URL", async () => {
   // Nothing listens on port 1.
-  await assert.rejects(open("http://127.0.0.1:1/a.bundle"), {
-    message: /^http:\/\/127\.0\.0\.1:1\/a\.bundle: /,
+  await assert.rejects(open("http://127.0.0.1:1/a.bundle"), (error: unknown) => {
+    assert.ok(error instanceof TypeError);
+    assert.match(error.message, /^http:\/\/127\.0\.0\.1:1\/a\.bundle: /);
+    assert.ok((error as { cause?: unknown }).cause instanceof TypeError);
+    return true;
   });
+});
+
+test("an aborted or timed-out fetch is rethrown untouched", async () => {
+  const url = `${base}/bundles/texture.bundle`;
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(
+    open(url, {
+      fetch: (input) => fetch(input as string, { signal: controller.signal }),
+    }),
+    (error: unknown) => {
+      assert.ok(error instanceof DOMException);
+      assert.equal(error.name, "AbortError");
+      assert.doesNotMatch(error.message, /^http:/);
+      assert.equal((error as { cause?: unknown }).cause, undefined);
+      return true;
+    },
+  );
+
+  for (const name of ["AbortError", "TimeoutError"]) {
+    const original = new DOMException("The operation ended.", name);
+    await assert.rejects(
+      open(url, { fetch: () => Promise.reject(original) }),
+      (error: unknown) => {
+        assert.strictEqual(error, original);
+        assert.equal(error.name, name);
+        assert.equal(error.message, "The operation ended.");
+        return true;
+      },
+    );
+  }
+});
+
+test("a custom fetch error class is rethrown untouched, a TypeError is wrapped", async () => {
+  class HttpError extends Error {
+    readonly status = 403;
+  }
+  const httpError = new HttpError("Forbidden");
+  await assert.rejects(
+    open(`${base}/bundles/texture.bundle`, { fetch: () => Promise.reject(httpError) }),
+    (error: unknown) => {
+      assert.strictEqual(error, httpError);
+      assert.ok(error instanceof HttpError);
+      assert.equal((error as HttpError).status, 403);
+      assert.equal(error.message, "Forbidden");
+      assert.equal((error as { cause?: unknown }).cause, undefined);
+      return true;
+    },
+  );
+
+  const typeError = new TypeError("fetch failed");
+  await assert.rejects(
+    open(`${base}/bundles/texture.bundle`, { fetch: () => Promise.reject(typeError) }),
+    (error: unknown) => {
+      assert.ok(error instanceof TypeError);
+      assert.notStrictEqual(error, typeError);
+      assert.equal(error.message, `${base}/bundles/texture.bundle: fetch failed`);
+      assert.strictEqual((error as { cause?: unknown }).cause, typeError);
+      return true;
+    },
+  );
 });
 
 test("options.fetch is used instead of the global fetch", async () => {
