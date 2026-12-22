@@ -1151,8 +1151,10 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
   and returned garbage pixels.
 - **Concurrent first calls load the module once** (#387). Each one loaded its own copy, and one
   that failed unloaded the module another had loaded.
-- **Illegal ASTC blocks decode to magenta**, the format's error colour (#426). Their pixels
-  depended on the blocks decoded before them. Valid blocks decode as before.
+- **Illegal ASTC blocks decode to magenta**, the format's error colour (#426). The pixels of
+  many depended on the blocks decoded before them. A one-colour (void-extent) block with a
+  reserved bit clear or invalid extent coordinates used to decode to its colour, and is magenta
+  now too. Valid blocks decode as before.
 - **A failed `initialize()` no longer ends the Node.js process** (#415). The glue raised an
   unhandled rejection next to the one the caller catches; now the caller can go on and retry.
 - **The WASM bindings return their own copy of the output** instead of a view of freed memory, and
