@@ -389,7 +389,7 @@ interface EnvIndex {
   byName: Map<string, SerializedFileEntry[]>;
 }
 
-/** Each env {@link load} made, to its index, for {@link containerOf}. */
+/** Each env {@link load} made, to its index, for {@link containerOf} and {@link sourceOf}. */
 const envIndexes = new WeakMap<Env, () => EnvIndex>();
 
 /**
@@ -404,6 +404,20 @@ const envIndexes = new WeakMap<Env, () => EnvIndex>();
  */
 export function containerOf(env: Env, object: ObjectReader): number | undefined {
   return envIndexes.get(env)?.().sourceOf.get(object)?.container;
+}
+
+/**
+ * Where `object`'s file was found in `env`, as error messages have it: the
+ * containers it came out of, outermost first, then the file, joined by `": "`.
+ * Internal: not exported from the package.
+ *
+ * @param env an env made by {@link load}
+ * @param object one of `env.objects`
+ * @returns `undefined` when `env` was not made by {@link load} or did not
+ *   load `object`
+ */
+export function sourceOf(env: Env, object: ObjectReader): string | undefined {
+  return envIndexes.get(env)?.().sourceOf.get(object)?.source;
 }
 
 /**

@@ -288,6 +288,19 @@ for (const e of diff(load(oldFiles), load(newFiles))) {
 - **`sizeDelta`:** the object plus its streamed data, new less old.
 - `before` and `after` are the two `Asset`s. Load each build with its own `load()`, with its
   `.resS` files.
+- **An asset that cannot be compared** (its `.resS` was not loaded, its data is damaged) throws,
+  and the message names its file, class and path id. To compare the rest, pass
+  [`onError`](#errors). An asset left out is in no entry, just like an unchanged one, so prefer a
+  function over `"skip"`: it tells you which assets were not compared.
+
+  ```ts
+  const entries = diff(oldEnv, newEnv, {
+    onError: ({ error }) => console.warn("not compared:", error.message),
+  });
+  ```
+
+  An `AssetBundle` object that cannot be read still throws: assets are matched by the container
+  paths it lists.
 
 ### Limit what a file may unpack to
 
@@ -400,7 +413,7 @@ read and return the rest.
 | `"skip"` | Is left out |
 | a function | Is left out, and the function is called with `{ where, error }`: the `file`, `container`, `pathId` and `part` it is, as far as they are known, and the error `"throw"` would throw |
 
-In this package `decodeMesh` takes it. `obj.read()` and `asset.data` throw for a mesh with one
+In this package `decodeMesh` and [`diff`](#compare-two-builds) take it. `obj.read()` and `asset.data` throw for a mesh with one
 submesh of lines or points; `decodeMesh` still gives its vertices and its other submeshes:
 
 ```ts
@@ -649,7 +662,7 @@ bundled `index.d.ts`, so your editor shows it on hover.
 | `ObjectData` | The union `obj.read()` returns |
 | `readTypeTree(reader)` | Read an object into a plain JS object by walking its type tree |
 | `TypeTreeObject`, `TypeTreeValue` | What `readTypeTree` returns; the JSDoc lists each Unity type's JS shape |
-| `diff(oldEnv, newEnv)` | The assets added, removed or modified between two loaded builds ([details](#compare-two-builds)) |
+| `diff(oldEnv, newEnv, options?)` | The assets added, removed or modified between two loaded builds ([details](#compare-two-builds)); `DiffOptions` is `{ onError? }` |
 | `DiffEntry` | One `diff` result: `change`, `type`, `path`, `name`, `file`, `pathId`, `before`, `after`, `sizeDelta`, and `fields` (top-level fields that differ) |
 | `ClassID`, `classIdName(id)` | Unity class ids by name (`ClassID.Texture2D === 28`), and back |
 | `Vector3`, `Quaternion`, `XForm` | Shapes read by `ObjectReader.readVector3` / `readXForm` (and by the animation readers' `float3`, `float4` and `xform` fields) |
