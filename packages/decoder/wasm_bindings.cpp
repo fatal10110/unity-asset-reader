@@ -32,15 +32,18 @@ bool validate_dimensions(uint32_t width, uint32_t height) {
 
 // Copies the JavaScript typed array into `data` in one bulk copy. False when there is no
 // array or it holds fewer than `needed` bytes: the decoders have no length parameter, so a
-// short input would be read past its end (#387).
-static bool read_input(const val& typedArray, uint64_t needed, std::vector<uint8_t>& data) {
+// short input would be read past its end (#387). `padding` zero bytes follow the copy.
+static bool read_input(const val& typedArray, uint64_t needed, std::vector<uint8_t>& data,
+                       size_t padding = 0) {
     if (typedArray.isNull() || typedArray.isUndefined()) {
         return false;
     }
-    if (typedArray["length"].as<unsigned int>() < needed) {
+    const size_t length = typedArray["length"].as<unsigned int>();
+    if (length < needed) {
         return false;
     }
-    data = convertJSArrayToNumberVector<uint8_t>(typedArray);
+    data.resize(length + padding);
+    val(typed_memory_view(length, data.data())).call<void>("set", typedArray);
     return true;
 }
 
@@ -52,9 +55,11 @@ static val copy_output(const uint8_t* data, size_t size) {
 
 // Wrapper for the block decoders. The input must hold every block of the image, blocks of
 // block_width x block_height pixels and block_bytes bytes, partial edge blocks included.
+// decode_func gets a copy it may change, with `padding` zero bytes after it.
 template<typename DecodeFunc>
 val decode_blocks(const val& typedArray, uint32_t width, uint32_t height, uint32_t block_width,
-                  uint32_t block_height, uint32_t block_bytes, DecodeFunc decode_func) {
+                  uint32_t block_height, uint32_t block_bytes, DecodeFunc decode_func,
+                  size_t padding = 0) {
     if (!validate_dimensions(width, height)) {
         return val::null();
     }
@@ -63,7 +68,7 @@ val decode_blocks(const val& typedArray, uint32_t width, uint32_t height, uint32
     const uint64_t blocks_x = (static_cast<uint64_t>(width) + block_width - 1) / block_width;
     const uint64_t blocks_y = (static_cast<uint64_t>(height) + block_height - 1) / block_height;
     std::vector<uint8_t> data;
-    if (!read_input(typedArray, blocks_x * blocks_y * block_bytes, data)) {
+    if (!read_input(typedArray, blocks_x * blocks_y * block_bytes, data, padding)) {
         return val::null();
     }
 
@@ -195,6 +200,140 @@ val decode_pvrtc_wrapper(val typedArray, uint32_t width, uint32_t height, bool i
                          });
 }
 
+// True when the format calls the 16-byte ASTC block an illegal encoding (Khronos Data Format
+// Specification, ASTC chapter, "Illegal Encodings"). The submodule only knows the reserved block
+// modes: for the rest it can read outside the block and use fields it never set, so the pixels
+// depended on the blocks decoded before (#426). The check lives here, not in the
+// submodule, which stays pinned to upstream. The fields are read as its decode_block_params does.
+static bool astc_block_is_illegal(const uint8_t* block, uint32_t block_width,
+                                  uint32_t block_height) {
+    const uint32_t mode = block[0] | block[1] << 8;
+    if ((mode & 0x1ff) == 0x1fc) {
+        // Void extent (one colour): legal when its two reserved bits are set.
+        return (mode & 0xc00) != 0xc00;
+    }
+    if ((mode & 0xf) == 0 || (mode & 0x1c3) == 0x1c0) {
+        return true;
+    }
+
+    // Block mode: weight grid size, weight range, one or two weight planes.
+    const uint32_t a = mode >> 5 & 3;
+    const uint32_t b = mode >> 7 & 3;
+    uint32_t high_precision = mode >> 9 & 1;
+    uint32_t planes = (mode >> 10 & 1) + 1;
+    uint32_t range = mode >> 4 & 1;
+    uint32_t width, height;
+    if (mode & 3) {
+        range |= (mode & 3) << 1;
+        switch (mode >> 2 & 3) {
+        case 0:
+            width = b + 4;
+            height = a + 2;
+            break;
+        case 1:
+            width = b + 8;
+            height = a + 2;
+            break;
+        case 2:
+            width = a + 2;
+            height = b + 8;
+            break;
+        default:
+            width = b & 2 ? (b & 1) + 2 : a + 2;
+            height = b & 2 ? a + 2 : (b & 1) + 6;
+        }
+    } else {
+        range |= mode >> 1 & 6;
+        switch (b) {
+        case 0:
+            width = 12;
+            height = a + 2;
+            break;
+        case 1:
+            width = a + 2;
+            height = 12;
+            break;
+        case 2:
+            // Bits 9 and 10 hold the height here.
+            width = a + 6;
+            height = (mode >> 9 & 3) + 6;
+            high_precision = 0;
+            planes = 1;
+            break;
+        default:
+            width = a & 1 ? 10 : 6;
+            height = a & 1 ? 6 : 10;
+        }
+    }
+
+    const uint32_t weights = width * height * planes;
+    if (weights > 64) {
+        return true;
+    }
+    // Weight ranges 2-7 of low, then of high precision: each weight is a number of plain bits,
+    // plus a trit (8 bits per 5 weights) or a quint (7 bits per 3 weights).
+    static const uint8_t BITS[] = {1, 0, 2, 0, 1, 3, 1, 2, 4, 2, 3, 5};
+    static const uint8_t TRITS[] = {0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0};
+    static const uint8_t QUINTS[] = {0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0};
+    const uint32_t r = range - 2 + high_precision * 6;
+    const uint32_t weight_bits = weights * BITS[r] + (weights * TRITS[r] * 8 + 4) / 5 +
+                                 (weights * QUINTS[r] * 7 + 2) / 3;
+    if (weight_bits > 96 || weight_bits < 24) {
+        return true;
+    }
+    if (width > block_width || height > block_height) {
+        return true;
+    }
+
+    // Endpoint modes: a mode of class c (its two high bits) takes 2 * (c + 1) values.
+    const uint32_t partitions = (mode >> 11 & 3) + 1;
+    uint32_t values, config_bits;
+    if (partitions == 1) {
+        values = ((block[1] >> 7 | (block[2] & 1) << 1) + 1) * 2;
+        config_bits = 17;
+    } else {
+        const uint32_t selector = block[2] >> 7 | (block[3] & 1) << 1;
+        if (selector == 0) {
+            // One mode for all partitions.
+            values = ((block[3] >> 3 & 3) + 1) * 2 * partitions;
+            config_bits = 29;
+        } else {
+            // One class bit per partition, added to the class selector - 1.
+            values = selector * 2 * partitions;
+            for (uint32_t i = 0; i < partitions; i++) {
+                values += (block[3] >> (i + 1) & 1) * 2;
+            }
+            config_bits = 25 + partitions * 3;
+        }
+    }
+    if (values > 18) {
+        return true;
+    }
+    // Less than ceil(13 * values / 5) bits would need a range below 0..5, the smallest there is.
+    const uint32_t plane_bits = planes == 2 ? 2 : 0;
+    if (config_bits + plane_bits + weight_bits + (values * 13 + 4) / 5 > 128) {
+        return true;
+    }
+    return planes == 2 && partitions == 4;
+}
+
+// The submodule's decode_astc, with every illegal block of `data` replaced by an all-zero one: a
+// reserved block mode, which it decodes to the format's error colour, magenta.
+static int decode_astc_checked(uint8_t* data, const long w, const long h, const int bw,
+                               const int bh, uint32_t* image) {
+    const long num_blocks = ((w + bw - 1) / bw) * ((h + bh - 1) / bh);
+    for (long i = 0; i < num_blocks; i++) {
+        uint8_t* block = data + i * 16;
+        if (astc_block_is_illegal(block, bw, bh)) {
+            std::memset(block, 0, 16);
+        }
+    }
+    return decode_astc(data, w, h, bw, bh, image);
+}
+
+// The submodule reads weights with 4-byte loads, up to 3 bytes past the last block.
+static const size_t ASTC_PADDING = 3;
+
 // ASTC decoder (special case with block dimensions)
 val decode_astc_wrapper(val typedArray, uint32_t width, uint32_t height, 
                         uint32_t block_width, uint32_t block_height) {
@@ -202,9 +341,11 @@ val decode_astc_wrapper(val typedArray, uint32_t width, uint32_t height,
         return val::null();
     }
     return decode_blocks(typedArray, width, height, block_width, block_height, 16,
-                         [=](const uint8_t* data, long w, long h, uint32_t* image) {
-                             return decode_astc(data, w, h, block_width, block_height, image);
-                         });
+                         [=](uint8_t* data, long w, long h, uint32_t* image) {
+                             return decode_astc_checked(data, w, h, block_width, block_height,
+                                                        image);
+                         },
+                         ASTC_PADDING);
 }
 
 // Wrapper for the Crunch unpackers. The needed size is in the file's own header, and crnd

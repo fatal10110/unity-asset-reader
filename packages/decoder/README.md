@@ -375,7 +375,8 @@ Decodes PVRTC compressed texture to BGRA.
 
 #### `decode_astc(data: Uint8Array | ArrayBuffer, width: number, height: number, blockWidth: number, blockHeight: number): Promise<Uint8Array | null>`
 
-Decodes ASTC compressed texture to BGRA.
+Decodes ASTC compressed texture to BGRA. A block the format calls illegal decodes to its error
+colour, magenta.
 
 - `blockWidth`: Block width (typically 4, 5, 6, 8, 10, or 12)
 - `blockHeight`: Block height (typically 4, 5, 6, 8, 10, or 12)
