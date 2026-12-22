@@ -38,6 +38,14 @@ versioning policy below explains when they ship in a minor version.
 
 ## unity-asset-reader
 
+### 2.0.1 - Unreleased
+
+- **`readTypeTree()` ends in a `CorruptError` on three crafted inputs** (#372) that used to hang,
+  run out of memory or overflow the call stack: a version 1 `[SerializeReference]` registry whose
+  entries take no bytes, vectors of 0-byte elements with many fields, and values nested more than
+  256 deep. An object may hold 4 values per byte of its data, plus one per type tree node, plus
+  1024.
+
 ### 2.0.0 - 2026-11-26
 
 **Breaking:** `gunzip()` and `unzlib()` are async, and `load()` refuses a gzip-wrapped file;
