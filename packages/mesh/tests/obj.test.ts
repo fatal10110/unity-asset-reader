@@ -274,3 +274,30 @@ test("index counts past the decoded triangles are refused (CorruptError)", () =>
   assert.throws(() => meshToObj(mesh), (error: unknown) =>
     error instanceof CorruptError && error.message.includes("submesh 0: faces 0 to 2"));
 });
+
+test("a submesh decodeMesh left out is an empty group, the others keep their faces", () => {
+  const mesh = {
+    ...BASE,
+    m_SubMeshes: [
+      subMesh(GfxPrimitiveType.Triangles, 3),
+      subMesh(GfxPrimitiveType.Lines, 6),
+      // Left out for its indices, not its topology.
+      subMesh(GfxPrimitiveType.Quads, 4),
+      subMesh(GfxPrimitiveType.Triangles, 3),
+    ],
+    indices: [
+      Uint32Array.of(0, 1, 2),
+      new Uint32Array(0),
+      new Uint32Array(0),
+      Uint32Array.of(1, 2, 0),
+    ],
+  };
+  assert.deepEqual(lines(meshToObj(mesh)).slice(4), [
+    "g tri_0",
+    "f 3/3/3 2/2/2 1/1/1",
+    "g tri_1",
+    "g tri_2",
+    "g tri_3",
+    "f 1/1/1 3/3/3 2/2/2",
+  ]);
+});
