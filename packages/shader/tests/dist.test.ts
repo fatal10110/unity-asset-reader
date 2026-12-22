@@ -15,12 +15,14 @@ test("emits dist/index.mjs, dist/index.cjs and dist/index.d.ts", () => {
   }
 });
 
-test("the ESM entry point exports shaderToText via import()", async () => {
-  assert.equal(typeof (await import(dist("index.mjs"))).shaderToText, "function");
+test("the ESM entry point exports shaderToText and shaderPrograms via import()", async () => {
+  const names = Object.keys(await import(dist("index.mjs"))).sort();
+  assert.deepEqual(names, ["shaderPrograms", "shaderToText"]);
 });
 
-test("the CJS entry point exports shaderToText via require()", () => {
-  assert.equal(typeof require(dist("index.cjs")).shaderToText, "function");
+test("the CJS entry point exports shaderToText and shaderPrograms via require()", () => {
+  const names = Object.keys(require(dist("index.cjs"))).sort();
+  assert.deepEqual(names, ["shaderPrograms", "shaderToText"]);
 });
 
 test("the published tarball holds dist, LICENSE, LICENSE-BSD, NOTICE and README only", () => {

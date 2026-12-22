@@ -1,8 +1,9 @@
 # unity-asset-reader-shader
 
 See what is inside a Unity `Shader`. `shaderToText()` turns a shader into readable text: the text
-[AssetStudio](https://github.com/Razviar/assetstudio) exports for it, byte for byte. It is an
-add-on for
+[AssetStudio](https://github.com/Razviar/assetstudio) exports for it, byte for byte.
+`shaderPrograms()` lists its compiled programs one by one, with their keywords, source and bytes.
+It is an add-on for
 [`unity-asset-reader`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md),
 in pure TypeScript and synchronous. It runs anywhere `unity-asset-reader` does: browsers,
 Workers, Node.js.
@@ -41,8 +42,8 @@ for (const asset of env.assets("Shader")) {
 }
 ```
 
-`shaderToText` takes what `obj.read()` gives for a `Shader` (Unity's field names), not
-`asset.data`.
+Both functions take what `obj.read()` gives for a `Shader` (Unity's field names), or the reader
+itself (`asset.reader`), not `asset.data`.
 
 ## Common tasks
 
@@ -58,23 +59,66 @@ const text = shaderToText(asset.reader.read());
 writeFileSync(`${asset.name.replaceAll("/", "_")}.shader`, text);
 ```
 
-### Skip shaders that cannot be converted
+### Leave out what cannot be converted
 
-Direct3D programs, among others, throw `UnsupportedError` (see [Limitations](#limitations)).
-Catch it to keep going through a bundle.
+Direct3D programs, among others, throw `UnsupportedError` (see [Limitations](#limitations)). With
+`onError`, only the program or property that fails is left out,
+and the rest of the shader is written:
+
+- `"throw"`, the default: throw its error;
+- `"skip"`: leave it out;
+- a function: leave it out, and call the function with `{ where, error }`.
 
 ```js
-import { UnsupportedError } from "unity-asset-reader";
-
 for (const asset of env.assets("Shader")) {
-  try {
-    console.log(shaderToText(asset.reader.read()));
-  } catch (error) {
-    if (!(error instanceof UnsupportedError)) throw error;
-    console.warn(`${asset.name}: ${error.message}`);
+  const text = shaderToText(asset.reader, {
+    onError: ({ where, error }) => {
+      // where.part: { kind: "program" or "property", index }
+      console.warn(`${asset.name}: ${where.part.kind} ${where.part.index}: ${error.message}`);
+    },
+  });
+}
+```
+
+A program's `index` is its index in what `shaderPrograms()` returns; a property's, in
+`m_ParsedForm.m_PropInfo.m_Props`. `where` also has the object's `file` and `pathId` when
+`shaderToText` is given `asset.reader`, not what `read()` returns.
+
+### Get the compiled programs
+
+`shaderPrograms()` returns one entry per program the text has, in the same order. It does not
+throw for a program it cannot turn into text: that one has an `error` in place of `text`.
+
+```js
+import { shaderPrograms } from "unity-asset-reader-shader";
+
+for (const program of shaderPrograms(asset.reader)) {
+  console.log(program.platform, program.stage, program.keywords); // "gles3" "vp" ["INSTANCING_ON"]
+  if (program.error) {
+    console.warn(program.type, program.error.message); // "DX11VertexSM40": Direct3D bytecode
+    // program.code still has its bytes
+  } else {
+    console.log(program.text); // GLSL or Metal source, or SPIR-V disassembly
+  }
+  for (const module of program.spirv ?? []) {
+    // Vulkan: each SPIR-V module, a Uint8Array
   }
 }
 ```
+
+| Field | What |
+|---|---|
+| `subShader`, `pass` | Indexes in `m_ParsedForm.m_SubShaders` and its `m_Passes`. |
+| `stage` | `vp`, `fp`, `gp`, `hp`, `dp` or `rtp`, as in the text. |
+| `platform` | The graphics API, as in the text: `gles3`, `vulkan`, `metal`, `d3d11`, ... |
+| `tier` | Unity's hardware tier. |
+| `type` | Unity's program type: `GLES3`, `SPIRV`, `DX11VertexSM40`, ... |
+| `kind` | `glsl`, `metal`, `spirv`, `direct3d`, `console` or `other`. |
+| `keywords`, `localKeywords` | The variant's keywords. |
+| `code` | The program's bytes, as Unity stores them. Absent when they are damaged. |
+| `text` | The source, or the disassembly for SPIR-V. Absent when there is an `error`. |
+| `spirv` | For SPIR-V, the decoded modules. Unity 2019.4 stores a pass's modules with its `vp` program and leaves `fp` empty. |
+| `error` | Why there is no `text`. |
 
 ## What the text holds
 
@@ -124,13 +168,17 @@ without `hw_tierNN`. Their parameters are not written.
 
 | Export | What |
 |---|---|
-| `shaderToText(shader)` | A `Shader` as the inspection text AssetStudio exports. |
+| `shaderToText(shader, options?)` | A `Shader` as the inspection text AssetStudio exports. |
+| `ShaderToTextOptions` | Its options: `onError`, core's `OnError`. |
+| `shaderPrograms(shader)` | The shader's compiled programs, one by one. |
+| `ShaderProgram`, `ShaderProgramKind`, `ShaderStage` | One program, as [above](#get-the-compiled-programs), and the types of its `kind` and `stage`. |
 
 Full JSDoc is in the bundled `index.d.ts`.
 
 ## Limitations
 
-`shaderToText` throws `UnsupportedError` for:
+`shaderToText` throws `UnsupportedError`, unless [`onError`](#leave-out-what-cannot-be-converted)
+says otherwise, for:
 
 - A Direct3D program (DX9, DX10 level 9, DX11). AssetStudio turns them into text with Windows'
   D3DCompiler or HLSLDecompiler, which do not run here.
@@ -144,9 +192,12 @@ The parameters of `m_PlayerSubPrograms` variants are not written (see
 
 - `UnsupportedError`: the cases in [Limitations](#limitations).
 - `CorruptError` when a platform's part of the blob does not decompress to its size, or a
-  program's entry or bytes run past it.
+  program's entry or bytes run past it. The first throws whatever `onError` is, and from
+  `shaderPrograms` too: it is not one program's failure.
+- `TypeError` for an `onError` that is not `"throw"`, `"skip"` or a function.
 - A Vulkan program that cannot be disassembled throws nothing: its text is a
-  `// disassembly error <message>` line, as in AssetStudio. That includes one that would expand
+  `// disassembly error <message>` line, as in AssetStudio, and `shaderPrograms` gives it an
+  `error` named `DisassemblyError`. That includes one that would expand
   beyond any real program: a decoded size over 8 times the encoded bytes, types nested more than
   1024 deep, or a stage's text of more than 1,048,576 characters plus 64 per byte of SPIR-V, or
   of more than 67,108,864 whatever its size.
