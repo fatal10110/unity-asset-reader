@@ -52,12 +52,16 @@ async function rejectsCorrupt(
   size: number,
   note?: string,
 ): Promise<void> {
-  await assert.rejects(promise, (error: unknown) => {
-    assert.ok(error instanceof CorruptError, note);
-    const expected = `^${format} stream of ${size} bytes failed to inflate: .+`;
-    assert.match(error.message, new RegExp(expected));
-    return true;
-  }, note);
+  await assert.rejects(
+    promise,
+    (error: unknown) => {
+      assert.ok(error instanceof CorruptError, note);
+      const expected = `^${format} stream of ${size} bytes failed to inflate: .+`;
+      assert.match(error.message, new RegExp(expected));
+      return true;
+    },
+    note,
+  );
 }
 
 for (const [name, data] of VECTORS) {
@@ -171,7 +175,10 @@ test("unzlib never mixes bytes after the end of the stream into its output", asy
     output = await unzlib(append(full, 1, 2, 3));
   } catch (error) {
     assert.ok(error instanceof CorruptError);
-    assert.match(error.message, new RegExp(`^zlib stream of ${full.length + 3} bytes failed to inflate: .+`));
+    assert.match(
+      error.message,
+      new RegExp(`^zlib stream of ${full.length + 3} bytes failed to inflate: .+`),
+    );
   }
   if (output !== undefined) assert.deepStrictEqual(output, payload);
 });

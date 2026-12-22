@@ -1,11 +1,7 @@
 // Ported from AssetStudio/BundleFile.cs (MIT, © Perfare / RazTools / Razviar)
 // Ported from UnityPy/files/BundleFile.py (MIT, © K0lb3)
 
-import {
-  DEFAULT_MAX_DECOMPRESSED_BYTES,
-  spend,
-  type Budget,
-} from "../codec/budget.js";
+import { DEFAULT_MAX_DECOMPRESSED_BYTES, spend, type Budget } from "../codec/budget.js";
 import { checkLz4Size, decompressLz4 } from "../codec/lz4.js";
 import { LZMA_HEADER_SIZE, LZMA_PROPS_SIZE, lzmaDecompress } from "../codec/lzma.js";
 import { CorruptError, UnsupportedError } from "../errors.js";
@@ -173,10 +169,7 @@ interface DirectoryNode {
 type UnityVersion = readonly [major: number, minor: number, build: number];
 
 /** The four fields every container spells the same way, before they diverge. */
-type HeaderStart = Pick<
-  BundleHeader,
-  "signature" | "version" | "unityVersion" | "unityRevision"
->;
+type HeaderStart = Pick<BundleHeader, "signature" | "version" | "unityVersion" | "unityRevision">;
 
 /**
  * Parse a Unity bundle into its files.
@@ -349,11 +342,7 @@ function readStrippedPadded(
  * codec field, the directory sits inside the payload rather than in its own
  * blocks info, and its nodes are written path-first with 32-bit offsets.
  */
-function readLegacyBundle(
-  reader: BinaryReader,
-  base: HeaderStart,
-  budget: Budget,
-): BundleFile {
+function readLegacyBundle(reader: BinaryReader, base: HeaderStart, budget: Budget): BundleFile {
   // Format version 4 added a hash of the uncompressed data and its CRC; both
   // are read and ignored upstream.
   if (base.version >= 4) {
@@ -394,8 +383,7 @@ function readLegacyBundle(
   const stored = reader.readBytes(compressedSize);
   // UnityRaw stores the level verbatim and UnityWeb compresses it with LZMA.
   // The signature is the whole codec selection; there is no field to read.
-  const blocksData =
-    base.signature === "UnityWeb" ? decompressLegacyLzma(stored, budget) : stored;
+  const blocksData = base.signature === "UnityWeb" ? decompressLegacyLzma(stored, budget) : stored;
 
   const info = new BinaryReader(blocksData, "big");
   const nodes: DirectoryNode[] = [];

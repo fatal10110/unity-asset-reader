@@ -144,7 +144,11 @@ function cutSubMeshes(
 }
 
 /** The lower left half of the image, as a triangle. */
-const HALF: [number, number][] = [[0, 0], [4, 0], [0, 4]];
+const HALF: [number, number][] = [
+  [0, 0],
+  [4, 0],
+  [0, 4],
+];
 
 test("many sub-meshes over one index range throw CorruptError", () => {
   // The issue's input: it ran out of a 2 GB heap.

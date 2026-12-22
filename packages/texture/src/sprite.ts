@@ -99,10 +99,8 @@ export interface PackedSprite {
  * The fields of a sprite that cutting it reads: a Sprite's own, or what a
  * 6000.6 atlas holds of a packed sprite under the same names. Internal.
  */
-export interface SpriteShape extends Pick<
-  Sprite,
-  "m_Name" | "m_Rect" | "m_Pivot" | "m_Border" | "m_PixelsToUnits"
-> {
+export interface SpriteShape
+  extends Pick<Sprite, "m_Name" | "m_Rect" | "m_Pivot" | "m_Border" | "m_PixelsToUnits"> {
   /** The mesh, for `tightMesh`. */
   m_RD: Pick<
     SpriteRenderData,
@@ -426,8 +424,7 @@ function locatePacked(packed: PackedSprite, env: Env): SpriteLocation {
     );
   }
   const data = atlasObj.read<SpriteAtlas>();
-  const what =
-    `packed sprite "${packed.name}" of atlas "${data.m_Name}" (path id ${atlasObj.pathId})`;
+  const what = `packed sprite "${packed.name}" of atlas "${data.m_Name}" (path id ${atlasObj.pathId})`;
   const entry = data.m_RenderDataMap[packed.index]?.[1];
   const instance = entry?.["*spriteInstanceData"];
   if (!entry || !instance) {
@@ -1061,7 +1058,11 @@ function fillTriangle(mask: Uint8Array, width: number, height: number, corners: 
   if (near(a, c) || collinear(a, b, c) || collinear(b, c, a)) return;
   // Clockwise in y-down terms (a positive shoelace sum), as ImageSharp orders a lone ring.
   let sum = 0;
-  for (const [p, q] of [[a, b], [b, c], [c, a]] as const) {
+  for (const [p, q] of [
+    [a, b],
+    [b, c],
+    [c, a],
+  ] as const) {
     sum = f32(sum + f32(f32(p[0] * q[1]) - f32(q[0] * p[1])));
   }
   if (sum < 0) [b, c] = [c, b];
@@ -1146,10 +1147,30 @@ function scanEdges(ring: Point[]): ScanEdge[] {
   });
   // [emit at the end of the incoming edge, at the start of the outgoing one], by kinds.
   const EMITS = [
-    [[0, 1], [1, 1], [2, 0], [1, 0]],
-    [[1, 1], [0, 1], [1, 0], [2, 0]],
-    [[0, 1], [0, 2], [0, 0], [0, 0]],
-    [[0, 2], [0, 1], [0, 0], [0, 0]],
+    [
+      [0, 1],
+      [1, 1],
+      [2, 0],
+      [1, 0],
+    ],
+    [
+      [1, 1],
+      [0, 1],
+      [1, 0],
+      [2, 0],
+    ],
+    [
+      [0, 1],
+      [0, 2],
+      [0, 0],
+      [0, 0],
+    ],
+    [
+      [0, 2],
+      [0, 1],
+      [0, 0],
+      [0, 0],
+    ],
   ];
   const start = new Array<number>(n).fill(0);
   const end = new Array<number>(n).fill(0);

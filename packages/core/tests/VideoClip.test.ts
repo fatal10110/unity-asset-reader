@@ -13,7 +13,7 @@ import {
   type VideoClipData,
 } from "../src/classes/VideoClip.js";
 import { load, type LoadedFile } from "../src/env.js";
-import { CorruptError, ResourceNotFoundError, UnsupportedError } from "../src/errors.js";
+import { CorruptError, ResourceNotFoundError, type UnsupportedError } from "../src/errors.js";
 import { BuildTarget } from "../src/serialized/BuildTarget.js";
 import { ClassID } from "../src/serialized/ClassID.js";
 import { ObjectReader } from "../src/serialized/ObjectReader.js";
@@ -86,10 +86,14 @@ test("the VideoClip checks cover formats 21 and 22, typed, notypetree and versio
       seen.add(`${formatVersion} ${kind}`);
     }
   }
-  assert.deepEqual(
-    [...seen].sort(),
-    ["21 notypetree", "21 stripped", "21 typed", "22 notypetree", "22 stripped", "22 typed"],
-  );
+  assert.deepEqual([...seen].sort(), [
+    "21 notypetree",
+    "21 stripped",
+    "21 typed",
+    "22 notypetree",
+    "22 stripped",
+    "22 typed",
+  ]);
 });
 
 /** The one VideoClip of a fixture. */
@@ -264,8 +268,11 @@ test("an editor file (NoTarget): the EditorExtension header, then the VideoClip 
 
 const STRIPPED: UnityVersion = [0, 0, 0, 0];
 
-test('Unity "0.0.0": format 22 has 2020.1\'s layout, format 21 2019.2\'s', () => {
-  for (const [format, layout] of [[22, L2020_1], [21, L2019_2]] as const) {
+test("Unity \"0.0.0\": format 22 has 2020.1's layout, format 21 2019.2's", () => {
+  for (const [format, layout] of [
+    [22, L2020_1],
+    [21, L2019_2],
+  ] as const) {
     const { bytes, expected } = build(layout);
     const clip = readVideoClip(readerOf(FROM, bytes, { unity: STRIPPED, text: "0.0.0", format }));
     assert.deepEqual(clip, expected, `format ${format}`);
@@ -351,7 +358,10 @@ test("m_ExternalResources.m_Offset and m_Size throw CorruptError from 2^53", () 
   // The object ends with m_Offset, m_Size (8 bytes each) and two bools.
   const at = bytes.length - 2 - 16;
   assert.equal(new DataView(bytes.buffer).getBigUint64(at, true), 96n);
-  for (const [field, offset] of [["m_Offset", at], ["m_Size", at + 8]] as const) {
+  for (const [field, offset] of [
+    ["m_Offset", at],
+    ["m_Size", at + 8],
+  ] as const) {
     const copy = bytes.slice();
     const view = new DataView(copy.buffer);
     view.setBigUint64(offset, 2n ** 53n - 1n, true);

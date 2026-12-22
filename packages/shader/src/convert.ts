@@ -364,7 +364,10 @@ function partText(
 }
 
 /** One variant to write: a blob index, the program type and the hardware tier. */
-type Variant = Pick<SerializedSubProgram, "m_BlobIndex" | "m_GpuProgramType" | "m_ShaderHardwareTier">;
+type Variant = Pick<
+  SerializedSubProgram,
+  "m_BlobIndex" | "m_GpuProgramType" | "m_ShaderHardwareTier"
+>;
 
 /**
  * A stage's variants: those of `m_SubPrograms`, then each distinct blob index

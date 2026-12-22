@@ -346,7 +346,9 @@ test("format 15: big-endian blob tree, script index and stripped byte on the obj
   assert.equal(obj!.classId, 114);
   assert.equal(obj!.stripped, 1);
   assert.equal(obj!.serializedType, type);
-  assert.deepEqual(sf.scriptTypes, [{ localSerializedFileIndex: 0, localIdentifierInFile: 11400n }]);
+  assert.deepEqual(sf.scriptTypes, [
+    { localSerializedFileIndex: 0, localIdentifierInFile: 11400n },
+  ]);
 });
 
 test("format 15: an object gets the first type of its class id, or null without one", () => {
@@ -358,7 +360,14 @@ test("format 15: an object gets the first type of its class id, or null without 
   for (const classId of [49, 28, 49]) w.i32(classId).raw(new Uint8Array(16));
   w.i32(3).align();
   for (const [i, classId] of [28, 49, 83].entries()) {
-    w.i64(BigInt(i + 1)).u32(0).u32(0).i32(classId).u16(classId).i16(-1).u8(0).align();
+    w.i64(BigInt(i + 1))
+      .u32(0)
+      .u32(0)
+      .i32(classId)
+      .u16(classId)
+      .i16(-1)
+      .u8(0)
+      .align();
   }
   w.i32(0).i32(0).str(""); // no script types, no externals
 
@@ -389,7 +398,11 @@ test("throws CorruptError on a count larger than the bytes left", () => {
   meta.i32(0).i32(0).i32(3); // no types, no objects, three externals
   const metadata = meta.done();
   const w = new Writer(false);
-  w.u32(metadata.length).u32(16 + metadata.length).u32(3).u32(16).raw(metadata);
+  w.u32(metadata.length)
+    .u32(16 + metadata.length)
+    .u32(3)
+    .u32(16)
+    .raw(metadata);
   assert.throws(
     () => readSerializedFile(w.done()),
     (e) => e instanceof CorruptError && /external count 3/.test(e.message),
@@ -420,7 +433,11 @@ test("format 6 names no build type until setUnityVersion gives it one", () => {
   meta.i32(0).i32(0).i32(0).str(""); // no types, objects or externals; user info
   const metadata = meta.done();
   const w = new Writer(false);
-  w.u32(metadata.length).u32(16 + metadata.length).u32(6).u32(16).raw(metadata);
+  w.u32(metadata.length)
+    .u32(16 + metadata.length)
+    .u32(6)
+    .u32(16)
+    .raw(metadata);
   const sf = readSerializedFile(w.done());
   assert.equal(sf.unityVersion, "2.5.0f5");
   assert.deepEqual(sf.version, [0, 0, 0, 0]);

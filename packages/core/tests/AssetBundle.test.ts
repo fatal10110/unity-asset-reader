@@ -185,10 +185,12 @@ for (const name of [...TYPED, ...NO_TYPE_TREE]) {
 test("the version-stripped fixtures record no version, and cover both stripped editors", () => {
   // Their AssetBundles go through the typed checks above: read() equals the
   // oracle's dump and readTypeTree(), the 2017.3+ layout picked by the bytes.
-  assert.deepEqual(
-    [...new Set(VERSION_STRIPPED.map((n) => n.split("/")[1]))].sort(),
-    ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1", "6000.3.26f1"],
-  );
+  assert.deepEqual([...new Set(VERSION_STRIPPED.map((n) => n.split("/")[1]))].sort(), [
+    "2019.4.41f2",
+    "2020.3.30f1",
+    "6000.3.25f1",
+    "6000.3.26f1",
+  ]);
   for (const name of VERSION_STRIPPED) {
     const [reader, ...more] = bundlesOf(loadName(name));
     assert.ok(reader && more.length === 0);
@@ -256,8 +258,9 @@ const U6000: UnityVersion = [6000, 3, 25, 1];
  * field; editor files add the `EditorExtension` fields in front of `m_Name`.
  */
 const HEAD = ["str m_Name", "pptrs m_PreloadTable", "container m_Container", "info m_MainAsset"];
-const V5_TAIL = ["str m_AssetBundleName", "strs m_Dependencies"]
-  .concat("bool m_IsStreamedSceneAssetBundle");
+const V5_TAIL = ["str m_AssetBundleName", "strs m_Dependencies"].concat(
+  "bool m_IsStreamedSceneAssetBundle",
+);
 const L3_4 = [...HEAD, "scripts m_ScriptCompatibility"];
 const L3_5 = [...L3_4, "classVersions m_ClassCompatibility"];
 const L4_2 = [...L3_5, "u32 m_RuntimeCompatibility"];
@@ -520,7 +523,10 @@ function containerPathAt(bytes: Uint8Array): number {
   return nameEnd + 4 + preloadCount * 12 + 4;
 }
 
-for (const [what, length] of [["negative", -1], ["past the end", 0x7fff_ffff]] as const) {
+for (const [what, length] of [
+  ["negative", -1],
+  ["past the end", 0x7fff_ffff],
+] as const) {
   test(`a container path length ${what} throws CorruptError, not ""`, () => {
     const copy = bundleObject().bytes.slice();
     const at = containerPathAt(copy);

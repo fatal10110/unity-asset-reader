@@ -123,24 +123,45 @@ test("PCM8 and PCM32 are copied at 8 and 32 bits", () => {
   const data = Uint8Array.from({ length: 32 }, (_, i) => 0x80 + i);
   const pcm8 = fsb5ToWav(single(Fsb5Codec.PCM8, { sampleCount: 3, data }));
   assert.deepEqual(header(pcm8), {
-    riff: "RIFF", riffSize: 39, wave: "WAVEfmt ", fmtSize: 16, format: 1, channels: 1,
-    rate: 22050, byteRate: 22050, blockAlign: 1, bits: 8, data: "data", dataSize: 3,
+    riff: "RIFF",
+    riffSize: 39,
+    wave: "WAVEfmt ",
+    fmtSize: 16,
+    format: 1,
+    channels: 1,
+    rate: 22050,
+    byteRate: 22050,
+    blockAlign: 1,
+    bits: 8,
+    data: "data",
+    dataSize: 3,
   });
   assert.deepEqual([...pcm8.subarray(44)], [0x80, 0x81, 0x82]);
 
-  const pcm32 = fsb5ToWav(
-    single(Fsb5Codec.PCM32, { channelBits: 1, sampleCount: 2, data }),
-  );
+  const pcm32 = fsb5ToWav(single(Fsb5Codec.PCM32, { channelBits: 1, sampleCount: 2, data }));
   assert.deepEqual(header(pcm32), {
-    riff: "RIFF", riffSize: 52, wave: "WAVEfmt ", fmtSize: 16, format: 1, channels: 2,
-    rate: 22050, byteRate: 176400, blockAlign: 8, bits: 32, data: "data", dataSize: 16,
+    riff: "RIFF",
+    riffSize: 52,
+    wave: "WAVEfmt ",
+    fmtSize: 16,
+    format: 1,
+    channels: 2,
+    rate: 22050,
+    byteRate: 176400,
+    blockAlign: 8,
+    bits: 32,
+    data: "data",
+    dataSize: 16,
   });
   assert.deepEqual([...pcm32.subarray(44)], [...data.subarray(0, 16)]);
 });
 
 test("PCM data shorter than its frames is corrupt", () => {
   const bytes = single(Fsb5Codec.PCM16, { sampleCount: 17, data: new Uint8Array(32) });
-  assert.throws(() => fsb5ToWav(bytes), /PCM sample of 17 frames needs 34 bytes of data but has 32/);
+  assert.throws(
+    () => fsb5ToWav(bytes),
+    /PCM sample of 17 frames needs 34 bytes of data but has 32/,
+  );
 });
 
 test("other codecs are refused with their name", () => {
@@ -157,7 +178,9 @@ test("a bank without samples, or with 0 channels, is corrupt", () => {
   assert.throws(() => fsb5ToWav(bank({ codec: Fsb5Codec.PCM16, samples: [] })), /has no sample/);
   const silent = bank({
     codec: Fsb5Codec.PCM16,
-    samples: [{ sampleCount: 1, chunks: [{ type: 1, body: Uint8Array.of(0) }], data: new Uint8Array(4) }],
+    samples: [
+      { sampleCount: 1, chunks: [{ type: 1, body: Uint8Array.of(0) }], data: new Uint8Array(4) },
+    ],
   });
   assert.throws(() => fsb5ToWav(silent), CorruptError);
 });
@@ -170,9 +193,7 @@ test("IMAADPCM mono: header sample, then nibbles low first, frame by frame", () 
   const data = new Uint8Array(0x48);
   data.set([0xe8, 0x03, 10, 0, 0x87, 0x03]); // frame 0: hist 1000, index 10; nibbles 7, 8, 3
   data.set([0xfe, 0xff, 0, 0, 0x0c], 0x24); // frame 1: hist -2, index 0; nibble 12
-  const wav = fsb5ToWav(
-    single(Fsb5Codec.IMAADPCM, { frequencyId: 8, sampleCount: 66, data }),
-  );
+  const wav = fsb5ToWav(single(Fsb5Codec.IMAADPCM, { frequencyId: 8, sampleCount: 66, data }));
   assert.equal(header(wav).bits, 16);
   assert.equal(header(wav).dataSize, 132);
   const pcm = samples16(wav);
@@ -198,9 +219,7 @@ test("IMAADPCM stereo: two headers, then 4-byte nibble groups per channel in tur
   data.set([100, 0, 0, 0, 0x9c, 0xff, 0, 0]); // left hist 100, right hist -100, index 0
   data[8] = 0x21; // left nibbles 1, 2
   data[12] = 0x94; // right nibbles 4, 9
-  const wav = fsb5ToWav(
-    single(Fsb5Codec.IMAADPCM, { channelBits: 1, sampleCount: 3, data }),
-  );
+  const wav = fsb5ToWav(single(Fsb5Codec.IMAADPCM, { channelBits: 1, sampleCount: 3, data }));
   assert.equal(header(wav).channels, 2);
   // left, step 7: nibble 1 = 0 + 1 -> 101 (index 0); nibble 2 = 0 + 3 -> 104
   // right, step 7: nibble 4 = 0 + 7 -> -93 (index 2, step 9); nibble 9 = -(1 + 2) -> -96
@@ -226,7 +245,10 @@ test("IMAADPCM of six channels takes FMOD's multichannel layout; short data is c
   const second = [101, -197, 304, -393, 508, -590];
   assert.deepEqual(samples16(fsb5ToWav(six)), [...first, ...second]);
   const short = single(Fsb5Codec.IMAADPCM, { sampleCount: 65, data: new Uint8Array(0x24) });
-  assert.throws(() => fsb5ToWav(short), /IMAADPCM sample of 65 frames needs 72 bytes of data but has 64/);
+  assert.throws(
+    () => fsb5ToWav(short),
+    /IMAADPCM sample of 65 frames needs 72 bytes of data but has 64/,
+  );
 });
 
 /** A one-channel DSPCOEFF chunk: coefficient pair 1 is (2048, -1024), the rest 0. */
@@ -238,9 +260,7 @@ const DSPCOEFF = {
 test("GCADPCM mono: predictor and scale byte, then nibbles high first", () => {
   // Header 0x12: coefficient pair 1, scale 1 << 2 = 4. Nibbles 3, -1, 7.
   const data = Uint8Array.of(0x12, 0x3f, 0x70, 0, 0, 0, 0, 0);
-  const wav = fsb5ToWav(
-    single(Fsb5Codec.GCADPCM, { sampleCount: 3, chunks: [DSPCOEFF], data }),
-  );
+  const wav = fsb5ToWav(single(Fsb5Codec.GCADPCM, { sampleCount: 3, chunks: [DSPCOEFF], data }));
   // (3*4 << 11) + 1024 + 2048*0 - 1024*0 = 25600 >> 11 = 12
   // (-1*4 << 11) + 1024 + 2048*12 - 1024*0 = 17408 >> 11 = 8
   // (7*4 << 11) + 1024 + 2048*8 - 1024*12 = 62464 >> 11 = 30
@@ -265,7 +285,10 @@ test("GCADPCM: stereo is refused; no coefficients, predictor > 7 or short data i
     codec: Fsb5Codec.GCADPCM,
     samples: [{ sampleCount: 61, chunks: [DSPCOEFF], data: new Uint8Array(32) }],
   });
-  assert.throws(() => fsb5ToWav(short), /GCADPCM sample of 61 frames needs 36 bytes of data but has 32/);
+  assert.throws(
+    () => fsb5ToWav(short),
+    /GCADPCM sample of 61 frames needs 36 bytes of data but has 32/,
+  );
 });
 
 /** An FADPCM frame: coefficient indices, shifts, hist1, hist2, then the first nibble word. */
@@ -305,7 +328,10 @@ test("FADPCM data shorter than its frames is corrupt", () => {
     codec: Fsb5Codec.FADPCM,
     samples: [{ channelBits: 1, sampleCount: 1, data: new Uint8Array(0x8c) }],
   });
-  assert.throws(() => fsb5ToWav(bytes), /FADPCM sample of 1 frames needs 280 bytes of data but has 160/);
+  assert.throws(
+    () => fsb5ToWav(bytes),
+    /FADPCM sample of 1 frames needs 280 bytes of data but has 160/,
+  );
 });
 
 test("the WAV is a new array, not a view into the bank", () => {

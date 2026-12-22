@@ -30,7 +30,8 @@ function setFormat(env: Env, asset: Asset<"Texture2D">, to: number): void {
   for (let at = 0; at + 24 <= bytes.length; at += 4) {
     // m_Width, m_Height, m_CompleteImageSize, m_MipsStripped, m_TextureFormat (2020.1+)
     const found = [0, 4, 16].map((offset) => view.getInt32(at + offset, true));
-    if (found[0] === m_Width && found[1] === m_Height && found[2] === m_TextureFormat) hits.push(at);
+    if (found[0] === m_Width && found[1] === m_Height && found[2] === m_TextureFormat)
+      hits.push(at);
   }
   assert.equal(hits.length, 1, asset.name);
   view.setInt32(hits[0]! + 16, to, true);
@@ -65,7 +66,10 @@ test("a callback gets the one broken image, and the good ones are yielded", asyn
     { where: { file: broken.file, pathId: broken.pathId }, error: thrown },
   ]);
   const ids = all.filter((a) => a !== broken).map((a) => a.pathId);
-  assert.deepStrictEqual(good.map((i) => i.pathId), ids);
+  assert.deepStrictEqual(
+    good.map((i) => i.pathId),
+    ids,
+  );
   assert.deepStrictEqual(await collect(env, "skip"), good);
   assert.deepStrictEqual(await rejection(env, "throw"), thrown);
 });
@@ -83,7 +87,10 @@ test("a packed sprite is reported as a part of its atlas", async () => {
         ),
   );
   assert.ok(want.some((where) => "part" in where));
-  assert.deepStrictEqual(failures.map((f) => f.where), want);
+  assert.deepStrictEqual(
+    failures.map((f) => f.where),
+    want,
+  );
 });
 
 test("an atlas that cannot be read is reported once, without a part", async () => {
@@ -94,7 +101,10 @@ test("an atlas that cannot be read is reported once, without a part", async () =
   const failures: Failure[] = [];
   const good = await collect(env, (failure) => failures.push(failure));
   const own = failures.filter((f) => f.where.pathId === pathId);
-  assert.deepStrictEqual(own.map((f) => f.where), [{ file, pathId }]);
+  assert.deepStrictEqual(
+    own.map((f) => f.where),
+    [{ file, pathId }],
+  );
   assert.ok(own[0]!.error instanceof Error);
   assert.ok(good.length > 0);
 });

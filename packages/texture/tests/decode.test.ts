@@ -172,11 +172,33 @@ function firstLevelSize({ input }: FixtureTexture): number {
 test("the block fixtures have one Texture2D per format of #32", () => {
   const formats = BLOCK.map((t) => t.input.m_TextureFormat).sort((a, b) => a - b);
   assert.deepEqual(formats, [
-    F.DXT1, F.DXT5, F.BC6H, F.BC7, F.BC4, F.BC5, F.DXT1Crunched, F.DXT5Crunched,
-    F.PVRTC_RGB2, F.PVRTC_RGBA2, F.PVRTC_RGB4, F.PVRTC_RGBA4, F.ETC_RGB4,
-    F.EAC_R, F.EAC_RG, F.ETC2_RGB, F.ETC2_RGBA1, F.ETC2_RGBA8,
-    F.ASTC_RGB_4x4, F.ASTC_RGB_5x5, F.ASTC_RGB_6x6, F.ASTC_RGB_8x8, F.ASTC_RGB_10x10,
-    F.ASTC_RGB_12x12, F.ETC_RGB4Crunched, F.ETC2_RGBA8Crunched, F.ASTC_HDR_4x4,
+    F.DXT1,
+    F.DXT5,
+    F.BC6H,
+    F.BC7,
+    F.BC4,
+    F.BC5,
+    F.DXT1Crunched,
+    F.DXT5Crunched,
+    F.PVRTC_RGB2,
+    F.PVRTC_RGBA2,
+    F.PVRTC_RGB4,
+    F.PVRTC_RGBA4,
+    F.ETC_RGB4,
+    F.EAC_R,
+    F.EAC_RG,
+    F.ETC2_RGB,
+    F.ETC2_RGBA1,
+    F.ETC2_RGBA8,
+    F.ASTC_RGB_4x4,
+    F.ASTC_RGB_5x5,
+    F.ASTC_RGB_6x6,
+    F.ASTC_RGB_8x8,
+    F.ASTC_RGB_10x10,
+    F.ASTC_RGB_12x12,
+    F.ETC_RGB4Crunched,
+    F.ETC2_RGBA8Crunched,
+    F.ASTC_HDR_4x4,
     F.ASTC_HDR_12x12,
   ]);
 });
@@ -203,7 +225,9 @@ wasmTest("BC4, BC6H and ASTC: RGBA sha256 = AssetStudio's, per the golden's verd
   const disagreed = BLOCK.filter((t) => t.golden.oracleNote);
   assert.deepEqual(
     disagreed.map((t) => t.golden.name).sort(),
-    Object.keys(ASSETSTUDIO_RGBA).filter((k) => !k.startsWith("legacy")).sort(),
+    Object.keys(ASSETSTUDIO_RGBA)
+      .filter((k) => !k.startsWith("legacy"))
+      .sort(),
   );
   for (const t of disagreed) {
     assert.match(t.golden.oracleNote!, /Verdict: AssetStudio - see #32/, t.golden.name);
@@ -228,7 +252,10 @@ wasmTest("BC4 is AssetStudio's red-only form of the UnityPy grayscale golden", a
 wasmTest("ATC and signed EAC (no editor writes them) = UnityPy on generated data", async () => {
   const synthetic = syntheticGoldens();
   assert.deepEqual(Object.keys(synthetic).sort(), [
-    "ATC_RGB4", "ATC_RGBA8", "EAC_RG_SIGNED", "EAC_R_SIGNED",
+    "ATC_RGB4",
+    "ATC_RGBA8",
+    "EAC_RG_SIGNED",
+    "EAC_R_SIGNED",
   ]);
   for (const [name, g] of Object.entries(synthetic)) {
     assert.equal(g.format, TextureFormat[name as keyof typeof TextureFormat], name);
@@ -240,7 +267,6 @@ wasmTest("ATC and signed EAC (no editor writes them) = UnityPy on generated data
 });
 
 wasmTest("the formats upstream decodes like a fixture's decode like it", async () => {
-
   // Upstream's switch: [alias, the fixture format it shares a decoder with].
   const aliases: [number, number][] = [
     [F.ETC_RGB4_3DS, F.ETC_RGB4],
@@ -303,18 +329,15 @@ wasmTest("Crunch data that does not unpack is a CorruptError", async () => {
 wasmTest("plain formats come out top row first: the last row Unity stores is row 0", async () => {
   // 2 x 3 RGBA32, rows as Unity stores them: bottom (1..8), middle (11..18), top (21..28).
   const imageData = new Uint8Array([
-    1, 2, 3, 4, 5, 6, 7, 8,
-    11, 12, 13, 14, 15, 16, 17, 18,
-    21, 22, 23, 24, 25, 26, 27, 28,
+    1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28,
   ]);
   const out = await decodeTexture2D(texture(TextureFormat.RGBA32, 2, 3, imageData));
   assert.equal(out.width, 2);
   assert.equal(out.height, 3);
-  assert.deepEqual([...out.data], [
-    21, 22, 23, 24, 25, 26, 27, 28,
-    11, 12, 13, 14, 15, 16, 17, 18,
-    1, 2, 3, 4, 5, 6, 7, 8,
-  ]);
+  assert.deepEqual(
+    [...out.data],
+    [21, 22, 23, 24, 25, 26, 27, 28, 11, 12, 13, 14, 15, 16, 17, 18, 1, 2, 3, 4, 5, 6, 7, 8],
+  );
   assert.deepEqual([...imageData.subarray(0, 4)], [1, 2, 3, 4], "imageData is not modified");
 });
 
@@ -377,10 +400,7 @@ wasmTest("image data shorter than the first level: CorruptError with both sizes"
       e instanceof CorruptError &&
       e.message === "ASTC_RGB_6x6 (50) image data is 287 bytes, 32 x 16 needs 288",
   );
-  await assert.rejects(
-    decodeTexture2D({ ...t.input, imageData: new Uint8Array(0) }),
-    CorruptError,
-  );
+  await assert.rejects(decodeTexture2D({ ...t.input, imageData: new Uint8Array(0) }), CorruptError);
 });
 
 wasmTest("PVRTC whose block counts are not powers of two is a CorruptError", async () => {
@@ -430,7 +450,10 @@ wasmTest("#108 fixture formats decode through the public API with top row first"
 });
 
 wasmTest("a texture 0 pixels wide or high is an empty image", async () => {
-  for (const [w, h] of [[0, 16], [32, 0]] as const) {
+  for (const [w, h] of [
+    [0, 16],
+    [32, 0],
+  ] as const) {
     const bc7 = block(TextureFormat.BC7).input;
     const out = await decodeTexture2D({ ...bc7, m_Width: w, m_Height: h });
     assert.deepEqual(out, { data: new Uint8Array(0), width: w, height: h });

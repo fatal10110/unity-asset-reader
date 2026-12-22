@@ -50,8 +50,12 @@ function tpkTree(name: string, reader: ObjectReader): unknown {
   const { sf, bytes } = serializedOf(name);
   const from = { sf, info: sf.objects.find((o) => o.pathId === reader.pathId)! };
   const version = { unity: reader.version, text: reader.unityVersion };
-  return tpkReader(from, bytes(reader.pathId), treeAt(ClassID.Mesh, reader.version), version)
-    .readTypeTree();
+  return tpkReader(
+    from,
+    bytes(reader.pathId),
+    treeAt(ClassID.Mesh, reader.version),
+    version,
+  ).readTypeTree();
 }
 
 test("the fixtures hold 47 Meshes: 2019.4, 2020.3 and 6000.3, typed and not", () => {
@@ -170,7 +174,10 @@ test("each mesh bundle is in the fixtures, typed and not", () => {
 for (const name of MESH_BUNDLES.filter((n) => n.endsWith("/mesh"))) {
   test(`${name}: detail decodes to its float32 source, UV0 and normals, quads split`, () => {
     const mesh = meshNamed(name, "detail");
-    assert.deepEqual(mesh.m_SubMeshes.map((s) => s.topology), [0, 2]);
+    assert.deepEqual(
+      mesh.m_SubMeshes.map((s) => s.topology),
+      [0, 2],
+    );
     assert.equal(mesh.vertexCount, 8);
     // Float32Array equality compares each element with Object.is: -0 is kept.
     assert.deepStrictEqual(mesh.vertices, DETAIL_VERTICES);
@@ -370,12 +377,21 @@ function meshLayout(w: Writer, unity: UnityVersion, input: MeshInput = {}): Mesh
     out.m_MeshLodInfo = {
       m_LodSelectionCurve: { m_LodSlope: float(), m_LodBias: float() },
       m_NumLevels: w.i32(2),
-      m_SubMeshes: w.array(some([[0, 3], [3, 0]], []), (levels) => ({
-        m_Levels: w.array(levels, ([start, count]) => ({
-          m_IndexStart: w.u32(start!),
-          m_IndexCount: w.u32(count!),
-        })),
-      })),
+      m_SubMeshes: w.array(
+        some(
+          [
+            [0, 3],
+            [3, 0],
+          ],
+          [],
+        ),
+        (levels) => ({
+          m_Levels: w.array(levels, ([start, count]) => ({
+            m_IndexStart: w.u32(start!),
+            m_IndexCount: w.u32(count!),
+          })),
+        }),
+      ),
     };
   }
   return out as unknown as Mesh;
@@ -425,9 +441,18 @@ const TYPE_TREES: { name: string; unity: UnityVersion }[] = [
 
 test("each version gate: a layout read as its neighbour's is refused", () => {
   const pairs: [UnityVersion, UnityVersion][] = [
-    [[2019, 4, 41, 2], [2020, 1, 0, 1]],
-    [[2020, 3, 30, 1], [2022, 1, 0, 1]],
-    [[2022, 1, 0, 1], [6000, 2, 0, 1]],
+    [
+      [2019, 4, 41, 2],
+      [2020, 1, 0, 1],
+    ],
+    [
+      [2020, 3, 30, 1],
+      [2022, 1, 0, 1],
+    ],
+    [
+      [2022, 1, 0, 1],
+      [6000, 2, 0, 1],
+    ],
   ];
   // 6000.6 swaps m_MeshUsageFlags for two bools and their padding, the same
   // size: the bytes cannot tell those two apart, only the version can.
@@ -609,22 +634,56 @@ const STREAMS: MeshInput = {
   ],
   vertexData: bytesOf(
     // Stream 0, vertex 0, then vertex 1.
-    ["f32", 1.5], ["f32", -2], ["f32", 3.25],
-    ["f16", 0x3c00], ["f16", 0xc000], ["f16", 0x3800],
-    ["i16", 32767], ["i16", -32768], ["i16", 0], ["i16", 16384],
-    ["f32", 4], ["f32", 5], ["f32", 6],
-    ["f16", 0x0001], ["f16", 0x8000], ["f16", 0x7c00],
-    ["i16", -16384], ["i16", 1], ["i16", -1], ["i16", -32767],
+    ["f32", 1.5],
+    ["f32", -2],
+    ["f32", 3.25],
+    ["f16", 0x3c00],
+    ["f16", 0xc000],
+    ["f16", 0x3800],
+    ["i16", 32767],
+    ["i16", -32768],
+    ["i16", 0],
+    ["i16", 16384],
+    ["f32", 4],
+    ["f32", 5],
+    ["f32", 6],
+    ["f16", 0x0001],
+    ["f16", 0x8000],
+    ["f16", 0x7c00],
+    ["i16", -16384],
+    ["i16", 1],
+    ["i16", -1],
+    ["i16", -32767],
     ...zeros(12),
     // Stream 1.
-    ["u8", 255], ["u8", 0], ["u8", 128], ["u8", 51], ["i8", 127], ["i8", -128],
-    ["u16", 65535], ["u16", 0], ["u8", 200],
-    ["u8", 1], ["u8", 2], ["u8", 3], ["u8", 4], ["i8", -64], ["i8", 64],
-    ["u16", 32768], ["u16", 1], ["u8", 201],
+    ["u8", 255],
+    ["u8", 0],
+    ["u8", 128],
+    ["u8", 51],
+    ["i8", 127],
+    ["i8", -128],
+    ["u16", 65535],
+    ["u16", 0],
+    ["u8", 200],
+    ["u8", 1],
+    ["u8", 2],
+    ["u8", 3],
+    ["u8", 4],
+    ["i8", -64],
+    ["i8", 64],
+    ["u16", 32768],
+    ["u16", 1],
+    ["u8", 201],
     ...zeros(10),
     // Stream 2.
-    ["f32", 0.75], ["f32", 0.25], ["u16", 3], ["u16", 65535],
-    ["f32", 1], ["f32", 0], ["u16", 0], ["u16", 7],
+    ["f32", 0.75],
+    ["f32", 0.25],
+    ["u16", 3],
+    ["u16", 65535],
+    ["f32", 1],
+    ["f32", 0],
+    ["u16", 0],
+    ["u16", 7],
   ),
   indexBuffer: bytesOf(["u16", 0], ["u16", 1], ["u16", 1]),
   subMeshes: [{ firstByte: 0, indexCount: 3, topology: 0 }],
@@ -813,7 +872,10 @@ test("decodeMesh: a line submesh among triangle ones throws by default", () => {
 test("decodeMesh: with onError the line submesh is left out and reported", () => {
   const { mesh, failures } = decodeReported(WITH_LINE);
   assert.equal(mesh.vertexCount, 4);
-  assert.deepStrictEqual(mesh.vertices, Float32Array.from({ length: 12 }, (_, i) => i));
+  assert.deepStrictEqual(
+    mesh.vertices,
+    Float32Array.from({ length: 12 }, (_, i) => i),
+  );
   // Aligned with m_SubMeshes: the line's place is there, empty.
   assert.equal(mesh.m_SubMeshes.length, 3);
   assert.deepStrictEqual(mesh.indices, [
@@ -840,7 +902,10 @@ test("decodeMesh: a submesh with bad indices is left out too, reported in submes
   };
   assert.throws(() => handBuilt(input).reader.read(), UnsupportedError);
   const { mesh, failures } = decodeReported(input);
-  assert.deepStrictEqual(mesh.indices.map((part) => part.length), [0, 0, 0, 3]);
+  assert.deepStrictEqual(
+    mesh.indices.map((part) => part.length),
+    [0, 0, 0, 3],
+  );
   assert.deepStrictEqual(
     failures.map(({ where, error }) => [where.part?.index, error.constructor]),
     [
@@ -894,7 +959,10 @@ test("indices: a 16-bit submesh's baseVertex takes them to 65536 and above (#257
   const fields = readMesh(reader);
   assert.equal(fields.m_IndexFormat, 0);
   const data = reader.read<MeshData>();
-  assert.deepStrictEqual(data.indices, [Uint32Array.of(65536, 65537, 65538), Uint32Array.of(2, 1, 0)]);
+  assert.deepStrictEqual(data.indices, [
+    Uint32Array.of(65536, 65537, 65538),
+    Uint32Array.of(2, 1, 0),
+  ]);
   // The offset indices are a copy: the index buffer keeps the indices as written.
   assert.deepEqual([...data.m_IndexBuffer], [0, 0, 1, 0, 2, 0, 2, 0, 1, 0, 0, 0]);
 });
@@ -1190,7 +1258,11 @@ test("hostile counts: submeshes that each read the whole index buffer", () => {
       baseVertex,
     })),
   });
-  for (const [topology, baseVertex] of [[0, 0], [0, 1], [1, 0]] as const) {
+  for (const [topology, baseVertex] of [
+    [0, 0],
+    [0, 1],
+    [1, 0],
+  ] as const) {
     refusedCheaply(
       mesh(2000, topology, baseVertex),
       /^Mesh -?\d+: 2000 submeshes read 79998000 indices from an index buffer of 39999$/,
@@ -1245,7 +1317,10 @@ test("hostile counts: random mutations of the fixture meshes only throw library 
         } catch (err) {
           // A mutated m_StreamData.path names a file that is not there.
           const known = [CorruptError, UnsupportedError, ResourceNotFoundError];
-          assert.ok(known.some((type) => err instanceof type), `${what}: ${err}`);
+          assert.ok(
+            known.some((type) => err instanceof type),
+            `${what}: ${err}`,
+          );
         }
         // #373 asks for 200 ms; the slack is for a busy CI machine.
         const elapsed = performance.now() - start;
@@ -1274,12 +1349,9 @@ function streamedFixture(vertexCount = 3): {
   const vertices = fixture.m_VertexData.m_DataSize;
   const input = (path: string): MeshInput => ({
     vertexCount,
-    channels: fixture.m_VertexData.m_Channels.map((c): Channel => [
-      c.stream,
-      c.offset,
-      c.format,
-      c.dimension,
-    ]),
+    channels: fixture.m_VertexData.m_Channels.map(
+      (c): Channel => [c.stream, c.offset, c.format, c.dimension],
+    ),
     indexBuffer: fixture.m_IndexBuffer,
     // Without vertices no index is valid.
     subMeshes: [{ firstByte: 0, indexCount: vertexCount === 0 ? 0 : 3, topology: 0 }],

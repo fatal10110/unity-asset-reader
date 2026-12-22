@@ -42,7 +42,11 @@ function transformAt(env: Env, path: string): ObjectReader {
       .read<Transform>(at)
       .m_Children.map((child) => scene.tryGet(child, at, CLASS.Transform)!)
       .find((child) => {
-        const go = scene.tryGet(scene.read<Transform>(child).m_GameObject, child, CLASS.GameObject)!;
+        const go = scene.tryGet(
+          scene.read<Transform>(child).m_GameObject,
+          child,
+          CLASS.GameObject,
+        )!;
         return scene.read<GameObject>(go).m_Name === name;
       })!;
   }
@@ -54,7 +58,9 @@ const clipNamed = (env: Env, name: string): ObjectReader =>
 test("an m_Children cycle is a CorruptError from sceneToGltf, clipCurves and buildTOS", () => {
   const env = load(loadFixture(SCENE));
   const hips = transformAt(env, "Armature/Hips");
-  patch<Transform>(transformAt(env, "Armature/Hips/Spine/Chest"), () => ({ m_Children: [ptr(hips)] }));
+  patch<Transform>(transformAt(env, "Armature/Hips/Spine/Chest"), () => ({
+    m_Children: [ptr(hips)],
+  }));
   const root = gameObject(env, "scene");
   const cycle = (e: unknown) =>
     e instanceof CorruptError && e.message.includes(`its child ${hips.pathId} is in the hierarchy`);
@@ -105,8 +111,16 @@ function chain(levels: number): { scene: Scene; root: ObjectReader } {
       m_GameObject: at(go),
       m_Children: i < levels ? [at(transform + 2n)] : [],
     });
-    for (const [pathId, type] of [[go, 1], [transform, 4]] as const) {
-      objects.push({ pathId, type, fileName: "chain", read: () => data.get(pathId) } as ObjectReader);
+    for (const [pathId, type] of [
+      [go, 1],
+      [transform, 4],
+    ] as const) {
+      objects.push({
+        pathId,
+        type,
+        fileName: "chain",
+        read: () => data.get(pathId),
+      } as ObjectReader);
     }
   }
   const resolve = ({ m_PathID }: PPtr) => ({
@@ -139,9 +153,7 @@ test("a key at a time that is not finite is a CorruptError, in every curve list"
     m_PositionCurves: [curve(time, v3)],
     m_ScaleCurves: [curve(time, v3)],
     m_FloatCurves: [{ ...curve(time, 1), attribute: "a", classID: 95 }],
-    m_PPtrCurves: [
-      { path: "p", attribute: "a", classID: 1, curve: [{ time, value: nullPtr }] },
-    ],
+    m_PPtrCurves: [{ path: "p", attribute: "a", classID: 1, curve: [{ time, value: nullPtr }] }],
   });
   for (const name of Object.keys(lists(0)) as (keyof ReturnType<typeof lists>)[]) {
     for (const time of [Infinity, -Infinity, NaN]) {
@@ -214,10 +226,13 @@ test("truncated constants under a transform binding are a CorruptError", () => {
 test("truncated dense samples are a CorruptError, under a transform or a float binding", () => {
   const samples = [1, 2, 3, 4, 5, 6];
   const whole = convert([binding(4, POSITION)], { frames: 2, curves: 3, samples });
-  assert.deepEqual(whole.position[0]!.keyframes.map((k) => k.value), [
-    { x: 1, y: 2, z: 3 },
-    { x: 4, y: 5, z: 6 },
-  ]);
+  assert.deepEqual(
+    whole.position[0]!.keyframes.map((k) => k.value),
+    [
+      { x: 1, y: 2, z: 3 },
+      { x: 4, y: 5, z: 6 },
+    ],
+  );
   for (const bindings of [[binding(4, POSITION)], [1, 2, 3].map((a) => binding(114, a))]) {
     for (const length of [0, 3, 5]) {
       assert.throws(
@@ -234,7 +249,13 @@ test("a huge m_FrameCount without dense curves is valid and ends quickly", () =>
   const curves = convert([binding(114, 1)], { frames: 2 ** 31 - 1, curves: 0, samples: [] }, [5]);
   const elapsed = performance.now() - start;
   // The frame count still dates the last constant key: 2^31 frames in a float32, at 2 per second.
-  assert.deepEqual(curves.float[0]!.keyframes.map((k) => [k.time, k.value]), [[0, 5], [2 ** 30, 5]]);
+  assert.deepEqual(
+    curves.float[0]!.keyframes.map((k) => [k.time, k.value]),
+    [
+      [0, 5],
+      [2 ** 30, 5],
+    ],
+  );
   // A runner's own timeout cannot stop a synchronous loop; one pass per frame takes over 5 s.
   assert.ok(elapsed < 2000, `took ${Math.round(elapsed)} ms`);
 });
@@ -249,7 +270,10 @@ test("a transform binding wider than the dense frame is a CorruptError, not the 
 test("bad bindings are a CorruptError", () => {
   assert.throws(() => convert([], none, [1]), corrupt(/no binding for curve 0/));
   assert.throws(() => convert([binding(4, 9)], none, [1, 2, 3]), corrupt(/unknown channel 9/));
-  assert.throws(() => convert([binding(212, 0, 23, 1)], none, [5]), corrupt(/pptrCurveMapping index 4/));
+  assert.throws(
+    () => convert([binding(212, 0, 23, 1)], none, [5]),
+    corrupt(/pptrCurveMapping index 4/),
+  );
 });
 
 test("a custom property or muscle AssetStudio does not know is unsupported", () => {

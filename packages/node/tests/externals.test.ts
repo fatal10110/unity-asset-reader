@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import {
-  chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync,
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -30,19 +36,27 @@ function folder(name: string, files: Record<string, Uint8Array>): string {
 function serialized(externals: string[]): Uint8Array {
   const bytes = Buffer.alloc(2048);
   let at = 20;
-  const int = (value: number) => { bytes.writeInt32LE(value, at); at += 4; };
-  const string = (value: string) => { at += bytes.write(value, at); bytes[at++] = 0; };
+  const int = (value: number) => {
+    bytes.writeInt32LE(value, at);
+    at += 4;
+  };
+  const string = (value: string) => {
+    at += bytes.write(value, at);
+    bytes[at++] = 0;
+  };
   string("2018.4.0f1");
   int(19); // StandaloneWindows64
   bytes[at++] = 0; // no type tree
   int(1); // one type
   int(ClassID.TextAsset);
   bytes[at++] = 0; // not stripped
-  bytes.writeInt16LE(-1, at); at += 2; // no script type
+  bytes.writeInt16LE(-1, at);
+  at += 2; // no script type
   at += 16; // old type hash
   int(1); // one object
   at = Math.ceil(at / 4) * 4;
-  bytes.writeBigInt64LE(1n, at); at += 8;
+  bytes.writeBigInt64LE(1n, at);
+  at += 8;
   int(0); // object offset, relative to dataOffset
   int(12); // Int32 file ID + Int64 path ID
   int(0); // type index
@@ -61,7 +75,8 @@ function serialized(externals: string[]): Uint8Array {
   bytes.writeUInt32BE(17, 8); // format
   bytes.writeUInt32BE(at, 12); // dataOffset
   int(externals.length ? 1 : 0);
-  bytes.writeBigInt64LE(1n, at); at += 8;
+  bytes.writeBigInt64LE(1n, at);
+  at += 8;
   return new Uint8Array(bytes.buffer, bytes.byteOffset, at);
 }
 
@@ -76,12 +91,20 @@ test("a loose sharedassets file loads its external and both files' sidecars; its
     "unrelated.assets": serialized([]),
   });
   const env = loadPath(join(root, "sharedassets0.assets"));
-  assert.deepEqual(env.files.map((f) => f.path), [
-    "sharedassets0.assets", "sharedassets0.assets.resS",
-    "sharedassets1.assets", "sharedassets1.resource",
-  ]);
+  assert.deepEqual(
+    env.files.map((f) => f.path),
+    [
+      "sharedassets0.assets",
+      "sharedassets0.assets.resS",
+      "sharedassets1.assets",
+      "sharedassets1.resource",
+    ],
+  );
   const source = env.objects.find((o) => o.fileName === "sharedassets0.assets")!;
-  const result = env.resolve({ m_FileID: source.readInt32(), m_PathID: source.readInt64() }, source);
+  const result = env.resolve(
+    { m_FileID: source.readInt32(), m_PathID: source.readInt64() },
+    source,
+  );
   assert.equal(result.status, "found");
   if (result.status !== "found") assert.fail("external pointer did not resolve");
   assert.equal(result.object.fileName, "sharedassets1.assets");
@@ -94,7 +117,10 @@ test("a missing external leaves its PPtr unresolved and does not scan subfolders
     "nested/sharedassets1.assets": serialized([]),
   });
   const env = loadPath(join(root, "sharedassets0.assets"));
-  assert.deepEqual(env.files.map((f) => f.path), ["sharedassets0.assets"]);
+  assert.deepEqual(
+    env.files.map((f) => f.path),
+    ["sharedassets0.assets"],
+  );
   const source = env.objects[0]!;
   assert.deepEqual(
     env.resolve({ m_FileID: source.readInt32(), m_PathID: source.readInt64() }, source),
@@ -110,7 +136,10 @@ test("transitive, repeated and cyclic externals are loaded once, ignoring case",
     "unrelated.assets": serialized([]),
   });
   const env = loadPath(join(root, "first.assets"));
-  assert.deepEqual(env.files.map((f) => f.path), ["first.assets", "second.assets", "third.assets"]);
+  assert.deepEqual(
+    env.files.map((f) => f.path),
+    ["first.assets", "second.assets", "third.assets"],
+  );
   assert.equal(env.objects.length, 3);
 });
 
@@ -125,7 +154,8 @@ test("maxDecompressedBytes holds for an external as well", () => {
   assert.throws(
     () => loadPath(path, { maxDecompressedBytes: external.length - 1 }),
     (error: unknown) =>
-      error instanceof UnsupportedError && error.kind === "decompressed size" &&
+      error instanceof UnsupportedError &&
+      error.kind === "decompressed size" &&
       error.message.startsWith(`${join(root, "other.assets")}: `),
   );
 });
@@ -142,7 +172,10 @@ test("split primary files, externals and their sidecars are merged", () => {
     "other.assets.resS.split1": sidecar.subarray(2),
   });
   const env = loadPath(join(root, "main.assets.split1"));
-  assert.deepEqual(env.files.map((f) => f.path), ["main.assets", "other.assets", "other.assets.resS"]);
+  assert.deepEqual(
+    env.files.map((f) => f.path),
+    ["main.assets", "other.assets", "other.assets.resS"],
+  );
   assert.deepEqual(env.files[1]!.data, other);
   assert.deepEqual(env.files[2]!.data, sidecar);
 });
@@ -155,7 +188,10 @@ test("an existing merged external wins over its incomplete split parts", () => {
     "other.assets.split1": Uint8Array.of(0),
   });
   const env = loadPath(join(root, "main.assets"));
-  assert.deepEqual(env.files.map((f) => f.path), ["main.assets", "other.assets"]);
+  assert.deepEqual(
+    env.files.map((f) => f.path),
+    ["main.assets", "other.assets"],
+  );
   assert.deepEqual(env.files[1]!.data, other);
 });
 
@@ -164,9 +200,12 @@ test("a gap in an external's split parts is refused with the external's name", (
     "main.assets": serialized(["other.assets"]),
     "other.assets.split1": serialized([]),
   });
-  assert.throws(() => loadPath(join(root, "main.assets")),
-    (error: unknown) => error instanceof CorruptError &&
-      error.message.includes("other.assets: split file is missing part .split0"));
+  assert.throws(
+    () => loadPath(join(root, "main.assets")),
+    (error: unknown) =>
+      error instanceof CorruptError &&
+      error.message.includes("other.assets: split file is missing part .split0"),
+  );
 });
 
 test("invalid external metadata throws with the external's path and byte context", () => {
@@ -176,10 +215,13 @@ test("invalid external metadata throws with the external's path and byte context
     "main.assets": serialized(["other.assets"]),
     "other.assets": broken,
   });
-  assert.throws(() => loadPath(join(root, "main.assets")),
-    (error: unknown) => error instanceof CorruptError &&
+  assert.throws(
+    () => loadPath(join(root, "main.assets")),
+    (error: unknown) =>
+      error instanceof CorruptError &&
       error.message.startsWith(`${join(root, "other.assets")}: metadata`) &&
-      error.message.includes("offset 20"));
+      error.message.includes("offset 20"),
+  );
 });
 
 test("a directory with an external's name is skipped along with its orphan sidecar", () => {
@@ -188,7 +230,10 @@ test("a directory with an external's name is skipped along with its orphan sidec
     "other.assets.resS": sidecar,
   });
   mkdirSync(join(root, "other.assets"));
-  assert.deepEqual(loadPath(join(root, "main.assets")).files.map((f) => f.path), ["main.assets"]);
+  assert.deepEqual(
+    loadPath(join(root, "main.assets")).files.map((f) => f.path),
+    ["main.assets"],
+  );
 });
 
 test("a dangling external link is missing and leaves its PPtr unresolved", (t) => {
@@ -200,9 +245,14 @@ test("a dangling external link is missing and leaves its PPtr unresolved", (t) =
     return;
   }
   const env = loadPath(join(root, "main.assets"));
-  assert.deepEqual(env.files.map((f) => f.path), ["main.assets"]);
-  assert.deepEqual(env.resolve({ m_FileID: 1, m_PathID: 1n }, env.objects[0]!),
-    { status: "fileNotLoaded", fileName: "other.assets" });
+  assert.deepEqual(
+    env.files.map((f) => f.path),
+    ["main.assets"],
+  );
+  assert.deepEqual(env.resolve({ m_FileID: 1, m_PathID: 1n }, env.objects[0]!), {
+    status: "fileNotLoaded",
+    fileName: "other.assets",
+  });
 });
 
 test("an unreadable external throws Node's error", (t) => {
@@ -220,8 +270,10 @@ test("an unreadable external throws Node's error", (t) => {
   } catch {
     // Unreadable, as intended.
   }
-  assert.throws(() => loadPath(join(root, "main.assets")),
-    (error: NodeJS.ErrnoException) => error.code === "EACCES" && error.path === locked);
+  assert.throws(
+    () => loadPath(join(root, "main.assets")),
+    (error: NodeJS.ErrnoException) => error.code === "EACCES" && error.path === locked,
+  );
 });
 
 test("editor-built loose files resolve the cross-file TextAsset against the UnityPy golden", () => {
@@ -235,9 +287,13 @@ test("editor-built loose files resolve the cross-file TextAsset against the Unit
   const dump = golden(mainName).serialized![main.path]!.typetrees[String(source.pathId)]!.value as {
     textRef: { m_FileID: number; m_PathID: string };
   };
-  const result = env.resolve({
-    m_FileID: dump.textRef.m_FileID, m_PathID: BigInt(dump.textRef.m_PathID),
-  }, source);
+  const result = env.resolve(
+    {
+      m_FileID: dump.textRef.m_FileID,
+      m_PathID: BigInt(dump.textRef.m_PathID),
+    },
+    source,
+  );
   assert.equal(result.status, "found");
   if (result.status !== "found") assert.fail("external TextAsset did not resolve");
   assert.equal(result.object.type, ClassID.TextAsset);
@@ -253,5 +309,8 @@ test("a bundle does not pull its nodes' external references from disk", () => {
   const root = folder("bundle", { main: loadFixture(mainName), [shared.path]: shared.data });
   const env = loadPath(join(root, "main"));
   assert.equal(env.files.length, 1);
-  assert.equal(env.objects.some((o) => o.type === ClassID.TextAsset), false);
+  assert.equal(
+    env.objects.some((o) => o.type === ClassID.TextAsset),
+    false,
+  );
 });

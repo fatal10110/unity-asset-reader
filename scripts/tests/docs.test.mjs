@@ -12,7 +12,18 @@ const read = (path) => readFileSync(join(root, path), "utf8");
 const REPO_BLOB = "https://github.com/fatal10110/unity-asset-reader/blob/main/";
 
 test("package repository metadata points at the renamed repo (#199)", () => {
-  for (const pkg of ["core", "texture", "node", "mesh", "audio", "spine", "shader", "animation", "cli", "decoder"]) {
+  for (const pkg of [
+    "core",
+    "texture",
+    "node",
+    "mesh",
+    "audio",
+    "spine",
+    "shader",
+    "animation",
+    "cli",
+    "decoder",
+  ]) {
     const { repository } = JSON.parse(read(`packages/${pkg}/package.json`));
     assert.equal(repository.type, "git");
     assert.equal(repository.url, "https://github.com/fatal10110/unity-asset-reader.git");
@@ -87,7 +98,12 @@ function exportsOf(source) {
   const names = [];
   for (const [, list] of source.matchAll(/^export (?:type )?\{([^}]*)\}/gm)) {
     for (const item of list.split(",")) {
-      const name = item.trim().replace(/^type /, "").split(/ as /).pop()?.trim();
+      const name = item
+        .trim()
+        .replace(/^type /, "")
+        .split(/ as /)
+        .pop()
+        ?.trim();
       if (name) names.push(name);
     }
   }
@@ -144,7 +160,9 @@ for (const [pkg, readme] of Object.entries(PACKAGE_READMES)) {
 function internalExports() {
   const index = read("packages/core/src/index.ts");
   const names = [];
-  for (const [, list, from] of index.matchAll(/^export (?:type )?\{([^}]*)\} from "\.\/(.+)\.js";/gm)) {
+  for (const [, list, from] of index.matchAll(
+    /^export (?:type )?\{([^}]*)\} from "\.\/(.+)\.js";/gm,
+  )) {
     const source = read(`packages/core/src/${from}.ts`);
     for (const name of exportsOf(`export {${list}}`)) {
       const doc = source.match(
@@ -162,16 +180,23 @@ test("core README: Internal exports lists exactly the exports marked @internal (
   const internal = internalExports();
   assert.ok(internal.length > 0, "no @internal export found");
   const cells = tableCells(section(read(PACKAGE_READMES.core), "### Internal exports"));
-  const listed = cells.flatMap((cell) => [...cell.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+  const listed = cells.flatMap((cell) =>
+    [...cell.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => m[1]),
+  );
   assert.deepEqual(sorted(new Set(listed)), sorted(internal));
 });
 
 test("core README: the API reference lists only exports of index.ts (#392)", () => {
   const exported = new Set(exportsOf(read("packages/core/src/index.ts")));
   const cells = tableCells(section(read(PACKAGE_READMES.core), "## API reference"));
-  const listed = cells.flatMap((cell) => [...cell.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => m[1]));
+  const listed = cells.flatMap((cell) =>
+    [...cell.matchAll(/`([A-Za-z_$][\w$]*)/g)].map((m) => m[1]),
+  );
   assert.ok(listed.length > 0, "no table rows found");
-  assert.deepEqual(listed.filter((name) => !exported.has(name)), []);
+  assert.deepEqual(
+    listed.filter((name) => !exported.has(name)),
+    [],
+  );
 });
 
 // #44 comment: the decoder README moved into packages/ with #55, where a
@@ -197,7 +222,9 @@ function section(markdown, heading) {
   const lines = markdown.replace(/^```[\s\S]*?^```$/gm, "").split("\n");
   const start = lines.indexOf(heading);
   assert.ok(start >= 0, `no "${heading}" heading`);
-  const next = lines.findIndex((line, i) => i > start && (line.match(/^(#+) /)?.[1].length ?? 99) <= level);
+  const next = lines.findIndex(
+    (line, i) => i > start && (line.match(/^(#+) /)?.[1].length ?? 99) <= level,
+  );
   return lines.slice(start + 1, next < 0 ? undefined : next).join("\n");
 }
 
@@ -310,7 +337,16 @@ test("decoder README: Supported Formats has one row per function the WASM export
   const exported = [...bindings.matchAll(/^\s*function\("(\w+)"/gm)].map((m) => m[1]);
   assert.ok(exported.length > 0, "no function() bindings in wasm_bindings.cpp");
   const table = section(read("packages/decoder/README.md"), "## Supported Formats");
-  const rows = table.split("\n").filter((line) => line.startsWith("|")).slice(2);
-  const functions = rows.map((row) => row.split("|")[2].trim().match(/^`(\w+)`$/)?.[1] ?? row);
+  const rows = table
+    .split("\n")
+    .filter((line) => line.startsWith("|"))
+    .slice(2);
+  const functions = rows.map(
+    (row) =>
+      row
+        .split("|")[2]
+        .trim()
+        .match(/^`(\w+)`$/)?.[1] ?? row,
+  );
   assert.deepEqual(sorted(functions), sorted(exported));
 });

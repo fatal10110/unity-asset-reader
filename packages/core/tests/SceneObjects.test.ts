@@ -117,7 +117,12 @@ for (const name of FIXTURES) {
         // The same bytes through Unity's own tree of the version (TPK), and the typed twin.
         const version = { unity: reader.version, text: reader.unityVersion };
         const from: Template = { sf, info: info! };
-        const tree = tpkReader(from, bytes(reader.pathId), treeAt(classId, reader.version), version);
+        const tree = tpkReader(
+          from,
+          bytes(reader.pathId),
+          treeAt(classId, reader.version),
+          version,
+        );
         assert.deepStrictEqual(data, tree.readTypeTree(), `${where} (TPK tree)`);
         assert.deepStrictEqual(data, twinTree, `${where} (typed twin)`);
       }
@@ -145,7 +150,8 @@ test("the scene fixtures hold what the editor script made", () => {
     assert.equal(roots.length, 2, editor);
     // Prop's Transform, its first component: rotated, scaled, Hidden its child.
     const propTransform = transforms.find(
-      (_, i) => env.objects.filter((o) => o.type === ClassID.Transform)[i]!.pathId ===
+      (_, i) =>
+        env.objects.filter((o) => o.type === ClassID.Transform)[i]!.pathId ===
         prop.m_Component[0]!.component.m_PathID,
     )!;
     assert.deepEqual(propTransform.m_LocalScale, { x: 2, y: 0.5, z: 1 }, editor);

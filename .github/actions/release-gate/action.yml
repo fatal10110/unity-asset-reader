@@ -52,6 +52,10 @@ runs:
       if: steps.plan.outputs.packages != ''
       shell: bash
       run: npm ci
+    - name: Lint and format check
+      if: steps.plan.outputs.packages != ''
+      shell: bash
+      run: npm run check:lint
     - name: "decoder: build WASM"
       if: steps.plan.outputs.packages != ''
       shell: bash

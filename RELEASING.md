@@ -132,7 +132,7 @@ A run has four stages:
    - `npm ci`, then `npm run build:wasm` (Docker, the pinned emsdk of #57; the decoder tarball
      ships `wasm/`).
    - Then the root `npm run verify`, split into steps, with `REQUIRE_WASM=1` (nothing may skip):
-     the decoder's build and tests, one build-and-test step per reader package, the
+     `check:lint`, the decoder's build and tests, one build-and-test step per reader package, the
      `scripts/tests`, `check:browser`, `check:types` and the no-C# guard.
 3. **Publish** each package, in order, with `npm publish -w <name> --access public
    --ignore-scripts` on Node 22 and `npm@^11.5.1`.

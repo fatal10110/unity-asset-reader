@@ -97,7 +97,11 @@ test("root README Acknowledgements link every upstream with its license", () => 
   for (const url of urls) {
     const row = credits.split("\n").find((line) => line.includes(`](${url}`));
     assert.ok(row, `root README Acknowledgements do not link ${url}`);
-    assert.match(row, /MIT|Apache-2\.0|BSD-2-Clause|zlib|public domain/, `no license next to ${url}`);
+    assert.match(
+      row,
+      /MIT|Apache-2\.0|BSD-2-Clause|zlib|public domain/,
+      `no license next to ${url}`,
+    );
   }
 });
 
@@ -119,7 +123,10 @@ test("each reader package README credits its NOTICE upstreams and ported sources
     const credits = section(read(readme), "Acknowledgements");
     for (const url of upstreams(read(`packages/${pkg}/NOTICE`))) {
       if (url.endsWith("/fatal10110/unity-asset-reader")) {
-        assert.ok(credits.includes("texture2ddecoder-wasm"), `${readme} does not credit the decoder`);
+        assert.ok(
+          credits.includes("texture2ddecoder-wasm"),
+          `${readme} does not credit the decoder`,
+        );
         continue;
       }
       assert.ok(credits.includes(`](${url})`), `${readme} Acknowledgements do not link ${url}`);

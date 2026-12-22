@@ -22,7 +22,13 @@ const ATLAS = "Assembly-CSharp.dll:Spine.Unity.SpineAtlasAsset";
 type Row = [number, string, string, number, number];
 
 const toData = (rows: Row[]): TypeTreeNodeData[] =>
-  rows.map(([level, type, name, byteSize, metaFlag]) => ({ level, type, name, byteSize, metaFlag }));
+  rows.map(([level, type, name, byteSize, metaFlag]) => ({
+    level,
+    type,
+    name,
+    byteSize,
+    metaFlag,
+  }));
 
 /** Each script's golden tree, keyed by `key` (its name or its script id). */
 function trees(key: "script" | "scriptId"): Record<string, TypeTreeNodeData[]> {
@@ -81,7 +87,10 @@ function normalize(node: Node, value: unknown): unknown {
     return (value as unknown[]).map((v) => normalize(node.children[0]!.children[1]!, v));
   }
   return Object.fromEntries(
-    Object.entries(value).map(([k, v]) => [k, normalize(node.children.find((c) => c.name === k)!, v)]),
+    Object.entries(value).map(([k, v]) => [
+      k,
+      normalize(node.children.find((c) => c.name === k)!, v),
+    ]),
   );
 }
 
@@ -159,7 +168,10 @@ test(`${STRIPPED}: a supplied tree of another script throws CorruptError naming 
   assert.ok(skeletons.length > 0);
   for (const asset of skeletons) {
     const message = new RegExp(`${SKELETON}.*object ${asset.pathId}`);
-    assert.throws(() => asset.data, (e) => e instanceof CorruptError && message.test(e.message));
+    assert.throws(
+      () => asset.data,
+      (e) => e instanceof CorruptError && message.test(e.message),
+    );
     assert.throws(() => asset.reader.readTypeTree(), CorruptError);
   }
 });

@@ -343,12 +343,15 @@ test("the font and the video clip export back to the files they were imported fr
 test("ExportTexture2D agrees with section 15's executed DecodeRG16", () => {
   // Two harnesses over the same AssetStudio revision: the method-level
   // reference (stored rows) turned top-down is the exported PNG's pixels.
-  const reference = json<{ plain: Record<string, { rgbaHex: string; width: number; imageSha256: string }> }>(
-    "assetstudio-fixture-cross-checks.json",
-  ).plain.RG16!;
+  const reference = json<{
+    plain: Record<string, { rgbaHex: string; width: number; imageSha256: string }>;
+  }>("assetstudio-fixture-cross-checks.json").plain.RG16!;
   const o = all.find((x) => x.entry!.input.imageSha256 === reference.imageSha256);
-  assert.ok(o?.entry!.png, "no RG16 export golden");
-  const topDown = reverseRows(Uint8Array.from(Buffer.from(reference.rgbaHex, "hex")), reference.width);
+  assert.ok(o?.entry?.png, "no RG16 export golden");
+  const topDown = reverseRows(
+    Uint8Array.from(Buffer.from(reference.rgbaHex, "hex")),
+    reference.width,
+  );
   assert.equal(o.entry!.png.rgbaSha256, sha256(topDown));
 });
 
@@ -376,8 +379,12 @@ test("an AnimationClip golden has a verdict exactly where AssetStudio missed its
   for (const o of unlisted) {
     assert.equal(o.entry!.verdict, undefined, at(o));
     const float = o.entry!.anim!.curves.float;
-    assert.ok(float.every((c) => /^path_\d+$/.test(c.path)), at(o));
-    if (o.fixture.includes("/6000.3.")) assert.ok(o.entry!.unreadObjects?.SkinnedMeshRenderer, at(o));
+    assert.ok(
+      float.every((c) => /^path_\d+$/.test(c.path)),
+      at(o),
+    );
+    if (o.fixture.includes("/6000.3."))
+      assert.ok(o.entry!.unreadObjects?.SkinnedMeshRenderer, at(o));
   }
 });
 
@@ -386,7 +393,9 @@ test("an AnimationClip golden has the Animator verdict exactly where AssetStudio
   // m_AnimatePhysics as m_HasTransformHierarchy, so an Animator without an
   // Avatar names none of its clip's paths.
   const clips = all.filter((o) => o.cls === "AnimationClip" && o.entry!.anim);
-  const withVerdict = clips.filter((o) => o.entry!.verdict?.startsWith("c37af7d's Animator reader"));
+  const withVerdict = clips.filter((o) =>
+    o.entry!.verdict?.startsWith("c37af7d's Animator reader"),
+  );
   assert.deepEqual(
     withVerdict.map((o) => o.fixture),
     [
@@ -397,6 +406,9 @@ test("an AnimationClip golden has the Animator verdict exactly where AssetStudio
   );
   for (const o of withVerdict) {
     const paths = Object.values(o.entry!.anim!.curves).flatMap((list) => list.map((c) => c.path));
-    assert.ok(paths.every((p) => /^path_\d+$/.test(p)), at(o));
+    assert.ok(
+      paths.every((p) => /^path_\d+$/.test(p)),
+      at(o),
+    );
   }
 });

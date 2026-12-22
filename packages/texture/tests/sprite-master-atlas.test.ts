@@ -58,59 +58,51 @@ test("the fixture's variant-atlas Sprites are r_a and r_b", () => {
   assert.deepEqual(variant.map((s) => s.entry.input.name).sort(), ["r_a", "r_b"]);
 });
 
-test(
-  "preferMasterAtlas cuts a variant-atlas Sprite as AssetStudio's ExportSprite does",
-  { skip },
-  async () => {
-    for (const { obj, entry, png } of variant) {
-      const what = entry.input.name;
-      assert.equal(locateSprite(obj, env).atlas?.m_IsVariant, true, what);
-      const master = locateSprite(obj, env, true).atlas;
-      assert.equal(master?.m_IsVariant, false, what);
-      const out = await decodeSprite(obj, env, { tightMesh: true, preferMasterAtlas: true });
-      assert.equal(out.width, png.width, what);
-      assert.equal(out.height, png.height, what);
-      assert.equal(sha256(out.data), png.rgbaSha256, what);
-    }
-  },
-);
+test("preferMasterAtlas cuts a variant-atlas Sprite as AssetStudio's ExportSprite does", {
+  skip,
+}, async () => {
+  for (const { obj, entry, png } of variant) {
+    const what = entry.input.name;
+    assert.equal(locateSprite(obj, env).atlas?.m_IsVariant, true, what);
+    const master = locateSprite(obj, env, true).atlas;
+    assert.equal(master?.m_IsVariant, false, what);
+    const out = await decodeSprite(obj, env, { tightMesh: true, preferMasterAtlas: true });
+    assert.equal(out.width, png.width, what);
+    assert.equal(out.height, png.height, what);
+    assert.equal(sha256(out.data), png.rgbaSha256, what);
+  }
+});
 
-test(
-  "without preferMasterAtlas the variant is cut, as the recorded verdict says",
-  { skip },
-  async () => {
-    for (const { obj, entry, png } of variant) {
-      const what = entry.input.name;
-      assert.match(entry.verdict ?? "", /master atlas.*cuts the variant.*\(#153\)/, what);
-      for (const options of [{ tightMesh: true }, { tightMesh: true, preferMasterAtlas: false }]) {
-        const out = await decodeSprite(obj, env, options);
-        assert.notEqual(sha256(out.data), png.rgbaSha256, what);
-      }
+test("without preferMasterAtlas the variant is cut, as the recorded verdict says", {
+  skip,
+}, async () => {
+  for (const { obj, entry, png } of variant) {
+    const what = entry.input.name;
+    assert.match(entry.verdict ?? "", /master atlas.*cuts the variant.*\(#153\)/, what);
+    for (const options of [{ tightMesh: true }, { tightMesh: true, preferMasterAtlas: false }]) {
+      const out = await decodeSprite(obj, env, options);
+      assert.notEqual(sha256(out.data), png.rgbaSha256, what);
     }
-  },
-);
+  }
+});
 
-test(
-  "a variant whose master atlas is not loaded keeps the variant with preferMasterAtlas",
-  { skip },
-  async () => {
-    // The fixture is one CAB, so its variant cannot be loaded without its master:
-    // an Env that leaves the master atlases out of `objects` stands in for that.
-    const masters = new Set(
-      env.objects.filter(
-        (o) => o.type === ClassID.SpriteAtlas && !o.read<SpriteAtlas>().m_IsVariant,
-      ),
-    );
-    assert.ok(masters.size > 0);
-    const alone: Env = Object.create(env, {
-      objects: { value: env.objects.filter((o) => !masters.has(o)) },
-    });
-    for (const { obj, entry } of variant) {
-      const what = entry.input.name;
-      assert.equal(locateSprite(obj, alone, true).atlas?.m_IsVariant, true, what);
-      const own = await decodeSprite(obj, alone, { tightMesh: true });
-      const out = await decodeSprite(obj, alone, { tightMesh: true, preferMasterAtlas: true });
-      assert.equal(sha256(out.data), sha256(own.data), what);
-    }
-  },
-);
+test("a variant whose master atlas is not loaded keeps the variant with preferMasterAtlas", {
+  skip,
+}, async () => {
+  // The fixture is one CAB, so its variant cannot be loaded without its master:
+  // an Env that leaves the master atlases out of `objects` stands in for that.
+  const masters = new Set(
+    env.objects.filter((o) => o.type === ClassID.SpriteAtlas && !o.read<SpriteAtlas>().m_IsVariant),
+  );
+  assert.ok(masters.size > 0);
+  const alone: Env = Object.create(env, {
+    objects: { value: env.objects.filter((o) => !masters.has(o)) },
+  });
+  for (const { obj, entry } of variant) {
+    const what = entry.input.name;
+    assert.equal(locateSprite(obj, alone, true).atlas?.m_IsVariant, true, what);
+    const own = await decodeSprite(obj, alone, { tightMesh: true });
+    const out = await decodeSprite(obj, alone, { tightMesh: true, preferMasterAtlas: true });
+    assert.equal(sha256(out.data), sha256(own.data), what);
+  }
+});

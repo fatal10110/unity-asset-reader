@@ -11,9 +11,10 @@ The shortest path from clone to pull request:
 1. **Fork and clone** the repository, then fetch the C++ submodule (see
    [Installation Steps](#installation-steps)).
 2. **Install** the dependencies from the repo root: `npm ci`.
-3. **Build and test everything:** `npm run verify`. It builds every package, runs the tests, the
-   browser-safety check, the published types check and the no-C# guard. It needs no Docker:
-   without a built WASM, the decoder tests and the texture decode tests are skipped.
+3. **Build and test everything:** `npm run verify`. It checks lint and format, builds every
+   package, runs the tests, the browser-safety check, the published types check and the no-C#
+   guard. It needs no Docker: without a built WASM, the decoder tests and the texture decode tests
+   are skipped.
 4. **Branch from `main`**, make your change and add tests for it
    ([Making Changes](#making-changes)).
 5. **Run `npm run verify` again**, then push and open a pull request
@@ -290,10 +291,15 @@ export async function decode_bc1(
 
 ### Code Style
 
+[Biome](https://biomejs.dev) formats and lints the TypeScript and JavaScript sources
+([biome.json](biome.json)). `npm run format` formats them; `npm run check:lint`, part of
+`npm run verify`, fails on a file that is not formatted or breaks a lint rule. Generated files,
+`fixtures/` and the examples are left out.
+
 - **2 spaces** for indentation.
 - **Double quotes** for strings.
 - **Semicolons** at the end of statements.
-- Lines under **100 characters** when practical.
+- Lines up to **100 characters**; Biome wraps code there, but not strings or comments.
 - **async/await** instead of promise chains.
 
 ### Naming Conventions
@@ -314,9 +320,9 @@ success, so all of them can be required checks.
 | Status check | Runs when these change | What it does |
 |---|---|---|
 | `audit` | always | `npm audit --omit=dev`: no known vulnerability in the runtime dependencies (#398) |
-| `reader (node 20)`, `reader (node 22)` | `packages/{core,texture,node,mesh,audio,spine,shader,animation,cli}/**`, `fixtures/**`, `scripts/**`, `.github/**`, root config | `npm ci && npm run verify` (build, test, `check:browser`, `check:types`, no-C# guard) |
+| `reader (node 20)`, `reader (node 22)` | `packages/{core,texture,node,mesh,audio,spine,shader,animation,cli}/**`, `fixtures/**`, `scripts/**`, `.github/**`, root config | `npm ci && npm run verify` (`check:lint`, build, test, `check:browser`, `check:types`, no-C# guard) |
 | `reader floor (node 20.19.0)`, `reader floor (node 22.12.0)` | same as `reader` | Tests the lowest versions of the reader packages' `engines` (#172): `npm ci && npm run verify`, then `node scripts/check-node-floor.mjs` (`import` and `require()` of `unity-asset-reader`, `unity-asset-reader-texture` and `unity-asset-reader-node`) |
-| `decoder` | `packages/{decoder,core,texture,cli}/**`, `fixtures/**`, `examples/**`, the `docs/` demo, `scripts/check-node-floor.mjs`, `.github/**`, root config | Checks out the submodules, then `build:wasm` (Docker), `build:rollup`, `npm test -w texture2ddecoder-wasm`, the texture package's and the CLI's tests with the WASM, and the Playwright tests (`npm run test:smoke`). Then `scripts/check-node-floor.mjs` with the WASM (`initTexture()` and decodes) on Node.js 20.19.0 and 22.12.0 |
+| `decoder` | `packages/{decoder,core,texture,cli}/**`, `fixtures/**`, `examples/**`, the `docs/` demo, `scripts/check-node-floor.mjs`, `.github/**`, root config | Checks out the submodules, then `check:lint`, `build:wasm` (Docker), `build:rollup`, `npm test -w texture2ddecoder-wasm`, the texture package's and the CLI's tests with the WASM, and the Playwright tests (`npm run test:smoke`). Then `scripts/check-node-floor.mjs` with the WASM (`initTexture()` and decodes) on Node.js 20.19.0 and 22.12.0 |
 
 Run the reader job locally with `npm ci && npm run verify`.
 

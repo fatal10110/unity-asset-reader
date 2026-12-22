@@ -44,22 +44,51 @@ const fingers = (side: string) =>
   ["Thumb", "Index", "Middle", "Ring", "Little"].flatMap((f) =>
     ["Proximal", "Intermediate", "Distal"].map((p) => `${side}${f}${p}`),
   );
-const arm = (side: string) => [`${side}Shoulder`, `${side}UpperArm`, `${side}LowerArm`, `${side}Hand`];
+const arm = (side: string) => [
+  `${side}Shoulder`,
+  `${side}UpperArm`,
+  `${side}LowerArm`,
+  `${side}Hand`,
+];
 const leg = (side: string) => [`${side}UpperLeg`, `${side}LowerLeg`, `${side}Foot`, `${side}Toes`];
 /** The transforms of each clip's prefab, in GetComponentsInChildren order (BUILDING.md section 31). */
 const BONES: Record<string, string[]> = {
   pose2: [
-    "humanoid2", "Armature", "Hips", "Spine", "SpineMid", "Chest", "UpperChest", "Neck", "Head",
-    "Jaw", "LeftEye", "RightEye", ...arm("Left"), ...fingers("Left"), ...arm("Right"),
-    ...fingers("Right"), ...leg("Left"), ...leg("Right"),
+    "humanoid2",
+    "Armature",
+    "Hips",
+    "Spine",
+    "SpineMid",
+    "Chest",
+    "UpperChest",
+    "Neck",
+    "Head",
+    "Jaw",
+    "LeftEye",
+    "RightEye",
+    ...arm("Left"),
+    ...fingers("Left"),
+    ...arm("Right"),
+    ...fingers("Right"),
+    ...leg("Left"),
+    ...leg("Right"),
   ],
   upperchest: [
-    "humanoid3", "Hips", ...leg("Left"), ...leg("Right"), "Spine", "Chest", "Neck", "Head",
-    ...arm("Left"), ...arm("Right"),
+    "humanoid3",
+    "Hips",
+    ...leg("Left"),
+    ...leg("Right"),
+    "Spine",
+    "Chest",
+    "Neck",
+    "Head",
+    ...arm("Left"),
+    ...arm("Right"),
   ],
 };
 /** BUILDING.md sections 28 and 31: muscle `i` at key `k`. */
-const poseValue = (i: number, k: number) => ((i % 2 === 0 ? 1 : -1) * (((i * 5 + k * 3) % 13) + 1)) / 16;
+const poseValue = (i: number, k: number) =>
+  ((i % 2 === 0 ? 1 : -1) * (((i * 5 + k * 3) % 13) + 1)) / 16;
 
 const clips = () =>
   EDITORS.flatMap((editor) =>
@@ -79,7 +108,13 @@ test("the second golden holds pose2 and upperchest for every fixture editor, at 
     assert.deepEqual(clip.keys, [0, 0.5, 1], at);
     assert.deepEqual(
       clip.samples.map((s) => [s.time, s.key]),
-      [[0, true], [0.25, false], [0.5, true], [0.75, false], [1, true]],
+      [
+        [0, true],
+        [0.25, false],
+        [0.5, true],
+        [0.75, false],
+        [1, true],
+      ],
       at,
     );
     for (const s of clip.samples) {
@@ -87,7 +122,10 @@ test("the second golden holds pose2 and upperchest for every fixture editor, at 
       assert.equal(s.localPosition.length, bones.length, at);
       assert.equal(s.localRotation.length, bones.length, at);
       for (const q of s.localRotation) {
-        assert.ok(Math.abs(Math.hypot(...q) - 1) < 1e-5, `${at} t=${s.time}: not a unit quaternion`);
+        assert.ok(
+          Math.abs(Math.hypot(...q) - 1) < 1e-5,
+          `${at} t=${s.time}: not a unit quaternion`,
+        );
       }
     }
   }
@@ -113,15 +151,25 @@ test("pose2 and upperchest feed their authored keys; upperchest only the UpperCh
     }
     for (const s of clip.samples) {
       const at = `${editor} ${name} t=${s.time}`;
-      assert.ok(driven.every((i) => s.muscles[i] !== 0), `${at}: a driven muscle is 0`);
-      assert.ok(s.muscles.every((m, i) => m === 0 || driven.includes(i)), `${at}: an undriven muscle moved`);
+      assert.ok(
+        driven.every((i) => s.muscles[i] !== 0),
+        `${at}: a driven muscle is 0`,
+      );
+      assert.ok(
+        s.muscles.every((m, i) => m === 0 || driven.includes(i)),
+        `${at}: an undriven muscle moved`,
+      );
       if (name === "upperchest") {
         assert.deepEqual(s.bodyPosition, [0, 0, 0], at);
         assert.deepEqual(s.bodyRotation, [0, 0, 0, 1], at);
       }
       if (!s.key) continue;
       const k = clip.keys.indexOf(s.time);
-      assert.deepEqual(driven.map((i) => s.muscles[i]), driven.map((i) => poseValue(i, k)), at);
+      assert.deepEqual(
+        driven.map((i) => s.muscles[i]),
+        driven.map((i) => poseValue(i, k)),
+        at,
+      );
     }
   }
 });
@@ -129,9 +177,11 @@ test("pose2 and upperchest feed their authored keys; upperchest only the UpperCh
 test("the second rigs' poses move the bones: Unity's conversion ran, not an identity", () => {
   for (const { editor, name, clip } of clips()) {
     const start = clip.samples[0]!.localRotation;
-    const moved = clip.samples.slice(1).some((s) =>
-      s.localRotation.some((q, b) => q.some((c, j) => Math.abs(c - start[b]![j]!) > 1e-3)),
-    );
+    const moved = clip.samples
+      .slice(1)
+      .some((s) =>
+        s.localRotation.some((q, b) => q.some((c, j) => Math.abs(c - start[b]![j]!) > 1e-3)),
+      );
     assert.ok(moved, `${editor} ${name}: no bone moved between samples`);
   }
 });

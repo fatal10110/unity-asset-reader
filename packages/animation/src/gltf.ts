@@ -33,7 +33,7 @@ import {
   type ScalarKey,
 } from "./cubic.js";
 import { qconj, qmul, sampleHumanoid, type Quat } from "./humanoid.js";
-import { children, CLASS, Scene } from "./tos.js";
+import { children, CLASS, type Scene } from "./tos.js";
 
 const MESH_FILTER = 33;
 const SKINNED = CLASS.SkinnedMeshRenderer;
@@ -150,12 +150,7 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
     if (parent) parent.children = [index];
     parent = nodes[index];
   }
-  const walk = (
-    go: ObjectReader,
-    transform: ObjectReader,
-    path: string,
-    depth: number,
-  ): number => {
+  const walk = (go: ObjectReader, transform: ObjectReader, path: string, depth: number): number => {
     const index = addNode(go, transform);
     if (!byPath.has(path)) byPath.set(path, index);
     const kids = children(scene, go, visited, depth).map((c) => {
@@ -389,7 +384,11 @@ function humanTarget(
     const parent = target[node.m_ParentId] ?? -1;
     if (target[i]! < 0 || parent < 0) return undefined;
     let q: Quat | undefined;
-    for (let at = parents.get(target[i]!); at !== undefined && at !== parent; at = parents.get(at)) {
+    for (
+      let at = parents.get(target[i]!);
+      at !== undefined && at !== parent;
+      at = parents.get(at)
+    ) {
       const r = nodes[at]!.rotation as Quat;
       q = q ? qmul(r, q) : r;
     }
@@ -542,7 +541,11 @@ function writeMesh(gltf: GltfWriter, mesh: MeshData, jointOf: number[]): Written
       }
     });
     attributes.JOINTS_0 = gltf.addAccessor({ data: joints, type: "VEC4", target: "ARRAY_BUFFER" });
-    attributes.WEIGHTS_0 = gltf.addAccessor({ data: weights, type: "VEC4", target: "ARRAY_BUFFER" });
+    attributes.WEIGHTS_0 = gltf.addAccessor({
+      data: weights,
+      type: "VEC4",
+      target: "ARRAY_BUFFER",
+    });
   }
 
   // Morph targets (ConvertMeshRenderer's morphs, ModelConverter.cs:510): each
@@ -561,21 +564,28 @@ function writeMesh(gltf: GltfWriter, mesh: MeshData, jointOf: number[]): Written
       );
     }
     const position = new Float32Array(count * 3);
-    const normal = attributes.NORMAL !== undefined && shape.hasNormals
-      ? new Float32Array(count * 3)
-      : undefined;
+    const normal =
+      attributes.NORMAL !== undefined && shape.hasNormals ? new Float32Array(count * 3) : undefined;
     for (let j = shape.firstVertex; j < shape.firstVertex + shape.vertexCount; j++) {
       const vertex = shapes!.vertices[j];
       if (!vertex || vertex.index >= count) {
-        throw new CorruptError(`Mesh "${name}" blend shape "${channel.name}": vertex ${j} is past the data`);
+        throw new CorruptError(
+          `Mesh "${name}" blend shape "${channel.name}": vertex ${j} is past the data`,
+        );
       }
       position.set(mirror(vertex.vertex.x, vertex.vertex.y, vertex.vertex.z), vertex.index * 3);
       normal?.set(mirror(vertex.normal.x, vertex.normal.y, vertex.normal.z), vertex.index * 3);
     }
     const target: Record<string, number> = {
-      POSITION: gltf.addAccessor({ data: position, type: "VEC3", target: "ARRAY_BUFFER", bounds: true }),
+      POSITION: gltf.addAccessor({
+        data: position,
+        type: "VEC3",
+        target: "ARRAY_BUFFER",
+        bounds: true,
+      }),
     };
-    if (normal) target.NORMAL = gltf.addAccessor({ data: normal, type: "VEC3", target: "ARRAY_BUFFER" });
+    if (normal)
+      target.NORMAL = gltf.addAccessor({ data: normal, type: "VEC3", target: "ARRAY_BUFFER" });
     targets.push(target);
     fullWeights.push(full);
     channels.push(channel.name);
@@ -602,14 +612,24 @@ function writeMesh(gltf: GltfWriter, mesh: MeshData, jointOf: number[]): Written
       }
       indices[k] = index;
     }
-    return [{
-      attributes,
-      indices: gltf.addAccessor({ data: indices, type: "SCALAR", target: "ELEMENT_ARRAY_BUFFER" }),
-      ...(targets.length > 0 && { targets }),
-    }];
+    return [
+      {
+        attributes,
+        indices: gltf.addAccessor({
+          data: indices,
+          type: "SCALAR",
+          target: "ELEMENT_ARRAY_BUFFER",
+        }),
+        ...(targets.length > 0 && { targets }),
+      },
+    ];
   });
   if (primitives.length === 0) {
-    throw new UnsupportedError("mesh for glTF", "no triangles", `Mesh "${name}": a glTF mesh needs a primitive`);
+    throw new UnsupportedError(
+      "mesh for glTF",
+      "no triangles",
+      `Mesh "${name}": a glTF mesh needs a primitive`,
+    );
   }
   return { index: gltf.addMesh({ name, primitives }), fullWeights, channels };
 }

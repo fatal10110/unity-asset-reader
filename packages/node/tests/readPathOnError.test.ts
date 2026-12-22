@@ -53,7 +53,11 @@ test("readPath() throws by default, and what is not one file's failure in every 
   });
   // What a function throws comes out of the call.
   const stop = new Error("stop");
-  assert.throws(() => names(() => {
-    throw stop;
-  }), (error) => error === stop);
+  assert.throws(
+    () =>
+      names(() => {
+        throw stop;
+      }),
+    (error) => error === stop,
+  );
 });

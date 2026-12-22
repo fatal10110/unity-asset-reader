@@ -50,7 +50,10 @@ for (const fixture of FIXTURES) {
         "Panel/Label m_IsActive",
       ],
     );
-    assert.deepEqual(curves.scale.map((c) => c.path), ["Panel/Label"]);
+    assert.deepEqual(
+      curves.scale.map((c) => c.path),
+      ["Panel/Label"],
+    );
   });
 }
 
@@ -81,6 +84,9 @@ test("the ui clips convert to AssetStudio's .anim curves, float32 bit for bit", 
     assert.deepEqual(got.events, entry.anim!.events, fixture);
     // AssetStudio named every path too, where it read the Animator right.
     const paths = Object.values(entry.anim!.curves).flatMap((list) => list.map((c) => c.path));
-    assert.ok(paths.every((p) => p.startsWith("path_") === misread), fixture);
+    assert.ok(
+      paths.every((p) => p.startsWith("path_") === misread),
+      fixture,
+    );
   }
 });

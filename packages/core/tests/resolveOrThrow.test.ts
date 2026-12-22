@@ -99,7 +99,7 @@ test("a file not loaded: ResourceNotFoundError naming the file and declared depe
       assert.equal(error.path, SHARED_CAB);
       assert.equal(error.fileName, SHARED_CAB);
       // main's AssetBundle (path id 1) declares the bundles it needs.
-      const { m_Dependencies } = golden(MAIN).serialized?.[MAIN_CAB]?.typetrees["1"]?.value as {
+      const { m_Dependencies } = golden(MAIN).serialized![MAIN_CAB]!.typetrees["1"]!.value as {
         m_Dependencies: string[];
       };
       assert.equal(

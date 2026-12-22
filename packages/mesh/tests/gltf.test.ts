@@ -475,9 +475,9 @@ test("4 floats per position and normal, 3 per UV and colour: glTF takes its part
 });
 
 test("the GLB: JSON chunk padded with spaces, a name in UTF-8", () => {
-  const { json, jsonBytes } = readGlb(meshToGltf({ ...FULL, m_Name: "メッシュ \"1\"" }));
-  assert.equal(json.meshes[0]!.name, "メッシュ \"1\"");
-  assert.equal(json.nodes[0]!.name, "メッシュ \"1\"");
+  const { json, jsonBytes } = readGlb(meshToGltf({ ...FULL, m_Name: 'メッシュ "1"' }));
+  assert.equal(json.meshes[0]!.name, 'メッシュ "1"');
+  assert.equal(json.nodes[0]!.name, 'メッシュ "1"');
   const text = new TextDecoder().decode(jsonBytes);
   assert.equal(text, JSON.stringify(json) + " ".repeat(text.length - JSON.stringify(json).length));
 });
@@ -502,7 +502,12 @@ async function writtenAttributes(mesh: MeshData): Promise<string[]> {
 
 test("a zero or non-unit normal leaves NORMAL out, and TANGENT with it", async () => {
   // The validator's tolerance is 0.00674 on the length.
-  for (const normal of [[0, 0, 0], [0, 0, 0.993], [0, 0, 1.007], [0.5, 0.5, 0]]) {
+  for (const normal of [
+    [0, 0, 0],
+    [0, 0, 0.993],
+    [0, 0, 1.007],
+    [0.5, 0.5, 0],
+  ]) {
     const mesh = withVertex("normals", normal);
     const written = await writtenAttributes(mesh);
     assert.deepEqual(written, ["POSITION", "TEXCOORD_0", "COLOR_0"], `${normal}`);
@@ -511,7 +516,10 @@ test("a zero or non-unit normal leaves NORMAL out, and TANGENT with it", async (
 });
 
 test("a normal within 0.00674 of unit length is kept as it is", async () => {
-  for (const normal of [[0, 0, 0.994], [0, 0, -1.006]]) {
+  for (const normal of [
+    [0, 0, 0.994],
+    [0, 0, -1.006],
+  ]) {
     const mesh = withVertex("normals", normal);
     assert.deepEqual(
       await writtenAttributes(mesh),
@@ -523,7 +531,13 @@ test("a normal within 0.00674 of unit length is kept as it is", async () => {
 });
 
 test("a tangent of w 0, of zero or non-unit xyz leaves TANGENT out", async () => {
-  for (const tangent of [[1, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 1], [0.5, 0, 0, 1], [1, 0, 0, 2]]) {
+  for (const tangent of [
+    [1, 0, 0, 0],
+    [0, 0, 0, 0],
+    [0, 0, 0, 1],
+    [0.5, 0, 0, 1],
+    [1, 0, 0, 2],
+  ]) {
     const mesh = withVertex("tangents", tangent);
     assert.deepEqual(
       await writtenAttributes(mesh),
@@ -541,7 +555,11 @@ test("tangents without normals are left out", async () => {
 });
 
 test("a colour component outside 0 to 1 leaves COLOR_0 out", async () => {
-  for (const color of [[2, 0, 0, 1], [0, -0.5, 0, 1], [0, 0, 0, 1.001]]) {
+  for (const color of [
+    [2, 0, 0, 1],
+    [0, -0.5, 0, 1],
+    [0, 0, 0, 1.001],
+  ]) {
     const mesh = withVertex("colors", color);
     assert.deepEqual(
       await writtenAttributes(mesh),
@@ -596,22 +614,33 @@ test("an attribute of a size glTF cannot take is refused, not written as garbage
     [{ colors: new Float32Array(4 * 2) }, "color"],
   ];
   for (const [change, what] of cases) {
-    assert.throws(() => meshToGltf({ ...FULL, ...change }), (error: unknown) =>
-      error instanceof UnsupportedError && error.kind === `${what} layout`);
+    assert.throws(
+      () => meshToGltf({ ...FULL, ...change }),
+      (error: unknown) => error instanceof UnsupportedError && error.kind === `${what} layout`,
+    );
   }
 });
 
 test("NaN and infinite values are refused: glTF holds finite floats only", () => {
   const normals = FULL.normals!.slice();
   normals[4] = NaN;
-  assert.throws(() => meshToGltf({ ...FULL, normals }), (error: unknown) =>
-    error instanceof UnsupportedError && error.kind === "normal value" && error.found === "NaN" &&
-    error.message.includes("vertex 1"));
+  assert.throws(
+    () => meshToGltf({ ...FULL, normals }),
+    (error: unknown) =>
+      error instanceof UnsupportedError &&
+      error.kind === "normal value" &&
+      error.found === "NaN" &&
+      error.message.includes("vertex 1"),
+  );
   const vertices = FULL.vertices!.slice();
   vertices[0] = -Infinity;
-  assert.throws(() => meshToGltf({ ...FULL, vertices }), (error: unknown) =>
-    error instanceof UnsupportedError && error.kind === "position value" &&
-    error.found === "-Infinity");
+  assert.throws(
+    () => meshToGltf({ ...FULL, vertices }),
+    (error: unknown) =>
+      error instanceof UnsupportedError &&
+      error.kind === "position value" &&
+      error.found === "-Infinity",
+  );
 });
 
 test("an index past the vertices, or a partial triangle, is refused (CorruptError)", () => {

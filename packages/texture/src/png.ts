@@ -8,7 +8,9 @@ import type { RgbaImage } from "./convert.js";
 
 // The package compiles with `lib: ["ES2020"]` and no DOM types (R4), so the
 // WHATWG `CompressionStream` is declared here by the members used.
-declare const CompressionStream: new (format: "deflate") => {
+declare const CompressionStream: new (
+  format: "deflate",
+) => {
   readonly readable: {
     getReader(): { read(): Promise<{ done: boolean; value?: Uint8Array }> };
   };

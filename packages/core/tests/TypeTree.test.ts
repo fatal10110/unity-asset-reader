@@ -219,9 +219,17 @@ for (const endian of ["little", "big"] as const) {
     const data = blobType23(endian === "little");
     const reader = new BinaryReader(data, endian);
     const type = readSerializedType(reader, 23, true, false);
-    assert.deepEqual(type.nodes!.map((node) => [
-      node.type, node.name, node.version, node.byteSize, node.metaFlag, node.refTypeHash,
-    ]), [["MonoBehaviour", "Base", 1, -1, 0x8000, 0xfedcba9876543210n]]);
+    assert.deepEqual(
+      type.nodes!.map((node) => [
+        node.type,
+        node.name,
+        node.version,
+        node.byteSize,
+        node.metaFlag,
+        node.refTypeHash,
+      ]),
+      [["MonoBehaviour", "Base", 1, -1, 0x8000, 0xfedcba9876543210n]],
+    );
     assert.deepEqual(type.typeDependencies, [7]);
     assert.equal(reader.remaining, 0);
     assert.equal(type.stringBuffer!.buffer, data.buffer, "string bytes remain a view (R7)");
@@ -235,8 +243,10 @@ for (const isRefType of [false, true]) {
     assert.equal(type.nodes, null);
     assert.equal(type.stringBuffer, null);
     if (isRefType) {
-      assert.deepEqual([type.className, type.namespace, type.assemblyName],
-        ["Example", "Tests", "Assembly"]);
+      assert.deepEqual(
+        [type.className, type.namespace, type.assemblyName],
+        ["Example", "Tests", "Assembly"],
+      );
     } else assert.deepEqual(type.typeDependencies, [7]);
     assert.equal(reader.remaining, 0);
   });
@@ -246,8 +256,10 @@ test("format 23 reads ref-type names after a non-empty blob", () => {
   const reader = new BinaryReader(blobType23(true, true), "little");
   const type = readSerializedType(reader, 23, true, true);
   assert.equal(type.nodes![0]!.name, "Base");
-  assert.deepEqual([type.className, type.namespace, type.assemblyName],
-    ["Example", "Tests", "Assembly"]);
+  assert.deepEqual(
+    [type.className, type.namespace, type.assemblyName],
+    ["Example", "Tests", "Assembly"],
+  );
   assert.equal(type.typeDependencies, null);
   assert.equal(reader.remaining, 0);
 });
@@ -263,28 +275,56 @@ test("format 23 without type trees consumes neither the blob nor its new hash", 
 });
 
 for (const [what, mutate, message] of [
-  ["bad magic", (data: Uint8Array) => { data[43] = 0; }, /magic.*mhtt/],
-  ["inconsistent format", (data: Uint8Array) => {
-    new DataView(data.buffer).setInt32(47, 22, true);
-  }, /format.*22.*23/],
-  ["negative length", (data: Uint8Array) => {
-    new DataView(data.buffer).setInt32(39, -1, true);
-  }, /size.*negative/],
-  ["length past the input", (data: Uint8Array) => {
-    new DataView(data.buffer).setInt32(39, data.length, true);
-  }, /size.*bytes left/],
-  ["blob truncated inside the string buffer", (data: Uint8Array) => {
-    new DataView(data.buffer).setInt32(39, 52, true);
-  }, /type tree.*read of 5 bytes.*4 of 52/],
-  ["blob with trailing bytes", (data: Uint8Array) => {
-    new DataView(data.buffer).setInt32(39, 54, true);
-  }, /type tree.*53.*54/],
+  [
+    "bad magic",
+    (data: Uint8Array) => {
+      data[43] = 0;
+    },
+    /magic.*mhtt/,
+  ],
+  [
+    "inconsistent format",
+    (data: Uint8Array) => {
+      new DataView(data.buffer).setInt32(47, 22, true);
+    },
+    /format.*22.*23/,
+  ],
+  [
+    "negative length",
+    (data: Uint8Array) => {
+      new DataView(data.buffer).setInt32(39, -1, true);
+    },
+    /size.*negative/,
+  ],
+  [
+    "length past the input",
+    (data: Uint8Array) => {
+      new DataView(data.buffer).setInt32(39, data.length, true);
+    },
+    /size.*bytes left/,
+  ],
+  [
+    "blob truncated inside the string buffer",
+    (data: Uint8Array) => {
+      new DataView(data.buffer).setInt32(39, 52, true);
+    },
+    /type tree.*read of 5 bytes.*4 of 52/,
+  ],
+  [
+    "blob with trailing bytes",
+    (data: Uint8Array) => {
+      new DataView(data.buffer).setInt32(39, 54, true);
+    },
+    /type tree.*53.*54/,
+  ],
 ] as const) {
   test(`format 23 refuses ${what} with CorruptError`, () => {
     const data = blobType23();
     mutate(data);
-    assert.throws(() => readSerializedType(new BinaryReader(data, "little"), 23, true, false),
-      (error: unknown) => error instanceof CorruptError && message.test(error.message));
+    assert.throws(
+      () => readSerializedType(new BinaryReader(data, "little"), 23, true, false),
+      (error: unknown) => error instanceof CorruptError && message.test(error.message),
+    );
   });
 }
 

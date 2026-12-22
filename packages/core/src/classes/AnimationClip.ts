@@ -346,7 +346,10 @@ function readClipFields(reader: ObjectReader, version: UnityVersion, out: Partia
     return curve;
   });
   out.m_PPtrCurves = curves(reader, "m_PPtrCurves", (r) => {
-    const keys = readArray(r, OWNER, "curve", (k) => ({ time: k.readFloat32(), value: readPPtr(k) }));
+    const keys = readArray(r, OWNER, "curve", (k) => ({
+      time: k.readFloat32(),
+      value: readPPtr(k),
+    }));
     r.align();
     const curve: PPtrCurve = {
       curve: keys,

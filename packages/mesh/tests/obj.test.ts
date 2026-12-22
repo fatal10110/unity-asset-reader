@@ -30,7 +30,9 @@ interface ExportEntry {
 }
 
 const GOLDENS = new URL("../../../fixtures/assetstudio-export-goldens.json", import.meta.url);
-const goldens = JSON.parse(readFileSync(GOLDENS, "utf8")) as { fixtures: Record<string, Record<string, Record<string, ExportEntry>>> };
+const goldens = JSON.parse(readFileSync(GOLDENS, "utf8")) as {
+  fixtures: Record<string, Record<string, Record<string, ExportEntry>>>;
+};
 
 /** Every fixture Mesh: fixture, file, path ID, export entry. */
 const ALL = Object.entries(goldens.fixtures).flatMap(([fixture, files]) =>
@@ -155,9 +157,10 @@ test("the fixture mesh is one triangle with positions only", () => {
   assert.equal(BASE.vertexCount, 3);
   assert.equal(BASE.normals, undefined);
   assert.equal(BASE.uv[0], undefined);
-  assert.deepEqual(lines(meshToObj(BASE)).map((line) => line.split(" ")[0]), [
-    "g", "v", "v", "v", "g", "f",
-  ]);
+  assert.deepEqual(
+    lines(meshToObj(BASE)).map((line) => line.split(" ")[0]),
+    ["g", "v", "v", "v", "g", "f"],
+  );
 });
 
 test("positions and normals have x negated, UV0 gives vt, faces reverse their winding", () => {
@@ -252,8 +255,10 @@ test("a mesh without vertices or positions has no OBJ (UnsupportedError)", () =>
     { ...BASE, vertices: undefined },
     { ...BASE, vertices: new Float32Array(0) },
   ]) {
-    assert.throws(() => meshToObj(mesh), (error: unknown) =>
-      error instanceof UnsupportedError && error.message.includes('Mesh "tri"'));
+    assert.throws(
+      () => meshToObj(mesh),
+      (error: unknown) => error instanceof UnsupportedError && error.message.includes('Mesh "tri"'),
+    );
   }
 });
 
@@ -264,15 +269,20 @@ test("an attribute too short for the vertex count is refused, not written as gar
     [{ ...BASE, normals: Float32Array.of(1, 2, 3, 4, 5) }, "normal"],
   ];
   for (const [mesh, what] of cases) {
-    assert.throws(() => meshToObj(mesh), (error: unknown) =>
-      error instanceof UnsupportedError && error.kind === `${what} layout`);
+    assert.throws(
+      () => meshToObj(mesh),
+      (error: unknown) => error instanceof UnsupportedError && error.kind === `${what} layout`,
+    );
   }
 });
 
 test("index counts past the decoded triangles are refused (CorruptError)", () => {
   const mesh = { ...BASE, m_SubMeshes: [subMesh(GfxPrimitiveType.Triangles, 6)] };
-  assert.throws(() => meshToObj(mesh), (error: unknown) =>
-    error instanceof CorruptError && error.message.includes("submesh 0: faces 0 to 2"));
+  assert.throws(
+    () => meshToObj(mesh),
+    (error: unknown) =>
+      error instanceof CorruptError && error.message.includes("submesh 0: faces 0 to 2"),
+  );
 });
 
 test("a submesh decodeMesh left out is an empty group, the others keep their faces", () => {

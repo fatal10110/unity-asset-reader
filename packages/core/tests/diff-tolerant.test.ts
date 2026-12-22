@@ -26,9 +26,7 @@ interface Files {
 
 /** The `textures` bundle of a build, unpacked: its SerializedFile and its `.resS`. */
 function textures(version: string): Files {
-  const { files } = load([
-    { name: "textures", data: loadFixture(`${DIR}/${version}/textures`) },
-  ]);
+  const { files } = load([{ name: "textures", data: loadFixture(`${DIR}/${version}/textures`) }]);
   const cab = files.find((f) => !f.path.endsWith(".resS"))!;
   const resS = files.find((f) => f.path === `${cab.path}.resS`)!;
   return { cab: cab.path, data: cab.data.slice(), resS: resS.data };
@@ -90,13 +88,7 @@ for (const name of ["constructor", "toString", "hasOwnProperty"]) {
     const renamed = new TextEncoder().encode(name.padEnd(from.length, "\0"));
     after.data.set(renamed, find(after.data, from));
     const changed = diff(loose(textures("v1")), loose(after)).find((e) => e.name === "changed");
-    assert.deepEqual(changed?.fields, [
-      "m_Width",
-      from,
-      "m_TextureFormat",
-      "m_StreamData",
-      name,
-    ]);
+    assert.deepEqual(changed?.fields, ["m_Width", from, "m_TextureFormat", "m_StreamData", name]);
   });
 }
 
@@ -227,7 +219,10 @@ test("an added or removed asset that cannot be read is reported, not listed", ()
   ] as const) {
     const { entries, failures } = tolerant(before, after);
     assert.equal(entries.length, 4);
-    assert.equal(entries.find((e) => e.name === "removed"), undefined);
+    assert.equal(
+      entries.find((e) => e.name === "removed"),
+      undefined,
+    );
     assert.deepEqual(
       failures.map((f) => f.where),
       [{ file: v1.cab, pathId }],

@@ -19,14 +19,10 @@ const PAYLOAD = Uint8Array.from({ length: 512 }, (_, i) =>
   "unity-asset-reader/".charCodeAt(i % 19),
 );
 const PROPS_5D = hex("5d00008000");
-const STREAM_5D = hex(
-  "003a9b8962453cf15ddc94ba6c46122fe93c3fc99e5ef5d7b185414bffffeb3b0000",
-);
+const STREAM_5D = hex("003a9b8962453cf15ddc94ba6c46122fe93c3fc99e5ef5d7b185414bffffeb3b0000");
 /** The same payload at `lc 0, lp 0, pb 3` - properties byte 135, legal LZMA. */
 const PROPS_PB3 = hex("8700008000");
-const STREAM_PB3 = hex(
-  "003a9bfc40ca6a9d13ad7f559fd0b18be816356c508a9dc24535d067ffff40f80000",
-);
+const STREAM_PB3 = hex("003a9bfc40ca6a9d13ad7f559fd0b18be816356c508a9dc24535d067ffff40f80000");
 /** An empty payload: a real stream that decodes to zero bytes. */
 const STREAM_EMPTY = hex("0083fffbffffc0000000");
 
@@ -233,7 +229,10 @@ test("does not allocate a dictionary larger than the output can use", () => {
 });
 
 test("refuses a dictionary size above 0x7fffffff", () => {
-  for (const [props, size] of [["5d00000080", 0x80000000], ["5dffffffff", 0xffffffff]] as const) {
+  for (const [props, size] of [
+    ["5d00000080", 0x80000000],
+    ["5dffffffff", 0xffffffff],
+  ] as const) {
     assert.throws(
       () => lzmaDecompress(hex(props), STREAM_5D, PAYLOAD.length),
       (error: unknown) =>

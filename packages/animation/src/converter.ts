@@ -278,7 +278,7 @@ export function convertMuscleClip(
     const values = [0, 0, 0, 0];
     const inSlopes = [0, 0, 0, 0];
     const outSlopes = [0, 0, 0, 0];
-    for (let curveIndex = 0; curveIndex < keys.length;) {
+    for (let curveIndex = 0; curveIndex < keys.length; ) {
       const curve = keys[curveIndex]!;
       const binding = findBinding(curve.index);
       const path = curvePath(binding.path);
@@ -335,7 +335,7 @@ export function convertMuscleClip(
   for (let frameIndex = 0; frameIndex < denseFrames; frameIndex++) {
     const time = f32(frameIndex / dense.m_SampleRate);
     const frameOffset = frameIndex * dense.m_CurveCount;
-    for (let curveIndex = 0; curveIndex < dense.m_CurveCount;) {
+    for (let curveIndex = 0; curveIndex < dense.m_CurveCount; ) {
       const binding = findBinding(streamCount + curveIndex);
       const path = curvePath(binding.path);
       const framePosition = frameOffset + curveIndex;
@@ -360,7 +360,7 @@ export function convertMuscleClip(
 
   // Only the first and the last frame.
   for (const time of [0, lastFrame]) {
-    for (let curveIndex = 0; curveIndex < constant.data.length;) {
+    for (let curveIndex = 0; curveIndex < constant.data.length; ) {
       const binding = findBinding(streamCount + dense.m_CurveCount + curveIndex);
       const path = curvePath(binding.path);
       if (binding.typeID === CLASS_TRANSFORM) {

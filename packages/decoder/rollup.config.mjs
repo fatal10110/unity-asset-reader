@@ -1,7 +1,7 @@
-import typescript from '@rollup/plugin-typescript'
-import resolve from '@rollup/plugin-node-resolve'
-import commonjs from '@rollup/plugin-commonjs'
-import terser from '@rollup/plugin-terser'
+import typescript from "@rollup/plugin-typescript";
+import resolve from "@rollup/plugin-node-resolve";
+import commonjs from "@rollup/plugin-commonjs";
+import terser from "@rollup/plugin-terser";
 
 /**
  * Emits index.d.ts again as index.d.mts for `import` and index.d.cts for `require()` (#446).
@@ -10,41 +10,41 @@ import terser from '@rollup/plugin-terser'
  * src/ is one file, so there is no relative import to rewrite.
  */
 const typesPerModuleKind = {
-  name: 'types-per-module-kind',
+  name: "types-per-module-kind",
   generateBundle: {
-    order: 'post',
+    order: "post",
     handler({ format }, bundle) {
-      const fileName = format === 'cjs' ? 'index.d.cts' : 'index.d.mts'
-      this.emitFile({ type: 'asset', fileName, source: bundle['index.d.ts'].source })
+      const fileName = format === "cjs" ? "index.d.cts" : "index.d.mts";
+      this.emitFile({ type: "asset", fileName, source: bundle["index.d.ts"].source });
     },
   },
-}
+};
 
 export default {
-  input: './src/index.ts',
+  input: "./src/index.ts",
   output: [
     {
-      file: 'dist/index.cjs',
-      format: 'cjs',
+      file: "dist/index.cjs",
+      format: "cjs",
       sourcemap: true,
-      exports: 'named',
+      exports: "named",
       inlineDynamicImports: true,
     },
     {
-      file: 'dist/index.mjs',
-      format: 'es',
+      file: "dist/index.mjs",
+      format: "es",
       sourcemap: true,
       inlineDynamicImports: true,
     },
   ],
   external: [
     // Node.js built-ins that should remain external
-    'path',
-    'fs',
-    'child_process',
-    'crypto',
-    'url',
-    'module',
+    "path",
+    "fs",
+    "child_process",
+    "crypto",
+    "url",
+    "module",
     // WASM module (separate file, not bundled)
     /^\.\.\/wasm\//,
   ],
@@ -55,7 +55,7 @@ export default {
     }),
     commonjs(),
     typescript({
-      tsconfig: './tsconfig.json',
+      tsconfig: "./tsconfig.json",
       declaration: true,
       declarationMap: true,
       sourceMap: true,
@@ -85,5 +85,4 @@ export default {
       maxWorkers: 1, // Avoid worker issues with dynamic imports
     }),
   ],
-}
-
+};

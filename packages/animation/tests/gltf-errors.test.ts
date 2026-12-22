@@ -53,7 +53,10 @@ function skinned(env: Env): { smr: ObjectReader; mesh: ObjectReader } {
 }
 
 /** The glTF JSON chunk of a .glb. */
-function json(glb: Uint8Array): { nodes: { name: string; mesh?: number; skin?: number }[]; skins?: unknown[] } {
+function json(glb: Uint8Array): {
+  nodes: { name: string; mesh?: number; skin?: number }[];
+  skins?: unknown[];
+} {
   const length = new DataView(glb.buffer, glb.byteOffset).getUint32(12, true);
   return JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + length)));
 }
@@ -75,11 +78,14 @@ test("an optimized hierarchy (m_HasTransformHierarchy false) is unsupported, fro
 test("a skinned renderer with bind poses but no m_Bones (bones by name hash) is unsupported", () => {
   const env = load(loadFixture(FIXTURE));
   patch<SkinnedMeshRenderer>(skinned(env).smr, () => ({ m_Bones: [] }));
-  assert.throws(() => sceneToGltf(env, animatorOf(env)), (e) => {
-    assert.ok(e instanceof UnsupportedError);
-    assert.match(e.message, /m_BoneNameHashes/);
-    return true;
-  });
+  assert.throws(
+    () => sceneToGltf(env, animatorOf(env)),
+    (e) => {
+      assert.ok(e instanceof UnsupportedError);
+      assert.match(e.message, /m_BoneNameHashes/);
+      return true;
+    },
+  );
 });
 
 test("a renderer without bones whose mesh has no bind poses writes the mesh unskinned", () => {
@@ -97,11 +103,14 @@ test("a renderer without bones whose mesh has no bind poses writes the mesh unsk
 test("bones not one per bind pose are unsupported", () => {
   const env = load(loadFixture(FIXTURE));
   patch<SkinnedMeshRenderer>(skinned(env).smr, (d) => ({ m_Bones: d.m_Bones.slice(1) }));
-  assert.throws(() => sceneToGltf(env, animatorOf(env)), (e) => {
-    assert.ok(e instanceof UnsupportedError);
-    assert.match(e.message, /bind poses/);
-    return true;
-  });
+  assert.throws(
+    () => sceneToGltf(env, animatorOf(env)),
+    (e) => {
+      assert.ok(e instanceof UnsupportedError);
+      assert.match(e.message, /bind poses/);
+      return true;
+    },
+  );
 });
 
 test("the root's ancestors are frames only: their renderers are not converted", () => {
@@ -109,10 +118,13 @@ test("the root's ancestors are frames only: their renderers are not converted", 
   // Give the ancestor `scene` the Prop's MeshRenderer and MeshFilter, then export from Armature.
   const prop = gameObject(env, "Prop").read<GameObject>().m_Component;
   patch<GameObject>(gameObject(env, "scene"), (d) => ({
-    m_Component: [...d.m_Component, ...prop.filter(({ component }) => {
-      const found = env.resolve(component, gameObject(env, "Prop"));
-      return found.status === "found" && found.object.type !== 4;
-    })],
+    m_Component: [
+      ...d.m_Component,
+      ...prop.filter(({ component }) => {
+        const found = env.resolve(component, gameObject(env, "Prop"));
+        return found.status === "found" && found.object.type !== 4;
+      }),
+    ],
   }));
   const gltf = json(sceneToGltf(env, gameObject(env, "Armature")));
   assert.equal(gltf.nodes[0]!.name, "scene");

@@ -120,8 +120,13 @@ function passesOf(shader: Shader): SerializedPass[] {
   return shader.m_ParsedForm!.m_SubShaders.flatMap((sub) => sub.m_Passes);
 }
 function subProgramsOf(pass: SerializedPass): SerializedSubProgram[] {
-  return [pass.progVertex, pass.progFragment, pass.progGeometry, pass.progHull, pass.progDomain]
-    .flatMap((program) => program.m_SubPrograms);
+  return [
+    pass.progVertex,
+    pass.progFragment,
+    pass.progGeometry,
+    pass.progHull,
+    pass.progDomain,
+  ].flatMap((program) => program.m_SubPrograms);
 }
 
 test("the fixtures hold DX11, GLES3, Vulkan and Metal shaders with every kind of field filled", () => {
@@ -144,13 +149,25 @@ test("the fixtures hold DX11, GLES3, Vulkan and Metal shaders with every kind of
   for (const type of Object.values(GPU)) assert.ok(types.has(type), `no program of type ${type}`);
   // A normal pass, a UsePass and a GrabPass.
   assert.deepEqual([...new Set(passes.map((p) => p.m_Type))].sort(), [0, 1, 2]);
-  assert.ok(passes.some((p) => p.progGeometry.m_SubPrograms.length > 0), "no geometry stage");
+  assert.ok(
+    passes.some((p) => p.progGeometry.m_SubPrograms.length > 0),
+    "no geometry stage",
+  );
   const buffers = subs.flatMap((s) => s.m_ConstantBuffers ?? []);
-  assert.ok(buffers.some((b) => b.m_StructParams!.length > 0), "no struct parameter");
+  assert.ok(
+    buffers.some((b) => b.m_StructParams!.length > 0),
+    "no struct parameter",
+  );
   for (const list of ["m_BufferParams", "m_UAVParams", "m_Samplers", "m_TextureParams"] as const) {
-    assert.ok(subs.some((s) => s[list]!.length > 0), `no ${list}`);
+    assert.ok(
+      subs.some((s) => s[list]!.length > 0),
+      `no ${list}`,
+    );
   }
-  assert.ok(old.some((s) => s.m_Dependencies!.length > 0), "no dependency");
+  assert.ok(
+    old.some((s) => s.m_Dependencies!.length > 0),
+    "no dependency",
+  );
 
   // 2020.3: the positive side of the #52 gate and the 2020.3.2 program
   // parameters, in a real format-22 file, and Metal programs.
@@ -159,12 +176,16 @@ test("the fixtures hold DX11, GLES3, Vulkan and Metal shaders with every kind of
     // Every pass has the four fields; a GrabPass or UsePass has no hash in them.
     assert.ok(pass.m_EditorDataHash && pass.m_Platforms, "2020.3: no m_EditorDataHash");
     assert.equal(pass.m_EditorDataHash.length, pass.m_Platforms.length);
-    if (pass.m_Type === 0) assert.ok(pass.m_EditorDataHash.length > 0, "2020.3: an empty hash list");
+    if (pass.m_Type === 0)
+      assert.ok(pass.m_EditorDataHash.length > 0, "2020.3: an empty hash list");
     assert.ok(pass.m_LocalKeywordMask && pass.m_GlobalKeywordMask, "2020.3: no keyword masks");
     assert.ok(pass.progVertex.m_CommonParameters, "2020.3: no m_CommonParameters");
   }
   const midSubs = mid.flatMap(passesOf).flatMap(subProgramsOf);
-  assert.ok(midSubs.every((s) => s.m_Parameters), "2020.3: a sub-program without m_Parameters");
+  assert.ok(
+    midSubs.every((s) => s.m_Parameters),
+    "2020.3: a sub-program without m_Parameters",
+  );
   const midTypes = new Set(midSubs.map((s) => s.m_GpuProgramType));
   for (const type of [METAL_VS, METAL_FS]) assert.ok(midTypes.has(type), `2020.3: no ${type}`);
 
@@ -176,8 +197,12 @@ test("the fixtures hold DX11, GLES3, Vulkan and Metal shaders with every kind of
       .flatMap(passesOf)
       .flatMap((p) => p.progVertex.m_PlayerSubPrograms!.flat());
     const modernTypes = new Set(players.map((p) => p.m_GpuProgramType));
-    for (const type of [GPU.GLES3, GPU.SPIRV]) assert.ok(modernTypes.has(type), `${editor}: ${type}`);
-    assert.ok([...modernTypes].some((t) => t >= 15 && t <= 22), `${editor}: no DX11 program`);
+    for (const type of [GPU.GLES3, GPU.SPIRV])
+      assert.ok(modernTypes.has(type), `${editor}: ${type}`);
+    assert.ok(
+      [...modernTypes].some((t) => t >= 15 && t <= 22),
+      `${editor}: no DX11 program`,
+    );
     if (editor === "6000.3.26f1") assert.ok(modernTypes.has(METAL_VS), `${editor}: no Metal`);
     for (const shader of modern) {
       assert.equal(passesOf(shader)[0]!.m_EditorDataHash, undefined);
@@ -287,11 +312,13 @@ test("the synthetic layouts cover every gate, the missing fixture editors among 
     assert.ok(versions.includes(want), want);
   }
   const at = (version: string) =>
-    readShader(synthetic(
-      new Uint8Array(Buffer.from(LAYOUTS.find((l) => l.version === version)!.bytes, "base64")),
-      version,
-      22,
-    ));
+    readShader(
+      synthetic(
+        new Uint8Array(Buffer.from(LAYOUTS.find((l) => l.version === version)!.bytes, "base64")),
+        version,
+        22,
+      ),
+    );
   // The Unity 6000 fix (#52): 2020.2 to 2022.x have m_EditorDataHash and
   // m_Platforms in every pass, 2023.1 and 6000 do not.
   const hashes = (version: string) => passesOf(at(version))[0]!.m_EditorDataHash;
@@ -311,9 +338,13 @@ const refused = (kind: string, found: string) => (err: unknown) =>
 test("Unity before 2019.1 is refused, whatever the bytes (plan revision 2026-10-16)", () => {
   for (const text of ["2018.4.36f1", "2017.4.40f1", "5.6.7f1", "5.4.6f3", "4.7.2f1", "3.4.0f1"]) {
     const format = text.startsWith("201") ? 17 : text.startsWith("5.") ? 15 : 9;
-    assert.throws(() => readShader(synthetic(frame.bytes, text, format)),
-      (err: unknown) => refused("Unity version", text)(err) &&
-        (err as Error).message.includes("before Unity 2019.1"), text);
+    assert.throws(
+      () => readShader(synthetic(frame.bytes, text, format)),
+      (err: unknown) =>
+        refused("Unity version", text)(err) &&
+        (err as Error).message.includes("before Unity 2019.1"),
+      text,
+    );
   }
   // 2019.1.0 itself is read (the oldest layout in shader-layouts.json).
   const oldest = LAYOUTS[0]!;
@@ -339,12 +370,17 @@ test("version-stripped: read as 2019.4 in format 21 only", () => {
   const known = readShader(synthetic(frame.bytes, "2019.4.41f2", 21));
   assert.deepStrictEqual(readAll(synthetic(frame.bytes, "0.0.0", 21)), known);
   // Format 22 is 2020.1 to 6000.5, whose layouts differ inside the object.
-  assert.throws(() => readShader(synthetic(frame.bytes, "0.0.0", 22)),
-    refused("Unity version", "0.0.0"));
+  assert.throws(
+    () => readShader(synthetic(frame.bytes, "0.0.0", 22)),
+    refused("Unity version", "0.0.0"),
+  );
   // Another layout's bytes in format 21: not 2019's layout, not "corrupt".
-  assert.throws(() => readShader(synthetic(frame6000, "0.0.0", 21)), (err: unknown) =>
-    refused("Unity version", "0.0.0")(err) &&
-    (err as Error).message.includes("does not fit 2019's Shader layout"));
+  assert.throws(
+    () => readShader(synthetic(frame6000, "0.0.0", 21)),
+    (err: unknown) =>
+      refused("Unity version", "0.0.0")(err) &&
+      (err as Error).message.includes("does not fit 2019's Shader layout"),
+  );
 });
 
 test("a cut or overlong object throws CorruptError with the version known", () => {
@@ -354,8 +390,11 @@ test("a cut or overlong object throws CorruptError with the version known", () =
     assert.throws(() => readShader(reader), CorruptError, `cut at ${cut}`);
   }
   const longer = Uint8Array.from([...frame.bytes, 0, 0, 0, 0]);
-  assert.throws(() => readShader(synthetic(longer, "2019.4.41f2", 21)), (err: unknown) =>
-    err instanceof CorruptError && /ends at \d+ of its \d+ bytes/.test(err.message));
+  assert.throws(
+    () => readShader(synthetic(longer, "2019.4.41f2", 21)),
+    (err: unknown) =>
+      err instanceof CorruptError && /ends at \d+ of its \d+ bytes/.test(err.message),
+  );
   // The same object read with the wrong layout does not end where it should.
   assert.throws(() => readShader(synthetic(frame.bytes, "2020.3.30f1", 22)), CorruptError);
 });
@@ -366,9 +405,14 @@ test("asset.name of a Shader the reader refuses or cannot fit is its m_Name (#24
   const name = (reader: ObjectReader) => makeAsset(reader, "test", containers, env).name;
   // The fixture's m_Name is "": give it one, so a fallback to "" cannot pass.
   assert.equal(readNamedObject(synthetic(frame.bytes, "2019.4.41f2", 21)).m_Name, "");
-  const named = Uint8Array.from(
-    [4, 0, 0, 0, ...new TextEncoder().encode("Kept"), ...frame.bytes.subarray(4)],
-  );
+  const named = Uint8Array.from([
+    4,
+    0,
+    0,
+    0,
+    ...new TextEncoder().encode("Kept"),
+    ...frame.bytes.subarray(4),
+  ]);
   // Refused: Unity before 2019.1.
   assert.equal(name(synthetic(named, "2018.4.36f1", 17)), "Kept");
   // Cannot fit: 4 bytes past the layout's end, as a layout past 6000.6 would leave.
@@ -376,6 +420,5 @@ test("asset.name of a Shader the reader refuses or cannot fit is its m_Name (#24
   assert.throws(() => readShader(synthetic(longer, "2019.4.41f2", 21)), CorruptError);
   assert.equal(name(synthetic(longer, "2019.4.41f2", 21)), "Kept");
   // Throws only where reading m_Name itself does.
-  assert.throws(() => name(synthetic(frame.bytes.subarray(0, 2), "2019.4.41f2", 21)),
-    CorruptError);
+  assert.throws(() => name(synthetic(frame.bytes.subarray(0, 2), "2019.4.41f2", 21)), CorruptError);
 });

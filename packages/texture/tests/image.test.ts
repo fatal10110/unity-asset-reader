@@ -313,9 +313,18 @@ test("imageInfo's fields cover both colour spaces, several filter and wrap modes
       .map((a) => imageInfo(a)),
   );
   const values = (f: (i: ImageInfo) => unknown) => new Set(infos.map(f)).size;
-  assert.equal(values((i) => i.colorSpace), 2);
-  assert.equal(values((i) => i.readable), 2);
-  assert.equal(values((i) => i.streamed), 2);
+  assert.equal(
+    values((i) => i.colorSpace),
+    2,
+  );
+  assert.equal(
+    values((i) => i.readable),
+    2,
+  );
+  assert.equal(
+    values((i) => i.streamed),
+    2,
+  );
   assert.ok(values((i) => i.filterMode) >= 2);
   assert.ok(values((i) => i.wrapMode.u) >= 2);
   assert.ok(values((i) => i.mipCount) >= 2);
@@ -353,9 +362,31 @@ test("formatName and compression, for every TextureFormat and an unknown value",
   const F = TextureFormat;
   const families: Record<string, number[]> = {
     none: [
-      F.Alpha8, F.ARGB4444, F.RGB24, F.RGBA32, F.ARGB32, F.ARGBFloat, F.RGB565, F.BGR24, F.R16,
-      F.RGBA4444, F.BGRA32, F.RHalf, F.RGHalf, F.RGBAHalf, F.RFloat, F.RGFloat, F.RGBAFloat,
-      F.YUY2, F.RGB9e5Float, F.RGBFloat, F.RG16, F.R8, F.RG32, F.RGB48, F.RGBA64,
+      F.Alpha8,
+      F.ARGB4444,
+      F.RGB24,
+      F.RGBA32,
+      F.ARGB32,
+      F.ARGBFloat,
+      F.RGB565,
+      F.BGR24,
+      F.R16,
+      F.RGBA4444,
+      F.BGRA32,
+      F.RHalf,
+      F.RGHalf,
+      F.RGBAHalf,
+      F.RFloat,
+      F.RGFloat,
+      F.RGBAFloat,
+      F.YUY2,
+      F.RGB9e5Float,
+      F.RGBFloat,
+      F.RG16,
+      F.R8,
+      F.RG32,
+      F.RGB48,
+      F.RGBA64,
     ],
     bc: [F.DXT1, F.DXT3, F.DXT5, F.BC4, F.BC5, F.BC6H, F.BC7],
     crunch: [F.DXT1Crunched, F.DXT5Crunched, F.ETC_RGB4Crunched, F.ETC2_RGBA8Crunched],
@@ -365,14 +396,34 @@ test("formatName and compression, for every TextureFormat and an unknown value",
     eac: [F.EAC_R, F.EAC_R_SIGNED, F.EAC_RG, F.EAC_RG_SIGNED],
     atc: [F.ATC_RGB4, F.ATC_RGBA8],
     astc: [
-      F.ASTC_RGB_4x4, F.ASTC_RGB_5x5, F.ASTC_RGB_6x6, F.ASTC_RGB_8x8, F.ASTC_RGB_10x10,
-      F.ASTC_RGB_12x12, F.ASTC_RGBA_4x4, F.ASTC_RGBA_5x5, F.ASTC_RGBA_6x6, F.ASTC_RGBA_8x8,
-      F.ASTC_RGBA_10x10, F.ASTC_RGBA_12x12, F.ASTC_HDR_4x4, F.ASTC_HDR_5x5, F.ASTC_HDR_6x6,
-      F.ASTC_HDR_8x8, F.ASTC_HDR_10x10, F.ASTC_HDR_12x12,
+      F.ASTC_RGB_4x4,
+      F.ASTC_RGB_5x5,
+      F.ASTC_RGB_6x6,
+      F.ASTC_RGB_8x8,
+      F.ASTC_RGB_10x10,
+      F.ASTC_RGB_12x12,
+      F.ASTC_RGBA_4x4,
+      F.ASTC_RGBA_5x5,
+      F.ASTC_RGBA_6x6,
+      F.ASTC_RGBA_8x8,
+      F.ASTC_RGBA_10x10,
+      F.ASTC_RGBA_12x12,
+      F.ASTC_HDR_4x4,
+      F.ASTC_HDR_5x5,
+      F.ASTC_HDR_6x6,
+      F.ASTC_HDR_8x8,
+      F.ASTC_HDR_10x10,
+      F.ASTC_HDR_12x12,
     ],
   };
-  const listed = Object.values(families).flat().sort((a, b) => a - b);
-  assert.deepStrictEqual(listed, Object.values(F).sort((a, b) => a - b), "every format, once");
+  const listed = Object.values(families)
+    .flat()
+    .sort((a, b) => a - b);
+  assert.deepStrictEqual(
+    listed,
+    Object.values(F).sort((a, b) => a - b),
+    "every format, once",
+  );
 
   const { asset, setFormat } = patchable();
   for (const [compression, formats] of Object.entries(families)) {
@@ -571,62 +622,71 @@ wasmTest("decodeImage of a texture whose .resS is not loaded: ResourceNotFoundEr
 // --- images() ------------------------------------------------------------------------
 
 for (const fixture of SPRITE_FIXTURES) {
-  wasmTest(`${fixture}: caller-owned textures decode each atlas once for all its sprites`, async () => {
-    await initTexture();
-    const env = loadEnv(fixture);
-    const groups = new Map<ObjectReader, Asset<"Sprite">[]>();
-    for (const asset of env.assets("Sprite")) {
-      const { texture, atlas } = locateSprite(asset.reader, env);
-      if (!atlas) continue;
-      const group = groups.get(texture) ?? [];
-      group.push(asset);
-      groups.set(texture, group);
-    }
-    assert.ok(groups.size > 0);
-    const decodedTextures = new Map<ObjectReader, RgbaImage>();
-    for (const [texture, sprites] of groups) {
-      assert.ok(sprites.length > 1, "the atlas must be shared by multiple sprites");
-      const expected = [];
-      for (const asset of sprites) expected.push(await decodeSprite(asset.reader, env));
-      // Decode the first sprite normally, then change the actual encoded pixels.
-      // A second decode would produce different pixels; a reused atlas must not.
-      assert.deepStrictEqual(
-        await decodeSprite(sprites[0]!.reader, env, { decodedTextures }), expected[0],
-      );
-      const cached = decodedTextures.get(texture);
-      assert.ok(cached, "the caller's map owns the decoded atlas");
-      const encoded = texture.read<Texture2DData>().imageData;
-      encoded.fill(0);
-      const changed = await decodeTexture2D(texture.read<Texture2DData>());
-      assert.notDeepStrictEqual(changed.data, cached.data);
-      for (const [i, asset] of sprites.entries()) {
-        const image = await decodeSprite(asset.reader, env, { decodedTextures });
-        assert.deepStrictEqual(image, expected[i], asset.name);
-        assert.equal(
-          sha256(reverseRows(image.data, image.width)), goldenRgba(fixture, asset), asset.name,
-        );
-        assert.strictEqual(decodedTextures.get(texture), cached);
+  wasmTest(
+    `${fixture}: caller-owned textures decode each atlas once for all its sprites`,
+    async () => {
+      await initTexture();
+      const env = loadEnv(fixture);
+      const groups = new Map<ObjectReader, Asset<"Sprite">[]>();
+      for (const asset of env.assets("Sprite")) {
+        const { texture, atlas } = locateSprite(asset.reader, env);
+        if (!atlas) continue;
+        const group = groups.get(texture) ?? [];
+        group.push(asset);
+        groups.set(texture, group);
       }
-    }
-    assert.equal(decodedTextures.size, groups.size);
-  });
+      assert.ok(groups.size > 0);
+      const decodedTextures = new Map<ObjectReader, RgbaImage>();
+      for (const [texture, sprites] of groups) {
+        assert.ok(sprites.length > 1, "the atlas must be shared by multiple sprites");
+        const expected = [];
+        for (const asset of sprites) expected.push(await decodeSprite(asset.reader, env));
+        // Decode the first sprite normally, then change the actual encoded pixels.
+        // A second decode would produce different pixels; a reused atlas must not.
+        assert.deepStrictEqual(
+          await decodeSprite(sprites[0]!.reader, env, { decodedTextures }),
+          expected[0],
+        );
+        const cached = decodedTextures.get(texture);
+        assert.ok(cached, "the caller's map owns the decoded atlas");
+        const encoded = texture.read<Texture2DData>().imageData;
+        encoded.fill(0);
+        const changed = await decodeTexture2D(texture.read<Texture2DData>());
+        assert.notDeepStrictEqual(changed.data, cached.data);
+        for (const [i, asset] of sprites.entries()) {
+          const image = await decodeSprite(asset.reader, env, { decodedTextures });
+          assert.deepStrictEqual(image, expected[i], asset.name);
+          assert.equal(
+            sha256(reverseRows(image.data, image.width)),
+            goldenRgba(fixture, asset),
+            asset.name,
+          );
+          assert.strictEqual(decodedTextures.get(texture), cached);
+        }
+      }
+      assert.equal(decodedTextures.size, groups.size);
+    },
+  );
 }
 
-wasmTest("images(): caller-owned textures retain the golden pixels and skip repeat decoding", async () => {
-  const env = loadEnv(SPRITES);
-  const decodedTextures = new Map<ObjectReader, RgbaImage>();
-  let compared = 0;
-  for await (const image of images(env, { decodedTextures })) {
-    const asset = [...env.assets("Texture2D", "Sprite")].find((a) => a.pathId === image.pathId)!;
-    assert.equal(sha256(reverseRows(image.rgba, image.width)), goldenRgba(SPRITES, asset));
-    compared++;
-    // Every newly decoded texture is now in the map; zero its source bytes.
-    // Subsequent sprites (or the Texture2D itself) must reuse the original pixels.
-    for (const texture of decodedTextures.keys()) texture.read<Texture2DData>().imageData.fill(0);
-  }
-  assert.equal(compared, [...env.assets("Texture2D", "Sprite")].length);
-  assert.equal(decodedTextures.size, [...env.assets("Texture2D")].length);
-});
+wasmTest(
+  "images(): caller-owned textures retain the golden pixels and skip repeat decoding",
+  async () => {
+    const env = loadEnv(SPRITES);
+    const decodedTextures = new Map<ObjectReader, RgbaImage>();
+    let compared = 0;
+    for await (const image of images(env, { decodedTextures })) {
+      const asset = [...env.assets("Texture2D", "Sprite")].find((a) => a.pathId === image.pathId)!;
+      assert.equal(sha256(reverseRows(image.rgba, image.width)), goldenRgba(SPRITES, asset));
+      compared++;
+      // Every newly decoded texture is now in the map; zero its source bytes.
+      // Subsequent sprites (or the Texture2D itself) must reuse the original pixels.
+      for (const texture of decodedTextures.keys()) texture.read<Texture2DData>().imageData.fill(0);
+    }
+    assert.equal(compared, [...env.assets("Texture2D", "Sprite")].length);
+    assert.equal(decodedTextures.size, [...env.assets("Texture2D")].length);
+  },
+);
 
 wasmTest("decodeImage: cache keys distinguish identical path IDs in different envs", async () => {
   const a = [...loadEnv(PLAIN).assets("Texture2D")].find((a) => a.name === "RGBA32")!;
@@ -641,21 +701,24 @@ wasmTest("decodeImage: cache keys distinguish identical path IDs in different en
   assert.strictEqual((await decodeImage(a, { decodedTextures })).rgba, first.rgba);
 });
 
-wasmTest("decodeImage: failed decodes are not retained and clearing the map permits a new decode", async () => {
-  const { asset, setFormat } = patchable();
-  const decodedTextures = new Map<ObjectReader, RgbaImage>();
-  setFormat(TextureFormat.DXT3);
-  await assert.rejects(decodeImage(asset, { decodedTextures }), UnsupportedError);
-  assert.equal(decodedTextures.size, 0);
-  setFormat(TextureFormat.RGBA32);
-  const first = await decodeImage(asset, { decodedTextures });
-  assert.equal(decodedTextures.size, 1);
-  asset.reader.read<Texture2DData>().imageData.fill(0);
-  assert.strictEqual((await decodeImage(asset, { decodedTextures })).rgba, first.rgba);
-  assert.notDeepStrictEqual((await decodeImage(asset)).rgba, first.rgba, "no implicit cache");
-  decodedTextures.clear();
-  assert.notDeepStrictEqual((await decodeImage(asset, { decodedTextures })).rgba, first.rgba);
-});
+wasmTest(
+  "decodeImage: failed decodes are not retained and clearing the map permits a new decode",
+  async () => {
+    const { asset, setFormat } = patchable();
+    const decodedTextures = new Map<ObjectReader, RgbaImage>();
+    setFormat(TextureFormat.DXT3);
+    await assert.rejects(decodeImage(asset, { decodedTextures }), UnsupportedError);
+    assert.equal(decodedTextures.size, 0);
+    setFormat(TextureFormat.RGBA32);
+    const first = await decodeImage(asset, { decodedTextures });
+    assert.equal(decodedTextures.size, 1);
+    asset.reader.read<Texture2DData>().imageData.fill(0);
+    assert.strictEqual((await decodeImage(asset, { decodedTextures })).rgba, first.rgba);
+    assert.notDeepStrictEqual((await decodeImage(asset)).rgba, first.rgba, "no implicit cache");
+    decodedTextures.clear();
+    assert.notDeepStrictEqual((await decodeImage(asset, { decodedTextures })).rgba, first.rgba);
+  },
+);
 
 wasmTest("images(): an unsupported format throws by default, is left out with skip", async () => {
   const { env, asset, setFormat } = patchable();

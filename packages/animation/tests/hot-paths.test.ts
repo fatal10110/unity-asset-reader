@@ -49,7 +49,10 @@ test("evaluator follows ascending times across, on and outside the keys", () => 
   const times = [0, 1, 1.5, 1.5, 2, 3, 4, 9];
   assert.deepEqual(times.map(at), [10, 10, 12, 12, 20, 25, 30, 30]);
   // One jump over every key finds the same segment.
-  assert.deepEqual(times.map((t) => evaluator(keys)(t)), [10, 10, 12, 12, 20, 25, 30, 30]);
+  assert.deepEqual(
+    times.map((t) => evaluator(keys)(t)),
+    [10, 10, 12, 12, 20, 25, 30, 30],
+  );
 });
 
 type Key = [index: number, c0: number, c1: number, outSlope: number, value: number];
@@ -138,8 +141,15 @@ test("an in slope comes from the curve's latest earlier key, however far back", 
   );
   const slopes = position.map((c) => c.keyframes.map((k) => [k.time, k.inSlope.x, k.inSlope.z]));
   assert.deepEqual(slopes, [
-    [[1, 6, 6], [3, 4, 4]],
-    [[1, 3, 3], [2, 12, 12], [3, 3, 3]],
+    [
+      [1, 6, 6],
+      [3, 4, 4],
+    ],
+    [
+      [1, 3, 3],
+      [2, 12, 12],
+      [3, 3, 3],
+    ],
   ]);
 });
 
@@ -148,8 +158,23 @@ test("where a frame repeats a curve index, its first key is the earlier one, as 
   const { position } = convertStream(
     [POSITION],
     [
-      [0, [[0, 1, 0, 0, 1], [0, 1, 0, 0, 2], [1, 1, 0, 0, 3], [2, 1, 0, 0, 4]]],
-      [1, [[0, 1, 0, 0, 10], [1, 1, 0, 0, 10], [2, 1, 0, 0, 10]]],
+      [
+        0,
+        [
+          [0, 1, 0, 0, 1],
+          [0, 1, 0, 0, 2],
+          [1, 1, 0, 0, 3],
+          [2, 1, 0, 0, 4],
+        ],
+      ],
+      [
+        1,
+        [
+          [0, 1, 0, 0, 10],
+          [1, 1, 0, 0, 10],
+          [2, 1, 0, 0, 10],
+        ],
+      ],
     ],
   );
   assert.deepEqual(position[0]!.keyframes[0]!.inSlope, { x: 27, y: 24, z: 21 });
@@ -161,11 +186,26 @@ test("a streamed curve without an earlier key or a binding is still a CorruptErr
     e instanceof CorruptError && message.test(e.message);
   // Keyed in its own frame and a later one only: neither is an earlier key.
   assert.throws(
-    () => convertStream([POSITION, POSITION], [[0, xyz(0)], [1, xyz(3)], [2, xyz(3)]]),
+    () =>
+      convertStream(
+        [POSITION, POSITION],
+        [
+          [0, xyz(0)],
+          [1, xyz(3)],
+          [2, xyz(3)],
+        ],
+      ),
     corrupt(/no curve with index 3 in any of previous frames/),
   );
   assert.throws(
-    () => convertStream([POSITION], [[0, xyz(3)], [1, xyz(3)]]),
+    () =>
+      convertStream(
+        [POSITION],
+        [
+          [0, xyz(3)],
+          [1, xyz(3)],
+        ],
+      ),
     corrupt(/no binding for curve 3: the bindings hold 3 curves/),
   );
 });
@@ -186,5 +226,8 @@ test("sceneToGltf reads each object once, however many clips it writes", () => {
   const animator = env.objects.find((o) => o.type === CLASS.Animator)!;
   sceneToGltf(env, animator, { clips });
   assert.ok(clips.every((clip) => reads.has(clip)));
-  assert.deepEqual([...reads].filter(([, n]) => n > 1).map(([o, n]) => [o.type, o.pathId, n]), []);
+  assert.deepEqual(
+    [...reads].filter(([, n]) => n > 1).map(([o, n]) => [o.type, o.pathId, n]),
+    [],
+  );
 });

@@ -517,12 +517,7 @@ export interface LevelLayout {
  *
  * @throws {UnsupportedError} for a format with no decoder here
  */
-export function levelLayout(
-  format: number,
-  width: number,
-  height: number,
-  n: number,
-): LevelLayout {
+export function levelLayout(format: number, width: number, height: number, n: number): LevelLayout {
   const w = side(width, n);
   const h = side(height, n);
   const codec = BLOCK.get(format);
@@ -684,7 +679,8 @@ function plain(data: Uint8Array, width: number, height: number, format: number):
   try {
     return convertPlain(data, width, height, format);
   } catch (error) {
-    if (error instanceof UnsupportedError && error.kind === "texture format") throw noDecoder(format);
+    if (error instanceof UnsupportedError && error.kind === "texture format")
+      throw noDecoder(format);
     throw error;
   }
 }

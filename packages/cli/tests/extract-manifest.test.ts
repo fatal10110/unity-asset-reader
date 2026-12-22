@@ -30,9 +30,18 @@ function extract(input: string, ...args: string[]): { run: Run; out: string; ent
 
 /** The outputs in the manifest are the files on disk and those printed, each once. */
 function assertListsFiles({ run, out, entries }: ReturnType<typeof extract>): void {
-  const outputs = entries.filter((e) => e.status === "written").map((e) => e.output).sort();
+  const outputs = entries
+    .filter((e) => e.status === "written")
+    .map((e) => e.output)
+    .sort();
   assert.deepEqual(outputs, [...written(out).keys()].sort());
-  assert.deepEqual(outputs, run.stdout.split("\n").filter((line) => line !== "").sort());
+  assert.deepEqual(
+    outputs,
+    run.stdout
+      .split("\n")
+      .filter((line) => line !== "")
+      .sort(),
+  );
   for (const e of entries) assert.equal(e.output === "", e.status !== "written", e.output);
 }
 
@@ -106,10 +115,13 @@ test("extract reports Direct3D shaders as unsupported and exits 0", () => {
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stderr, /^unsupported: Shader "UAR\/ShaderFixture" \(.*DX11VertexSM40/m);
   assert.match(run.stderr, /extract: 0 written, 0 skipped, 2 unsupported, 0 failed/);
-  assert.deepEqual(entries.map((e) => [e.type, e.status]), [
-    ["Shader", "unsupported"],
-    ["Shader", "unsupported"],
-  ]);
+  assert.deepEqual(
+    entries.map((e) => [e.type, e.status]),
+    [
+      ["Shader", "unsupported"],
+      ["Shader", "unsupported"],
+    ],
+  );
   assert.equal(written(out).size, 0);
 });
 
@@ -122,10 +134,13 @@ test("extract exits 1 when an asset is corrupt, and writes the others", () => {
   assert.equal(run.status, 1);
   assert.match(run.stderr, /^failed: TextAsset "hello" /m);
   assert.match(run.stderr, /extract: 1 written, 0 skipped, 0 unsupported, 1 failed/);
-  assert.deepEqual(entries.map((e) => [e.type, e.status, e.output]), [
-    ["TextAsset", "failed", ""],
-    ["Mesh", "written", "Mesh/tri.obj"],
-  ]);
+  assert.deepEqual(
+    entries.map((e) => [e.type, e.status, e.output]),
+    [
+      ["TextAsset", "failed", ""],
+      ["Mesh", "written", "Mesh/tri.obj"],
+    ],
+  );
 });
 
 test("a container path that cannot be read is reported, and the asset still written", () => {
@@ -135,7 +150,10 @@ test("a container path that cannot be read is reported, and the asset still writ
   const { run, entries } = extract(input);
   assert.equal(run.status, 1);
   assert.match(run.stderr, /^failed: TextAsset path \(/m);
-  assert.deepEqual(entries.map((e) => [e.output, e.path]), [["TextAsset/hello.txt", ""]]);
+  assert.deepEqual(
+    entries.map((e) => [e.output, e.path]),
+    [["TextAsset/hello.txt", ""]],
+  );
   // Nothing asks for the path without a manifest.
   assert.equal(cli("extract", input, "-o", join(tempDir(), "out")).status, 0);
 });
@@ -147,7 +165,10 @@ test("a container path the packages refuse by design does not fail the run", () 
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stderr, /^unsupported: TextAsset path \(.*3\.3\.30f0001/m);
   assert.doesNotMatch(run.stderr, /^failed: /m);
-  assert.deepEqual(entries.map((e) => [e.type, e.path]), [["TextAsset", ""]]);
+  assert.deepEqual(
+    entries.map((e) => [e.type, e.path]),
+    [["TextAsset", ""]],
+  );
 });
 
 test("a manifest that cannot be written fails the run", () => {

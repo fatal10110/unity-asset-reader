@@ -47,7 +47,10 @@ test("a muscle scales its limit's max when positive and its min when negative", 
 
 test("swing-twist: one axis rotates by its angle about it; twist comes before swing", () => {
   const about = (axis: number[], a: number): Quat => [
-    axis[0]! * Math.sin(a / 2), axis[1]! * Math.sin(a / 2), axis[2]! * Math.sin(a / 2), Math.cos(a / 2),
+    axis[0]! * Math.sin(a / 2),
+    axis[1]! * Math.sin(a / 2),
+    axis[2]! * Math.sin(a / 2),
+    Math.cos(a / 2),
   ];
   close(swingTwist(0.7, 0, 0), about([1, 0, 0], 0.7), "x");
   close(swingTwist(0, -0.4, 0), about([0, 1, 0], -0.4), "y");
@@ -77,7 +80,12 @@ test("the upper arm keeps its twist share (m_ArmTwist) and the forearm takes the
   close(r[nodeOf(14)]!, axesRotation(axes, [human.m_ArmTwist * full, 0, 0]), "upper arm", 1e-7);
   // Together the two turn as the unsplit twist with the forearm at rest.
   const rest = axesRotation(axesOf(16), [0, 0, 0]);
-  close(qmul(r[nodeOf(14)]!, r[nodeOf(16)]!), qmul(axesRotation(axes, [full, 0, 0]), rest), "arm", 1e-7);
+  close(
+    qmul(r[nodeOf(14)]!, r[nodeOf(16)]!),
+    qmul(axesRotation(axes, [full, 0, 0]), rest),
+    "arm",
+    1e-7,
+  );
 });
 
 test("muscleIndex is muscleName's inverse over the 95 muscles", () => {
@@ -85,7 +93,14 @@ test("muscleIndex is muscleName's inverse over the 95 muscles", () => {
   assert.equal(muscleIndex("Right Hand In-Out"), 54);
   assert.equal(muscleIndex("LeftHand.Thumb.1 Stretched"), 55);
   assert.equal(muscleIndex("RightHand.Little.3 Stretched"), 94);
-  for (const other of ["RootT.x", "RootQ.w", "MotionT.y", "LeftFootT.x", "ChestTDOF.x", "m_IsActive"]) {
+  for (const other of [
+    "RootT.x",
+    "RootQ.w",
+    "MotionT.y",
+    "LeftFootT.x",
+    "ChestTDOF.x",
+    "m_IsActive",
+  ]) {
     assert.equal(muscleIndex(other), -1, other);
   }
   assert.equal(muscleName(7 + 7 + 28 + 41), "Left Arm Twist In-Out");
@@ -97,7 +112,12 @@ test("sampling: the clip's rate plus every key, one hemisphere, the curves' end 
     { path: "", attribute: "Spine Front-Back", classId: 95, keyframes: [key(0, 0), key(0.31, 1)] },
     // Half a turn about y and back: the samples must not flip sign.
     { path: "", attribute: "RootQ.y", classId: 95, keyframes: [key(0, 0), key(0.5, 1), key(1, 0)] },
-    { path: "", attribute: "RootQ.w", classId: 95, keyframes: [key(0, 1), key(0.5, 0), key(1, -1)] },
+    {
+      path: "",
+      attribute: "RootQ.w",
+      classId: 95,
+      keyframes: [key(0, 1), key(0.5, 0), key(1, -1)],
+    },
     { path: "", attribute: "RootT.y", classId: 95, keyframes: [key(0, 1), key(2, 1)] },
   ];
   const sampled = sampleHumanoid(avatar, curves, 4, "clip")!;
@@ -109,6 +129,14 @@ test("sampling: the clip's rate plus every key, one hemisphere, the curves' end 
       assert.ok(dot >= 0, `sample ${i} flips hemisphere`);
     }
   }
-  assert.equal(sampleHumanoid(avatar, [curves[3]!], 4, "clip"), undefined, "RootT alone poses nothing");
-  assert.equal(sampleHumanoid(avatar, [{ ...curves[0]!, path: "Hips" }], 4, "clip"), undefined, "not on the Animator");
+  assert.equal(
+    sampleHumanoid(avatar, [curves[3]!], 4, "clip"),
+    undefined,
+    "RootT alone poses nothing",
+  );
+  assert.equal(
+    sampleHumanoid(avatar, [{ ...curves[0]!, path: "Hips" }], 4, "clip"),
+    undefined,
+    "not on the Animator",
+  );
 });

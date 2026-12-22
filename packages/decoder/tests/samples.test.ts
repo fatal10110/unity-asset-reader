@@ -1,85 +1,85 @@
-import { describe, it, before } from 'node:test';
-import assert from 'node:assert';
-import * as texture2ddecoder from '../src/index.js';
-import AdmZip from 'adm-zip';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { describe, it, before } from "node:test";
+import assert from "node:assert";
+import * as texture2ddecoder from "../src/index.js";
+import AdmZip from "adm-zip";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 // Load test samples
-const zipPath = join(__dirname, 'samples.zip');
+const zipPath = join(__dirname, "samples.zip");
 const zip = new AdmZip(zipPath);
 
-describe('Texture2DDecoder Sample Tests', () => {
+describe("Texture2DDecoder Sample Tests", () => {
   before(async () => {
     await texture2ddecoder.initialize();
   });
 
-  describe('ATC Tests', () => {
-    it('should decode ATC_RGB4', async () => {
-      await testFormat('ATC_RGB4', texture2ddecoder.decode_atc_rgb4);
+  describe("ATC Tests", () => {
+    it("should decode ATC_RGB4", async () => {
+      await testFormat("ATC_RGB4", texture2ddecoder.decode_atc_rgb4);
     });
 
-    it('should decode ATC_RGBA8', async () => {
-      await testFormat('ATC_RGBA8', texture2ddecoder.decode_atc_rgba8);
+    it("should decode ATC_RGBA8", async () => {
+      await testFormat("ATC_RGBA8", texture2ddecoder.decode_atc_rgba8);
     });
   });
 
-  describe('PVRTC Tests', () => {
-    it('should decode PVRTC_RGB4', async () => {
-      await testFormat('PVRTC_RGB4', (data, w, h) =>
-        texture2ddecoder.decode_pvrtc(data, w, h, false)
+  describe("PVRTC Tests", () => {
+    it("should decode PVRTC_RGB4", async () => {
+      await testFormat("PVRTC_RGB4", (data, w, h) =>
+        texture2ddecoder.decode_pvrtc(data, w, h, false),
       );
     });
 
-    it('should decode PVRTC_RGBA2', async () => {
-      await testFormat('PVRTC_RGBA2', (data, w, h) =>
-        texture2ddecoder.decode_pvrtc(data, w, h, true)
+    it("should decode PVRTC_RGBA2", async () => {
+      await testFormat("PVRTC_RGBA2", (data, w, h) =>
+        texture2ddecoder.decode_pvrtc(data, w, h, true),
       );
     });
   });
 
-  describe('ETC Tests', () => {
-    it('should decode ETC_RGB4', async () => {
-      await testFormat('ETC_RGB4', texture2ddecoder.decode_etc1);
+  describe("ETC Tests", () => {
+    it("should decode ETC_RGB4", async () => {
+      await testFormat("ETC_RGB4", texture2ddecoder.decode_etc1);
     });
 
-    it('should decode ETC2_RGB', async () => {
-      await testFormat('ETC2_RGB', texture2ddecoder.decode_etc2);
+    it("should decode ETC2_RGB", async () => {
+      await testFormat("ETC2_RGB", texture2ddecoder.decode_etc2);
     });
 
-    it('should decode ETC2_RGBA8', async () => {
-      await testFormat('ETC2_RGBA8', texture2ddecoder.decode_etc2a8);
-    });
-  });
-
-  describe('ETC Crunched Tests', () => {
-    it('should decode ETC_RGB4Crunched', async () => {
-      await testCrunchedFormat('ETC_RGB4Crunched', texture2ddecoder.decode_etc1, true);
-    });
-
-    it('should decode ETC2_RGBA8Crunched', async () => {
-      await testCrunchedFormat('ETC2_RGBA8Crunched', texture2ddecoder.decode_etc2a8, true);
+    it("should decode ETC2_RGBA8", async () => {
+      await testFormat("ETC2_RGBA8", texture2ddecoder.decode_etc2a8);
     });
   });
 
-  describe('ASTC Tests', () => {
-    it('should decode all ASTC formats', async () => {
+  describe("ETC Crunched Tests", () => {
+    it("should decode ETC_RGB4Crunched", async () => {
+      await testCrunchedFormat("ETC_RGB4Crunched", texture2ddecoder.decode_etc1, true);
+    });
+
+    it("should decode ETC2_RGBA8Crunched", async () => {
+      await testCrunchedFormat("ETC2_RGBA8Crunched", texture2ddecoder.decode_etc2a8, true);
+    });
+  });
+
+  describe("ASTC Tests", () => {
+    it("should decode all ASTC formats", async () => {
       const entries = zip.getEntries();
       const astcFiles = entries.filter(
-        entry => entry.entryName.includes('ASTC') && entry.entryName.endsWith('.data')
+        (entry) => entry.entryName.includes("ASTC") && entry.entryName.endsWith(".data"),
       );
 
       assert.ok(astcFiles.length > 0);
 
       for (const entry of astcFiles) {
-        const name = entry.entryName.replace('.data', '');
+        const name = entry.entryName.replace(".data", "");
 
         // Load sample data
         const data = zip.readFile(entry);
-        const detailsEntry = zip.getEntry(name + '.json');
+        const detailsEntry = zip.getEntry(name + ".json");
         if (!detailsEntry) continue;
         const detailsBuffer = zip.readFile(detailsEntry);
         if (!detailsBuffer) continue;
@@ -108,12 +108,12 @@ describe('Texture2DDecoder Sample Tests', () => {
 async function testFormat(
   name: string,
   decodeFunc: (data: Buffer, width: number, height: number) => Promise<Buffer | null>,
-  skipComparison: boolean = false
+  skipComparison: boolean = false,
 ): Promise<void> {
   // Load sample data
-  const dataEntry = zip.getEntry(name + '.data');
-  const jsonEntry = zip.getEntry(name + '.json');
-  const pngEntry = zip.getEntry(name + '.png');
+  const dataEntry = zip.getEntry(name + ".data");
+  const jsonEntry = zip.getEntry(name + ".json");
+  const pngEntry = zip.getEntry(name + ".png");
 
   assert.ok(dataEntry);
   assert.ok(jsonEntry);
@@ -139,7 +139,7 @@ async function testFormat(
   assert.strictEqual(decoded!.length, width * height * 4); // BGRA format
 
   // PVRTC has known differences, so we skip pixel-perfect comparison
-  if (name.includes('PVRTC')) {
+  if (name.includes("PVRTC")) {
     skipComparison = true;
   }
 
@@ -154,12 +154,12 @@ async function testFormat(
 async function testCrunchedFormat(
   name: string,
   decodeFunc: (data: Buffer, width: number, height: number) => Promise<Buffer | null>,
-  unity: boolean = false
+  unity: boolean = false,
 ): Promise<void> {
   // Load sample data
-  const dataEntry = zip.getEntry(name + '.data');
-  const jsonEntry = zip.getEntry(name + '.json');
-  const pngEntry = zip.getEntry(name + '.png');
+  const dataEntry = zip.getEntry(name + ".data");
+  const jsonEntry = zip.getEntry(name + ".json");
+  const pngEntry = zip.getEntry(name + ".png");
 
   assert.ok(dataEntry);
   assert.ok(jsonEntry);

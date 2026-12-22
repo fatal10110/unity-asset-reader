@@ -113,10 +113,7 @@ export function clipCurves(env: Env, clip: ObjectReader): ClipCurves {
  * `scene`. The clip itself is not kept in `scene`: nothing else reads it, and
  * the keys of a long one take much memory.
  */
-function readClip(
-  scene: Scene,
-  clip: ObjectReader,
-): { data: AnimationClip; curves: ClipCurves } {
+function readClip(scene: Scene, clip: ObjectReader): { data: AnimationClip; curves: ClipCurves } {
   if (clip.type !== CLASS.AnimationClip) {
     throw new TypeError(
       `object ${clip.pathId} is of class ${clip.type}, not an AnimationClip (74)`,
@@ -143,12 +140,14 @@ function readClip(
     scale: union(converted.scale, data.m_ScaleCurves.map(transform), byPath),
     float: union(
       converted.float,
-      data.m_FloatCurves.map((c): FloatCurve => ({
-        path: c.path,
-        attribute: c.attribute,
-        classId: c.classID,
-        keyframes: c.curve.m_Curve.map(key),
-      })),
+      data.m_FloatCurves.map(
+        (c): FloatCurve => ({
+          path: c.path,
+          attribute: c.attribute,
+          classId: c.classID,
+          keyframes: c.curve.m_Curve.map(key),
+        }),
+      ),
       (c) => JSON.stringify([c.attribute, c.path, c.classId]),
     ),
     pptr: [

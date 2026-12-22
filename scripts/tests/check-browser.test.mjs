@@ -24,7 +24,10 @@ test("clean package passes", async () => {
 
 for (const spec of ["fs", "node:fs", "path", "crypto"]) {
   test(`import of "${spec}" fails`, async () => {
-    const problems = await checkPackage(pkg(`b-${spec.replace(":", "-")}`, `import "${spec}";\nexport {};\n`), rules);
+    const problems = await checkPackage(
+      pkg(`b-${spec.replace(":", "-")}`, `import "${spec}";\nexport {};\n`),
+      rules,
+    );
     assert.match(problems.join("\n"), new RegExp(`resolve "${spec}"`));
   });
 }
@@ -42,7 +45,7 @@ for (const [name, code] of [
 
 const DIM = '[["Rect", 4], ["Buffer", 5], ["SubpassData", 6]]';
 
-test("the SPIR-V Dim enum's [\"Buffer\", 5] entry passes in the shader package only (#242)", async () => {
+test('the SPIR-V Dim enum\'s ["Buffer", 5] entry passes in the shader package only (#242)', async () => {
   const src = `export const dim = ${DIM};\n`;
   assert.deepEqual(await checkPackage(pkg("buffer-enum", src), PACKAGES.shader), []);
   const elsewhere = await checkPackage(pkg("buffer-enum-core", src), rules);
@@ -66,7 +69,10 @@ for (const [i, code] of [
 ].entries()) {
   test(`a "Buffer" tuple used as a name fails, in the shader package too: ${code}`, async () => {
     const src = `export const dim = ${DIM};\nexport const b = ${code};\n`;
-    for (const [where, r] of [["core", rules], ["shader", PACKAGES.shader]]) {
+    for (const [where, r] of [
+      ["core", rules],
+      ["shader", PACKAGES.shader],
+    ]) {
       const problems = await checkPackage(pkg(`buffer-tuple-${i}-${where}`, src), r);
       assert.match(problems.join("\n"), /node-only global/, `${where}: ${code}`);
     }
@@ -84,13 +90,17 @@ for (const [i, code] of [
   '(globalThis as Record<string, unknown> | undefined)?.["Buffer"]',
 ].entries()) {
   test(`a "Buffer" string used as a name still fails: ${code}`, async () => {
-    const problems = await checkPackage(pkg(`buffer-string-${i}`, `export const b = ${code};\n`), rules);
+    const problems = await checkPackage(
+      pkg(`buffer-string-${i}`, `export const b = ${code};\n`),
+      rules,
+    );
     assert.match(problems.join("\n"), /node-only global/, code);
   });
 }
 
 test("ArrayBuffer and property names are not node globals", async () => {
-  const src = "export const a = new ArrayBuffer(1);\nexport const b = ({} as Record<string, number>).process;\n";
+  const src =
+    "export const a = new ArrayBuffer(1);\nexport const b = ({} as Record<string, number>).process;\n";
   assert.deepEqual(await checkPackage(pkg("false-pos", src), rules), []);
 });
 
@@ -101,7 +111,10 @@ for (const spec of [
   "unity-asset-reader/x",
 ]) {
   test(`core importing "${spec}" fails (R14)`, async () => {
-    const problems = await checkPackage(pkg(`r-${spec.replace("/", "_")}`, `import "${spec}";\nexport {};\n`), rules);
+    const problems = await checkPackage(
+      pkg(`r-${spec.replace("/", "_")}`, `import "${spec}";\nexport {};\n`),
+      rules,
+    );
     assert.match(problems.join("\n"), /R14/);
   });
 }
@@ -155,9 +168,9 @@ for (const [name, source] of [
   ],
   [
     "a string literal",
-    'export const a = \'import { load } from "unity-asset-reader";\';\n' +
+    "export const a = 'import { load } from \"unity-asset-reader\";';\n" +
       "export function f(): never {\n" +
-      '  throw new Error(\'expected a bundle from "unity-asset-reader"\');\n}\n',
+      "  throw new Error('expected a bundle from \"unity-asset-reader\"');\n}\n",
   ],
 ]) {
   test(`import-shaped line inside ${name} passes (#76)`, async () => {
@@ -169,7 +182,10 @@ for (const [name, source] of [
   ["import ... from", 'import { load } from "unity-asset-reader";\nexport const a = load;\n'],
   ["export ... from", 'export { load } from "unity-asset-reader";\n'],
   ["export * from", 'export * from "unity-asset-reader-texture";\n'],
-  ["multi-line import", 'import {\n  load,\n} from "unity-asset-reader";\nexport const a = load;\n'],
+  [
+    "multi-line import",
+    'import {\n  load,\n} from "unity-asset-reader";\nexport const a = load;\n',
+  ],
   ["side-effect import", 'import "unity-asset-reader";\nexport {};\n'],
   ["dynamic import()", 'export const m = () => import("unity-asset-reader");\n'],
   [
@@ -207,7 +223,7 @@ test("importSpecifiers skips a block comment whose body lines have no leading * 
     'const m = require("unity-asset-reader-texture");',
     "*/",
     'import a from "a";',
-    '/** one-line */ ',
+    "/** one-line */ ",
     'import b from "b";',
     "  /* opened",
     'export * from "x";',

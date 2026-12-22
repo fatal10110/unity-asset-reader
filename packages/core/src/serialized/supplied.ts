@@ -72,7 +72,10 @@ export function readTypeTreesOption(option: unknown): Map<string, TypeTreeNode[]
     if (out.has(key)) throw new RangeError(`${what}: the same script id is given twice`);
     if (!Array.isArray(list)) throw new TypeError(`${what} must be an array of nodes`);
     if (list.length === 0) throw new RangeError(`${what} is empty`);
-    out.set(key, list.map((node: unknown, i) => toNode(node, i, list as unknown[], what)));
+    out.set(
+      key,
+      list.map((node: unknown, i) => toNode(node, i, list as unknown[], what)),
+    );
   }
   return out;
 }
@@ -92,7 +95,7 @@ function toNode(node: unknown, i: number, list: unknown[], what: string): TypeTr
     }
   }
   const level = n.level as number;
-  const previous = i > 0 ? ((list[i - 1] as { level: number }).level) : -1;
+  const previous = i > 0 ? (list[i - 1] as { level: number }).level : -1;
   if (i === 0 ? level !== 0 : level < 1 || level > previous + 1) {
     throw new RangeError(
       `${at}.level is ${level}; the root is level 0 and each node at most one deeper than ` +

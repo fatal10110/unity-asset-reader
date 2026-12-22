@@ -163,9 +163,10 @@ export function loadPath(
   });
   // `load()` knows an input by its name only.
   const onDisk = ({ where, error }: Failure): Failure => ({
-    where: where.container === undefined && where.file !== undefined
-      ? { ...where, file: fromRoot(root, where.file) }
-      : where,
+    where:
+      where.container === undefined && where.file !== undefined
+        ? { ...where, file: fromRoot(root, where.file) }
+        : where,
     error,
   });
   const env = load(inputs, {
@@ -178,7 +179,7 @@ export function loadPath(
   const loaded = Object.getOwnPropertyDescriptor(env, "errors")!.get!;
   let errors: Failure[] | undefined;
   Object.defineProperty(env, "errors", {
-    get: () => errors ??= [...unread, ...(loaded.call(env) as Failure[]).map(onDisk)],
+    get: () => (errors ??= [...unread, ...(loaded.call(env) as Failure[]).map(onDisk)]),
   });
   return env;
 }
@@ -286,8 +287,9 @@ function readFrom(
     for (const external of externals) {
       const key = external.fileName.toLowerCase();
       if (tried.has(key)) continue;
-      const match = names.find((name) =>
-        mergedName(name).toLowerCase() === key && isFile(join(root, name)));
+      const match = names.find(
+        (name) => mergedName(name).toLowerCase() === key && isFile(join(root, name)),
+      );
       if (match !== undefined) {
         inputs.push(...readFileInputs(root, names, mergedName(match), tried, limit, report));
       }
@@ -535,7 +537,8 @@ function merge(root: string, parts: ReadonlyMap<number, string>): Uint8Array {
 function listFiles(root: string, dir: string, out: string[], report: Report | undefined): void {
   const path = dir ? fromRoot(root, dir) : root;
   const entries = attempt(path, dir ? report : undefined, () =>
-    readdirSync(path, { withFileTypes: true }));
+    readdirSync(path, { withFileTypes: true }),
+  );
   for (const entry of entries ?? []) {
     const name = dir ? `${dir}/${entry.name}` : entry.name;
     if (entry.isDirectory()) {

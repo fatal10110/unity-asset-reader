@@ -62,7 +62,10 @@ test("the CLI depends on core and the packages it uses, at ranges the workspace 
   assert.equal(cli.peerDependencies, undefined, cli.name);
   const workspace = new Map(PACKAGE_DIRS.map((dir) => [manifest(dir).name, manifest(dir).version]));
   const deps = Object.entries(cli.dependencies ?? {});
-  assert.ok(deps.some(([name]) => name === "unity-asset-reader"), "no dependency on core");
+  assert.ok(
+    deps.some(([name]) => name === "unity-asset-reader"),
+    "no dependency on core",
+  );
   for (const [name, range] of deps) {
     // Only this repo's packages: no third-party runtime dependency (plan section 1).
     assert.ok(workspace.has(name), `${name} is not a package of this repo`);
@@ -303,7 +306,10 @@ test("release plan: a package new since the base commit is a candidate", () => {
 test("release plan: a package at 0.0.0 is scaffolded, never published", () => {
   const view = registry(...RELEASED);
   // New since the base commit, by push or by dispatch: still not a candidate.
-  assert.deepEqual(planRelease(repo(), [...repo().slice(0, 4), null, null, null, null, null, null], view), []);
+  assert.deepEqual(
+    planRelease(repo(), [...repo().slice(0, 4), null, null, null, null, null, null], view),
+    [],
+  );
   assert.deepEqual(planRelease(repo(), undefined, view), []);
   // Its first release is a version change like any other, once the core it peers on is out.
   const withCore = registry(...RELEASED, "unity-asset-reader@1.2.0");
@@ -508,8 +514,14 @@ test("the release plan's base is the push's before or the pull request's base", 
   // Every gate step is skipped when there is nothing to release.
   const gated = "if: steps\\.plan\\.outputs\\.packages != ''\\n.*\\n.*run: ";
   const steps = ["npm ci", "npm run build:wasm", "npm run build:rollup", "npm run test:scripts"];
-  for (const step of [...steps, "npm run check:browser", "npm run check:types", "npm run check:no-csharp"]) {
-    assert.match(gate, new RegExp(`${gated}${escape(step)}\\n`), step);
+  for (const step of [
+    ...steps,
+    "npm run check:lint",
+    "npm run check:browser",
+    "npm run check:types",
+    "npm run check:no-csharp",
+  ]) {
+    assert.match(gate, new RegExp(`${gated}${literal(step)}\\n`), step);
   }
 });
 
@@ -518,7 +530,10 @@ test("the release plan's base is the push's before or the pull request's base", 
 // whole, so a check added to verify, build or test needs a matching gate step too.
 test("the release gate tests every package in its own step, in PACKAGE_DIRS order", () => {
   const tested = [...gate.matchAll(/\n {6}run: npm test -w (\S+)\n/g)].map((m) => m[1]);
-  assert.deepEqual(tested, PACKAGE_DIRS.map((dir) => manifest(dir).name));
+  assert.deepEqual(
+    tested,
+    PACKAGE_DIRS.map((dir) => manifest(dir).name),
+  );
   const readers = PACKAGE_DIRS.filter((dir) => dir !== "decoder")
     .map((dir) => `-w ${manifest(dir).name}`)
     .join(" ");
@@ -526,7 +541,7 @@ test("the release gate tests every package in its own step, in PACKAGE_DIRS orde
   const gateStep = "changed: add the matching step to .github/actions/release-gate";
   assert.equal(
     rootScripts.verify,
-    "npm run build && npm test && npm run check:browser && npm run check:types && npm run check:no-csharp",
+    "npm run check:lint && npm run build && npm test && npm run check:browser && npm run check:types && npm run check:no-csharp",
     `verify ${gateStep}`,
   );
   assert.equal(
@@ -548,8 +563,8 @@ test("only the publish job publishes, in the npm environment, with an OIDC token
   const dispatch = "github.event_name == 'workflow_dispatch'";
   const real = `github.event_name == 'push' || (${dispatch} && !inputs.dry_run)`;
   const dry = `github.event_name == 'pull_request' || (${dispatch} && inputs.dry_run)`;
-  assert.match(job("publish"), new RegExp(`\\n {4}if: ${escape(real)}\\n`));
-  assert.match(job("dry-run"), new RegExp(`\\n {4}if: ${escape(dry)}\\n`));
+  assert.match(job("publish"), new RegExp(`\\n {4}if: ${literal(real)}\\n`));
+  assert.match(job("dry-run"), new RegExp(`\\n {4}if: ${literal(dry)}\\n`));
   const environments = [...workflow.matchAll(/^\s*environment:\s*(.+)$/gm)].map((m) => m[1]);
   assert.deepEqual(environments, ["npm"]);
   assert.match(job("publish"), /\n {4}environment: npm\n/);
@@ -571,12 +586,15 @@ test("only the publish job publishes, in the npm environment, with an OIDC token
 // secret is readable by any job, so only the publish job names it, and ~/.npmrc gets a reference
 // to the variable, never the value.
 test("only the publish job reads NPM_TOKEN, and only as a reference in .npmrc", () => {
-  assert.deepEqual([...workflow.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]), ["NPM_TOKEN"]);
+  assert.deepEqual(
+    [...workflow.matchAll(/secrets\.(\w+)/g)].map((m) => m[1]),
+    ["NPM_TOKEN"],
+  );
   assert.doesNotMatch(gate, /secrets\./);
   assert.match(job("publish"), /\n {10}NPM_TOKEN: \$\{\{ secrets\.NPM_TOKEN \}\}\n/);
   const npmrc = 'echo "//registry.npmjs.org/:_authToken=\\${NPM_TOKEN}" > "$HOME/.npmrc"';
   const ifSet = 'if [ -n "$NPM_TOKEN" ]; then';
-  const written = `\\n {10}${escape(ifSet)}\\n.*::warning::.*\\n {12}${escape(npmrc)}\\n {10}fi\\n`;
+  const written = `\\n {10}${literal(ifSet)}\\n.*::warning::.*\\n {12}${literal(npmrc)}\\n {10}fi\\n`;
   assert.match(job("publish"), new RegExp(written));
 });
 
@@ -606,6 +624,6 @@ test("release runs queue instead of cancelling each other", () => {
 });
 
 /** A string as a literal regular expression. */
-function escape(text) {
+function literal(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

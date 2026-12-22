@@ -31,8 +31,7 @@ type Range = { readonly r: number; readonly h: number };
 
 /** Block mode for a 4-7 x 2-5 weight grid. */
 function smallGrid(width: number, height: number, { r, h }: Range, planes = 1): Field {
-  const mode =
-    (r >> 1) | ((r & 1) << 4) | ((height - 2) << 5) | ((width - 4) << 7) | (h << 9);
+  const mode = (r >> 1) | ((r & 1) << 4) | ((height - 2) << 5) | ((width - 4) << 7) | (h << 9);
   return [0, 11, mode | ((planes - 1) << 10)];
 }
 
@@ -132,13 +131,7 @@ const KINDS: readonly (readonly [string, number, number, Uint8Array, Uint8Array]
     block(smallGrid(4, 4, LEVELS_8, 2), partitions(1), endpointMode(RGB)),
     block(smallGrid(4, 4, LEVELS_8, 2), partitions(1), endpointMode(4)),
   ],
-  [
-    "void extent with a reserved bit clear",
-    4,
-    4,
-    block([0, 12, 0x5fc]),
-    block([0, 12, 0xdfc]),
-  ],
+  ["void extent with a reserved bit clear", 4, 4, block([0, 12, 0x5fc]), block([0, 12, 0xdfc])],
   [
     "void extent with equal S coordinates (7 and 7, 7 and 8)",
     4,
@@ -178,7 +171,7 @@ async function decodeAfter(
   neighbour: Uint8Array,
   last: Uint8Array,
   width: number,
-  height: number
+  height: number,
 ): Promise<Uint8Array> {
   const data = new Uint8Array(32);
   data.set(neighbour, 0);
@@ -206,7 +199,11 @@ describe("illegal ASTC blocks (#426)", () => {
 
   it("decodes to magenta when the block is one pixel wide or high, too small for any grid", async () => {
     const grid = block(smallGrid(4, 4, LEVELS_4), partitions(1), endpointMode(RGB));
-    for (const [width, height] of [[1, 1], [1, 4], [4, 1]] as const) {
+    for (const [width, height] of [
+      [1, 1],
+      [1, 4],
+      [4, 1],
+    ] as const) {
       const pixels = await decodeAfter(NEIGHBOURS[0]!, grid, width, height);
       assert.deepStrictEqual(pixels, magenta(width * height));
     }
@@ -220,7 +217,12 @@ describe("illegal ASTC blocks (#426)", () => {
         return state >>> 24;
       });
     const count = 4000;
-    for (const [width, height] of [[4, 4], [6, 6], [8, 5], [12, 12]] as const) {
+    for (const [width, height] of [
+      [4, 4],
+      [6, 6],
+      [8, 5],
+      [12, 12],
+    ] as const) {
       // Column 1 holds the blocks under test, each decoded right after its column 0 neighbour.
       const blocks = random(count * 16);
       const decodeColumn = async (): Promise<Uint8Array> => {
@@ -251,10 +253,16 @@ describe("illegal ASTC blocks (#426)", () => {
     assert.strictEqual(names.length, 11);
     for (const name of names) {
       const { m_Width: width, m_Height: height } = JSON.parse(
-        zip.readAsText(name.replace(".data", ".json"))
+        zip.readAsText(name.replace(".data", ".json")),
       ) as { m_Width: number; m_Height: number };
       const [, blockWidth, blockHeight] = /(\d+)x(\d+)/.exec(name)!.map(Number);
-      const pixels = await decode_astc(zip.readFile(name)!, width, height, blockWidth!, blockHeight!);
+      const pixels = await decode_astc(
+        zip.readFile(name)!,
+        width,
+        height,
+        blockWidth!,
+        blockHeight!,
+      );
       assert.ok(pixels);
       let magentaPixels = 0;
       for (let i = 0; i < pixels.length; i += 4) {

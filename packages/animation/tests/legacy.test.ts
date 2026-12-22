@@ -41,17 +41,28 @@ for (const fixture of FIXTURES) {
       "Skin blendShape.blink",
       "Skin blendShape.smile",
     ]);
-    assert.deepEqual(curves.position.map((c) => c.path), ["Body"]);
-    assert.deepEqual(curves.rotation.map((c) => c.path), ["Body/Arm"]);
+    assert.deepEqual(
+      curves.position.map((c) => c.path),
+      ["Body"],
+    );
+    assert.deepEqual(
+      curves.rotation.map((c) => c.path),
+      ["Body/Arm"],
+    );
 
     // The same curves in a clip nothing lists keep their hashes.
     const none = findTOS(scene, unlisted.reader, unlisted.reader.read<AnimationClip>());
     assert.deepEqual([...none], [[0, ""]]);
     assert.deepEqual(findRoots(scene, unlisted.reader), []);
     const hashed = clipCurves(env, unlisted.reader);
-    assert.deepEqual(hashed.position.map((c) => c.path), [`path_${crc32("Body")}`]);
+    assert.deepEqual(
+      hashed.position.map((c) => c.path),
+      [`path_${crc32("Body")}`],
+    );
     assert.ok(
-      hashed.float.every((c) => !c.attribute.startsWith("blendShape.") || /\.\d+$/.test(c.attribute)),
+      hashed.float.every(
+        (c) => !c.attribute.startsWith("blendShape.") || /\.\d+$/.test(c.attribute),
+      ),
     );
   });
 }

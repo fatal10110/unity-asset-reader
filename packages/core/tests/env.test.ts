@@ -136,7 +136,9 @@ test("keeps a header-only SerializedFile in files; objects throws, naming it", (
 
 test("unpacks a bundle holding a SerializedFile format it does not read; objects refuses it", () => {
   const node = serializedFile(48, 24);
-  const env = load([{ name: "next.bundle", data: buildBundle([{ path: "CAB-next", data: node }]) }]);
+  const env = load([
+    { name: "next.bundle", data: buildBundle([{ path: "CAB-next", data: node }]) },
+  ]);
   // Unpacking is layers 1-2 and does not depend on the SerializedFile inside.
   assert.deepEqual(env.files, [{ path: "CAB-next", data: node }]);
 
@@ -353,16 +355,19 @@ test("refuses a gzip-wrapped input, naming open() and gunzip()", () => {
   // Inflating is async and load() is sync (D4, revision 2026-11-26a): open()
   // unwraps gzip first (tests/open-gzip.test.ts).
   const data = gzipSync(buildBundle([{ path: "CAB-a", data: payload(32, 19) }]));
-  assert.throws(() => load([{ name: "a.bundle.gz", data }]), (error: unknown) => {
-    assert.ok(error instanceof UnsupportedError);
-    assert.strictEqual(error.kind, "container");
-    assert.strictEqual(error.found, "gzip");
-    assert.match(
-      error.message,
-      /^a\.bundle\.gz: unsupported container: gzip \(.*open\(\).*gunzip\(/,
-    );
-    return true;
-  });
+  assert.throws(
+    () => load([{ name: "a.bundle.gz", data }]),
+    (error: unknown) => {
+      assert.ok(error instanceof UnsupportedError);
+      assert.strictEqual(error.kind, "container");
+      assert.strictEqual(error.found, "gzip");
+      assert.match(
+        error.message,
+        /^a\.bundle\.gz: unsupported container: gzip \(.*open\(\).*gunzip\(/,
+      );
+      return true;
+    },
+  );
 });
 
 test("refuses containers nested past the depth cap instead of overflowing the stack", () => {
@@ -472,7 +477,10 @@ test("a bundle nested directly in a bundle gives its nodes its own revision", ()
   const outer = buildBundle([{ path: "inner.bundle", data: inner }], "2.6.1f3");
   const { objects } = load([{ name: "outer.bundle", data: outer }]);
 
-  assert.deepEqual(objects.map((o) => o.version), [[3, 0, 0, 5]]);
+  assert.deepEqual(
+    objects.map((o) => o.version),
+    [[3, 0, 0, 5]],
+  );
 });
 
 test("a SerializedFile of format 7 or later keeps its own version inside any bundle", () => {
@@ -624,42 +632,65 @@ for (const revision of ["0.0.0", ""]) {
 // --- caller's version fallback ----------------------------------------------
 
 test("a caller's Unity version fills a stripped loose file and stripped bundle revisions", () => {
-  const env = load([
-    { name: "CAB-loose", data: STRIPPED },
-    { name: "stripped.bundle", data: buildBundle([{ path: "CAB-stripped", data: STRIPPED }], "0.0.0") },
-    { name: "empty.bundle", data: buildBundle([{ path: "CAB-empty", data: STRIPPED }], "") },
-  ], { unityVersion: "2019.4.41f2" });
+  const env = load(
+    [
+      { name: "CAB-loose", data: STRIPPED },
+      {
+        name: "stripped.bundle",
+        data: buildBundle([{ path: "CAB-stripped", data: STRIPPED }], "0.0.0"),
+      },
+      { name: "empty.bundle", data: buildBundle([{ path: "CAB-empty", data: STRIPPED }], "") },
+    ],
+    { unityVersion: "2019.4.41f2" },
+  );
 
-  assert.deepEqual(env.objects.map((o) => o.version), [
-    [2019, 4, 41, 2],
-    [2019, 4, 41, 2],
-    [2019, 4, 41, 2],
-  ]);
+  assert.deepEqual(
+    env.objects.map((o) => o.version),
+    [
+      [2019, 4, 41, 2],
+      [2019, 4, 41, 2],
+      [2019, 4, 41, 2],
+    ],
+  );
   assert.ok(env.objects.every((o) => o.buildType === "f"));
 });
 
 test("a caller's Unity version preserves recorded versions and usable bundle revisions", () => {
-  const env = load([
-    format8SerializedFile("3.4.2p3"),
-    buildBundle([{ path: "CAB-recorded", data: format8SerializedFile("3.4.2p3") }], "2017.4.40f1"),
-    buildBundle([{ path: "CAB-stripped", data: STRIPPED }], "2017.4.40f1"),
-    buildBundle([{ path: "CAB-old", data: LEGACY }], "2.6.1f3"),
-  ], { unityVersion: "2019.4.41f2" });
+  const env = load(
+    [
+      format8SerializedFile("3.4.2p3"),
+      buildBundle(
+        [{ path: "CAB-recorded", data: format8SerializedFile("3.4.2p3") }],
+        "2017.4.40f1",
+      ),
+      buildBundle([{ path: "CAB-stripped", data: STRIPPED }], "2017.4.40f1"),
+      buildBundle([{ path: "CAB-old", data: LEGACY }], "2.6.1f3"),
+    ],
+    { unityVersion: "2019.4.41f2" },
+  );
 
-  assert.deepEqual(env.objects.map((o) => [o.version, o.buildType]), [
-    [[3, 4, 2, 3], "p"],
-    [[3, 4, 2, 3], "p"],
-    [[2017, 4, 40, 1], "f"],
-    [[2, 6, 1, 3], "f"],
-  ]);
+  assert.deepEqual(
+    env.objects.map((o) => [o.version, o.buildType]),
+    [
+      [[3, 4, 2, 3], "p"],
+      [[3, 4, 2, 3], "p"],
+      [[2017, 4, 40, 1], "f"],
+      [[2, 6, 1, 3], "f"],
+    ],
+  );
 });
 
 test("a caller's Unity version fills an old loose file and a UnityWebData node", () => {
-  const env = load([
-    LEGACY,
-    buildWebData([{ path: "CAB-stripped", data: STRIPPED }]),
-  ], { unityVersion: "2019.4.41f2" });
-  assert.deepEqual(env.objects.map((o) => o.version), [[2019, 4, 41, 2], [2019, 4, 41, 2]]);
+  const env = load([LEGACY, buildWebData([{ path: "CAB-stripped", data: STRIPPED }])], {
+    unityVersion: "2019.4.41f2",
+  });
+  assert.deepEqual(
+    env.objects.map((o) => o.version),
+    [
+      [2019, 4, 41, 2],
+      [2019, 4, 41, 2],
+    ],
+  );
 });
 
 test("load refuses a caller version that does not name an editor", () => {
@@ -672,20 +703,26 @@ test("load refuses a caller version that does not name an editor", () => {
 
 test("a caller's Unity version accepts editor-specific suffixes after the build number", () => {
   const env = load(STRIPPED, { unityVersion: "2021.3.15f1c1" });
-  assert.deepEqual(env.objects.map((o) => [o.version, o.buildType]), [[[2021, 3, 15, 1], "f"]]);
+  assert.deepEqual(
+    env.objects.map((o) => [o.version, o.buildType]),
+    [[[2021, 3, 15, 1], "f"]],
+  );
 });
 
 // --- refusals ----------------------------------------------------------------
 
 test("refuses a type this library cannot open, naming the input", () => {
   const data = new Writer().ascii("PK\x03\x04").raw(payload(32)).done();
-  assert.throws(() => load([{ name: "assets.zip", data }]), (error: unknown) => {
-    assert.ok(error instanceof UnsupportedError);
-    assert.equal(error.kind, "container");
-    assert.equal(error.found, "zip");
-    assert.match(error.message, /^assets\.zip: /);
-    return true;
-  });
+  assert.throws(
+    () => load([{ name: "assets.zip", data }]),
+    (error: unknown) => {
+      assert.ok(error instanceof UnsupportedError);
+      assert.equal(error.kind, "container");
+      assert.equal(error.found, "zip");
+      assert.match(error.message, /^assets\.zip: /);
+      return true;
+    },
+  );
 });
 
 test("names the input a corrupt bundle came from", () => {
@@ -788,7 +825,10 @@ for (const name of RESS_FIXTURES) {
 
 test("the golden .resS fixtures cover every editor", () => {
   for (const editor of ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1"]) {
-    assert.ok(RESS_FIXTURES.some((name) => name.startsWith(`editor/${editor}/`)), editor);
+    assert.ok(
+      RESS_FIXTURES.some((name) => name.startsWith(`editor/${editor}/`)),
+      editor,
+    );
   }
 });
 
@@ -868,7 +908,13 @@ test("readResource() reads up to the last byte and refuses a range past it", () 
 test("readResource() refuses an offset or size a number cannot hold exactly (D9)", () => {
   const env = load([{ name: TEXTURE, data: loadFixture(TEXTURE) }]);
   const { texture, ref } = streamedTexture(env);
-  const cases: [number, number][] = [[-1, 1], [0, -1], [2 ** 53, 0], [0, 2 ** 53], [0.5, 1]];
+  const cases: [number, number][] = [
+    [-1, 1],
+    [0, -1],
+    [2 ** 53, 0],
+    [0, 2 ** 53],
+    [0.5, 1],
+  ];
   for (const [offset, size] of cases) {
     assert.throws(
       () => env.readResource({ path: ref.path, offset, size }, texture),

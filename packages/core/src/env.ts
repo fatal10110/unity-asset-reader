@@ -635,13 +635,15 @@ export function loadWithin(
     // A copy, kept only once every AssetBundle was tried, so that a callback
     // that throws leaves nothing behind for the next access to repeat.
     const errors = [...files];
-    const skip = report && ((bundle: ObjectReader, error: unknown): void => {
-      const { source, path } = sourceOf.get(bundle)!;
-      const trail = source.slice(0, source.length - path.length);
-      const failure = fileFailure(trail, path, error, bundle.pathId);
-      errors.push(failure);
-      report(failure);
-    });
+    const skip =
+      report &&
+      ((bundle: ObjectReader, error: unknown): void => {
+        const { source, path } = sourceOf.get(bundle)!;
+        const trail = source.slice(0, source.length - path.length);
+        const failure = fileFailure(trail, path, error, bundle.pathId);
+        errors.push(failure);
+        report(failure);
+      });
     const index = indexContainers(env.assets("AssetBundle"), env.resolve.bind(env), skip);
     containers = { ...index, errors };
     return containers;
@@ -780,7 +782,10 @@ function pickByContainer<T extends { container: ContainerId }>(
  * @throws {CorruptError} when the range runs past the end of the file
  */
 function readRange({ path, data }: LoadedFile, { offset, size }: ResourceRef): Uint8Array {
-  for (const [what, value] of [["offset", offset], ["size", size]] as const) {
+  for (const [what, value] of [
+    ["offset", offset],
+    ["size", size],
+  ] as const) {
     // A 2020.1+ typetree reads `offset` as UInt64, so a caller passing
     // `readTypeTree()` output straight through hands over a bigint (D9).
     if (typeof value === "bigint") {
@@ -894,7 +899,8 @@ function readEntry(
     setUnityVersion(file, revision);
   }
   if (
-    unityVersion && (file.header.version < V.Unknown_7 || stripped) &&
+    unityVersion &&
+    (file.header.version < V.Unknown_7 || stripped) &&
     file.version.every((part) => part === 0)
   ) {
     setUnityVersion(file, unityVersion);
@@ -949,12 +955,7 @@ function ingest(
  * @param trail the containers the file was found in, as for {@link ingest}
  * @param pathId the object's; none for a whole file
  */
-export function fileFailure(
-  trail: string,
-  file: string,
-  error: unknown,
-  pathId?: bigint,
-): Failure {
+export function fileFailure(trail: string, file: string, error: unknown, pathId?: bigint): Failure {
   const where: FailureWhere = { file };
   if (trail) where.container = trail.slice(0, -": ".length);
   if (pathId !== undefined) where.pathId = pathId;

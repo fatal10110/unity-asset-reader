@@ -137,8 +137,14 @@ export function convertPlain(
     case TextureFormat.RGB565: // 16-bit little endian, R in the top 5 bits; bits repeated to widen
       for (let i = 0; i < pixels; i++) {
         const p = u16(i * 2);
-        put(out, i, ((p >> 8) & 0xf8) | (p >> 13), ((p >> 3) & 0xfc) | ((p >> 9) & 3),
-          ((p << 3) & 0xf8) | ((p >> 2) & 7), 255);
+        put(
+          out,
+          i,
+          ((p >> 8) & 0xf8) | (p >> 13),
+          ((p >> 3) & 0xfc) | ((p >> 9) & 3),
+          ((p << 3) & 0xf8) | ((p >> 2) & 7),
+          255,
+        );
       }
       break;
     case TextureFormat.R16:
@@ -157,9 +163,14 @@ export function convertPlain(
     case TextureFormat.RGBA64:
       for (let i = 0; i < pixels; i++) {
         const o = i * bpp;
-        put(out, i, downscale16(u16(o)), downscale16(u16(o + 2)),
+        put(
+          out,
+          i,
+          downscale16(u16(o)),
+          downscale16(u16(o + 2)),
           bpp >= 6 ? downscale16(u16(o + 4)) : 0,
-          bpp === 8 ? downscale16(u16(o + 6)) : 255);
+          bpp === 8 ? downscale16(u16(o + 6)) : 255,
+        );
       }
       break;
     case TextureFormat.RGBA4444: // 16-bit little endian, R in the top nibble, A in the bottom

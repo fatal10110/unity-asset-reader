@@ -74,11 +74,12 @@ function fixtureTextures(fixtures = fixtureNames(), getGolden = golden): Fixture
 
 const TEXTURES = fixtureTextures();
 const PLAIN = "editor/6000.3.25f1/plain/textures";
-const modern = JSON.parse(readFileSync(
-  new URL("../../../fixtures/modern-goldens.json", import.meta.url), "utf8",
-)) as { fixtures: Record<string, Golden> };
+const modern = JSON.parse(
+  readFileSync(new URL("../../../fixtures/modern-goldens.json", import.meta.url), "utf8"),
+) as { fixtures: Record<string, Golden> };
 const MODERN_TEXTURES = fixtureTextures(
-  ["editor/6000.6.4f1/more-plain/textures"], (name) => modern.fixtures[name]!,
+  ["editor/6000.6.4f1/more-plain/textures"],
+  (name) => modern.fixtures[name]!,
 );
 
 /**
@@ -127,8 +128,14 @@ test("the plain fixture has one Texture2D per format of #31", () => {
 });
 
 test("image bytes, inline or sliced from .resS, match the golden", () => {
-  assert.ok(TEXTURES.some((t) => t.fromResS), "no texture reads from .resS");
-  assert.ok(TEXTURES.some((t) => !t.fromResS), "no texture with inline image data");
+  assert.ok(
+    TEXTURES.some((t) => t.fromResS),
+    "no texture reads from .resS",
+  );
+  assert.ok(
+    TEXTURES.some((t) => !t.fromResS),
+    "no texture with inline image data",
+  );
   for (const t of TEXTURES) {
     assert.equal(t.image.length, t.golden.imageSize, `${t.fixture} ${t.golden.name}`);
     assert.equal(sha256(t.image), t.golden.imageSha256, `${t.fixture} ${t.golden.name}`);
@@ -137,10 +144,14 @@ test("image bytes, inline or sliced from .resS, match the golden", () => {
 
 test("RGBA sha256 = UnityPy golden where the oracle and AssetStudio agree", () => {
   // The original #31 formats; #108's additional formats are checked below.
-  const agreed = TEXTURES.filter((t) => t.format <= 22 && t.golden.rgbaSha256 && !t.golden.oracleNote);
+  const agreed = TEXTURES.filter(
+    (t) => t.format <= 22 && t.golden.rgbaSha256 && !t.golden.oracleNote,
+  );
   // Preserve coverage of all six agreed plain formats as fixtures are added.
-  assert.deepEqual([...new Set(agreed.map((t) => t.format))].sort((a, b) => a - b),
-    [2, 3, 4, 5, 13, 14]);
+  assert.deepEqual(
+    [...new Set(agreed.map((t) => t.format))].sort((a, b) => a - b),
+    [2, 3, 4, 5, 13, 14],
+  );
   for (const t of agreed) {
     assert.equal(sha256(decode(t)), t.golden.rgbaSha256, `${t.fixture} ${t.golden.name}`);
   }
@@ -151,7 +162,10 @@ for (const textures of [
   MODERN_TEXTURES.filter((t) => t.format <= 74),
 ]) {
   test(`${textures[0]!.fixture}: all five #108 formats have oracle coverage`, () => {
-    assert.deepEqual(textures.map((t) => t.format).sort((a, b) => a - b), [62, 63, 72, 73, 74]);
+    assert.deepEqual(
+      textures.map((t) => t.format).sort((a, b) => a - b),
+      [62, 63, 72, 73, 74],
+    );
   });
   for (const t of textures) {
     test(`${t.fixture} ${t.golden.name}: RGBA equals the independent oracle`, () => {
@@ -170,11 +184,16 @@ for (const textures of [
 
 test("signed plain fixture formats remain UnsupportedError, with the found format", () => {
   const signed = MODERN_TEXTURES.filter((t) => t.format >= 75);
-  assert.deepEqual(signed.map((t) => t.format).sort((a, b) => a - b),
-    [75, 76, 77, 78, 79, 80, 81, 82]);
+  assert.deepEqual(
+    signed.map((t) => t.format).sort((a, b) => a - b),
+    [75, 76, 77, 78, 79, 80, 81, 82],
+  );
   for (const t of signed) {
-    assert.throws(() => decode(t), (e: unknown) =>
-      e instanceof UnsupportedError && e.kind === "texture format" && e.found === t.format);
+    assert.throws(
+      () => decode(t),
+      (e: unknown) =>
+        e instanceof UnsupportedError && e.kind === "texture format" && e.found === t.format,
+    );
   }
 });
 
@@ -203,7 +222,11 @@ test("RGB565: channel bits = UnityPy golden; widened by bit repetition as in Ass
   const rgba = decode(t);
   const pillow = rgba.slice();
   for (let i = 0; i < rgba.length; i += 4) {
-    for (const [c, bits] of [[0, 5], [1, 6], [2, 5]] as const) {
+    for (const [c, bits] of [
+      [0, 5],
+      [1, 6],
+      [2, 5],
+    ] as const) {
       const x = rgba[i + c]! >> (8 - bits);
       // AssetStudio repeats the top bits into the bottom ...
       assert.equal(rgba[i + c], (x << (8 - bits)) | (x >> (2 * bits - 8)));
@@ -215,7 +238,9 @@ test("RGB565: channel bits = UnityPy golden; widened by bit repetition as in Ass
 });
 
 test("formats UnityPy cannot decode or decodes differently = AssetStudio cross-check", () => {
-  const checked = TEXTURES.filter((t) => t.fixture === PLAIN && (t.golden.oracleError || t.golden.oracleNote));
+  const checked = TEXTURES.filter(
+    (t) => t.fixture === PLAIN && (t.golden.oracleError || t.golden.oracleNote),
+  );
   assert.deepEqual(checked.map((t) => t.golden.name).sort(), Object.keys(ASSETSTUDIO_RGBA).sort());
   for (const t of checked) {
     assert.equal(t.fixture, PLAIN);
@@ -278,16 +303,20 @@ test("RGB565: R in the top 5 bits, channels widened by repeating their top bits"
   // R = 17 (10001b), G = 33 (100001b), B = 1: 17 << 11 | 33 << 5 | 1 = 0x8c21.
   // (10001b << 3) | 100b = 140, (100001b << 2) | 10b = 134, (1 << 3) | 0 = 8.
   // Pillow's floor(x * 255 / max) would give 139, 133, 8 (see the golden's oracleNote).
-  assert.deepEqual(rgba(u16(0x8c21, 0xffff, 0), 3, 1, 7), [
-    140, 134, 8, 255, 255, 255, 255, 255, 0, 0, 0, 255,
-  ]);
+  assert.deepEqual(
+    rgba(u16(0x8c21, 0xffff, 0), 3, 1, 7),
+    [140, 134, 8, 255, 255, 255, 255, 255, 0, 0, 0, 255],
+  );
 });
 
 test("R16: (c * 255 + 32895) >> 16, rounding rather than keeping the high byte", () => {
   // 128 -> 0.498, 129 -> 0.502, 32767 -> 127.498, 32768 -> 128.002, 65280 -> 254.004
   // (the high byte would say 255), 257 -> 1.
   const r = rgba(u16(0, 65535, 128, 129, 32767, 32768, 257, 65280), 8, 1, 9);
-  assert.deepEqual(r.filter((_, i) => i % 4 === 0), [0, 255, 0, 1, 127, 128, 1, 254]);
+  assert.deepEqual(
+    r.filter((_, i) => i % 4 === 0),
+    [0, 255, 0, 1, 127, 128, 1, 254],
+  );
   assert.ok(r.every((v, i) => (i % 4 === 3 ? v === 255 : i % 4 === 0 || v === 0)));
 });
 
@@ -296,8 +325,12 @@ for (const [name, format, data, expected] of [
   ["RG16", 62, new Uint8Array([1, 2, 3, 4]), [1, 2, 0, 255, 3, 4, 0, 255]],
   ["RG32", 72, u16(0, 65535, 129, 65280), [0, 255, 0, 255, 1, 254, 0, 255]],
   ["RGB48", 73, u16(128, 129, 32768, 65535, 0, 65280), [0, 1, 128, 255, 255, 0, 254, 255]],
-  ["RGBA64", 74, u16(128, 129, 32768, 65280, 65535, 0, 257, 32767),
-    [0, 1, 128, 254, 255, 0, 1, 127]],
+  [
+    "RGBA64",
+    74,
+    u16(128, 129, 32768, 65280, 65535, 0, 257, 32767),
+    [0, 1, 128, 254, 255, 0, 1, 127],
+  ],
 ] as const) {
   test(`${name}: channel order, rounding, offset views and first mip only`, () => {
     const backing = new Uint8Array([0xee, ...data, 0xdd]);
@@ -308,9 +341,12 @@ for (const [name, format, data, expected] of [
     out.data.fill(0);
     assert.deepEqual([...input], [...data, 0xdd], "output owns its pixels");
     assert.deepEqual(convertPlain(new Uint8Array(), 0, 0, format).data, new Uint8Array());
-    assert.throws(() => convertPlain(data.subarray(0, data.length - 1), 2, 1, format),
-      (e: unknown) => e instanceof CorruptError &&
-        e.message.includes(`${data.length - 1} bytes, 2 x 1 needs ${data.length}`));
+    assert.throws(
+      () => convertPlain(data.subarray(0, data.length - 1), 2, 1, format),
+      (e: unknown) =>
+        e instanceof CorruptError &&
+        e.message.includes(`${data.length - 1} bytes, 2 x 1 needs ${data.length}`),
+    );
   });
 }
 
@@ -334,7 +370,10 @@ test("RHalf / RGHalf / RGBAHalf: value * 255 in single precision, half to even, 
   // 0.5 -> 127.5 -> 128 (even); 2^-24 -> 0; +Inf -> 255; -Inf, NaN, -1 -> 0;
   // 2.0 -> 255; 0.99951171875 -> 254.875 -> 255.
   const r = rgba(u16(0x3800, 0x0001, 0x7c00, 0xfc00, 0x7e00, 0xbc00, 0x4000, 0x3bff), 8, 1, 15);
-  assert.deepEqual(r.filter((_, i) => i % 4 === 0), [128, 0, 255, 0, 0, 0, 255, 255]);
+  assert.deepEqual(
+    r.filter((_, i) => i % 4 === 0),
+    [128, 0, 255, 0, 0, 0, 255, 255],
+  );
   // R = 1.0, G = 0.25 -> 63.75 -> 64.
   assert.deepEqual(rgba(u16(0x3c00, 0x3400), 1, 1, 16), [255, 64, 0, 255]);
   assert.deepEqual(rgba(u16(0x0000, 0x3800, 0x3c00, 0x3400), 1, 1, 17), [0, 128, 255, 64]);
@@ -345,11 +384,20 @@ test("RFloat / RGFloat / RGBAFloat: single-precision product, half to even, satu
   // precision, which rounds to even: 2 (a double product would give 3).
   // 0x3b008081 * 255 is 0.5 in single precision: 0. Then 0.5, 1, 2, -1, NaN, 0.25.
   const data = u32(
-    0x3c20a0a1, 0x3b008081, 0x3f000000, 0x3f800000,
-    0x40000000, 0xbf800000, 0x7fc00000, 0x3e800000,
+    0x3c20a0a1,
+    0x3b008081,
+    0x3f000000,
+    0x3f800000,
+    0x40000000,
+    0xbf800000,
+    0x7fc00000,
+    0x3e800000,
   );
   const r = rgba(data, 8, 1, 18);
-  assert.deepEqual(r.filter((_, i) => i % 4 === 0), [2, 0, 128, 255, 255, 0, 0, 64]);
+  assert.deepEqual(
+    r.filter((_, i) => i % 4 === 0),
+    [2, 0, 128, 255, 255, 0, 0, 64],
+  );
   assert.deepEqual(rgba(u32(0x3e800000, 0x3f800000), 1, 1, 19), [64, 255, 0, 255]);
   assert.deepEqual(rgba(u32(0x3f800000, 0x3f000000, 0, 0x3e800000), 1, 1, 20), [255, 128, 0, 64]);
 });
@@ -366,9 +414,10 @@ test("YUY2: Y0 U Y1 V, integer BT.601 video range, clamped", () => {
   // Y 0 / 255 with U = 0, V = 255: R = (298 * -16 + 409 * 127 + 128) >> 8 = 184,
   // G, B below 0; then c = 239: R 481 -> 255, G = 57734 >> 8 = 225, B = 5302 >> 8 = 20.
   // Y 16 / 235 with U = V = 128: black and (298 * 219 + 128) >> 8 = 255, white.
-  assert.deepEqual(rgba(new Uint8Array([0, 0, 255, 255, 16, 128, 235, 128]), 4, 1, 21), [
-    184, 0, 0, 255, 255, 225, 20, 255, 0, 0, 0, 255, 255, 255, 255, 255,
-  ]);
+  assert.deepEqual(
+    rgba(new Uint8Array([0, 0, 255, 255, 16, 128, 235, 128]), 4, 1, 21),
+    [184, 0, 0, 255, 255, 225, 20, 255, 0, 0, 0, 255, 255, 255, 255, 255],
+  );
 });
 
 // --- edges and unhappy paths ------------------------------------------------------------
@@ -420,7 +469,12 @@ test("image data shorter than width x height pixels throws CorruptError with bot
 });
 
 test("a negative or fractional size throws CorruptError", () => {
-  for (const [w, h] of [[-1, 1], [1, -1], [1.5, 1], [Number.NaN, 1]] as const) {
+  for (const [w, h] of [
+    [-1, 1],
+    [1, -1],
+    [1.5, 1],
+    [Number.NaN, 1],
+  ] as const) {
     assert.throws(() => convertPlain(new Uint8Array(64), w, h, 4), CorruptError);
   }
 });

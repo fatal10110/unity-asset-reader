@@ -46,9 +46,14 @@ function readShader(fixture: string, file: string, pathId: bigint): Shader {
 function hasPlayers(shader: Shader): boolean {
   return shader.m_ParsedForm.m_SubShaders.some((sub) =>
     sub.m_Passes.some((pass) =>
-      [pass.progVertex, pass.progFragment, pass.progGeometry, pass.progHull, pass.progDomain, pass.progRayTracing].some(
-        (program) => program?.m_PlayerSubPrograms?.some((group) => group.length > 0),
-      ),
+      [
+        pass.progVertex,
+        pass.progFragment,
+        pass.progGeometry,
+        pass.progHull,
+        pass.progDomain,
+        pass.progRayTracing,
+      ].some((program) => program?.m_PlayerSubPrograms?.some((group) => group.length > 0)),
     ),
   );
 }
@@ -56,7 +61,9 @@ function hasPlayers(shader: Shader): boolean {
 /** The 6000.3.26f1 shader `name` (by its text size) of a platform bundle. */
 function modern(platform: string, main: boolean): Shader {
   const fixture = `editor/6000.3.26f1/shader/lz4/${platform}`;
-  const s = SHADERS.find((x) => x.fixture === fixture && (main ? !x.entry.shader : !!x.entry.shader))!;
+  const s = SHADERS.find(
+    (x) => x.fixture === fixture && (main ? !x.entry.shader : !!x.entry.shader),
+  )!;
   return readShader(s.fixture, s.file, s.pathId);
 }
 
@@ -64,7 +71,11 @@ test("exactly the Shaders with variants in m_PlayerSubPrograms have the composit
   let composite = 0;
   for (const s of SHADERS) {
     const players = hasPlayers(readShader(s.fixture, s.file, s.pathId));
-    assert.equal(!!s.entry.oracle?.startsWith("composite (plan section 5, revision 2026-11-08a)"), players, s.fixture);
+    assert.equal(
+      !!s.entry.oracle?.startsWith("composite (plan section 5, revision 2026-11-08a)"),
+      players,
+      s.fixture,
+    );
     if (players) composite++;
   }
   // Every 6000.3.26f1 and 6000.6.4f1 Shader (the shader-variants ones too, #283);
@@ -74,12 +85,18 @@ test("exactly the Shaders with variants in m_PlayerSubPrograms have the composit
 
 test("Unity 6 GLES, Vulkan and Metal programs: one SubProgram per blob index and type, no hw_tier", () => {
   const android = shaderToText(modern("android", false));
-  assert.deepEqual(android.match(/^SubProgram ".*$/gm), ['SubProgram "gles3 " {', 'SubProgram "vulkan " {']);
+  assert.deepEqual(android.match(/^SubProgram ".*$/gm), [
+    'SubProgram "gles3 " {',
+    'SubProgram "vulkan " {',
+  ]);
   assert.match(android, /\n#ifdef VERTEX\n#version 300 es\n/);
   assert.match(android, /\n; SPIR-V\n; Version: 1\.0\n/);
   assert.doesNotMatch(android, /hw_tier|disassembly error/);
   const ios = shaderToText(modern("ios", false));
-  assert.deepEqual(ios.match(/^SubProgram ".*$/gm), ['SubProgram "metal " {', 'SubProgram "metal " {']);
+  assert.deepEqual(ios.match(/^SubProgram ".*$/gm), [
+    'SubProgram "metal " {',
+    'SubProgram "metal " {',
+  ]);
   assert.match(ios, /\n#include <metal_stdlib>\n/);
 });
 
@@ -90,12 +107,21 @@ test("variants repeated across m_PlayerSubPrograms' groups are written once, whe
   const shader = modern("android", true);
   for (const prop of shader.m_ParsedForm.m_PropInfo.m_Props) if (prop.m_Type === 5) prop.m_Type = 2;
   const groups = shader.m_ParsedForm.m_SubShaders[0]!.m_Passes[0]!.progVertex.m_PlayerSubPrograms!;
-  assert.deepEqual(groups.map((g) => g.length), [8, 8, 8, 0]);
-  const vp = shaderToText(shader).split('Program "vp" {\n')[1]!.split('\n}\n}\n')[0]!;
+  assert.deepEqual(
+    groups.map((g) => g.length),
+    [8, 8, 8, 0],
+  );
+  const vp = shaderToText(shader).split('Program "vp" {\n')[1]!.split("\n}\n}\n")[0]!;
   const headers = vp.match(/^SubProgram ".*$/gm)!;
-  assert.deepEqual(headers, Array(4).fill(['SubProgram "gles3 " {', 'SubProgram "vulkan " {']).flat());
+  assert.deepEqual(
+    headers,
+    Array(4).fill(['SubProgram "gles3 " {', 'SubProgram "vulkan " {']).flat(),
+  );
   // Blobs 4 to 7 in order, each entry's own keywords (none for blob 4).
-  const firsts = vp.split(/^SubProgram ".*\n/m).slice(1).map((block) => block.split("\n")[0]!);
+  const firsts = vp
+    .split(/^SubProgram ".*\n/m)
+    .slice(1)
+    .map((block) => block.split("\n")[0]!);
   const expected = [
     undefined,
     'Keywords { "INSTANCING_ON" }',
@@ -109,7 +135,9 @@ test("variants repeated across m_PlayerSubPrograms' groups are written once, whe
 });
 
 test("duplicating a group or reordering groups' repeats does not change the text", () => {
-  const s = SHADERS.find((x) => x.fixture === "editor/6000.3.26f1/shader/lz4/android" && x.entry.shader)!;
+  const s = SHADERS.find(
+    (x) => x.fixture === "editor/6000.3.26f1/shader/lz4/android" && x.entry.shader,
+  )!;
   const shader = readShader(s.fixture, s.file, s.pathId);
   const program = shader.m_ParsedForm.m_SubShaders[0]!.m_Passes[0]!.progVertex;
   program.m_PlayerSubPrograms!.push([...program.m_PlayerSubPrograms![0]!].reverse());
@@ -128,6 +156,12 @@ test("the blob's parameter entries (m_ParameterBlobIndices) are not read as prog
   }
   // Each referenced entry of the platform that runs its type is read: GLES 3 on
   // platform 0 (GLES3x), SPIR-V on platform 1 (Vulkan).
-  assert.deepEqual([4, 5, 6, 7].map((i) => programs[0]![i]?.type), [4, 4, 4, 4]);
-  assert.deepEqual([4, 5, 6, 7].map((i) => programs[1]![i]?.type), [25, 25, 25, 25]);
+  assert.deepEqual(
+    [4, 5, 6, 7].map((i) => programs[0]![i]?.type),
+    [4, 4, 4, 4],
+  );
+  assert.deepEqual(
+    [4, 5, 6, 7].map((i) => programs[1]![i]?.type),
+    [25, 25, 25, 25],
+  );
 });

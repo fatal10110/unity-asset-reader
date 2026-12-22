@@ -89,38 +89,45 @@ test("version 0: a 0x40-byte header; samples, offsets, chunks and names", () => 
   assert.equal(fsb.version, 0);
   assert.equal(fsb.codec, Fsb5Codec.PCM8);
   const [a, b] = fsb.samples;
-  assert.deepEqual({ ...a!, data: [...a!.data] }, {
-    name: "first",
-    frequency: 12000,
-    channels: 2,
-    sampleCount: 20,
-    data: [...first, ...new Uint8Array(24)], // up to the second sample's offset, 64
-  });
-  assert.deepEqual({ ...b!, data: [...b!.data] }, {
-    name: "second",
-    frequency: 12345,
-    channels: 3,
-    sampleCount: 1,
-    data: [...second, ...new Uint8Array(24)], // to the end of the data section
-  });
+  assert.deepEqual(
+    { ...a!, data: [...a!.data] },
+    {
+      name: "first",
+      frequency: 12000,
+      channels: 2,
+      sampleCount: 20,
+      data: [...first, ...new Uint8Array(24)], // up to the second sample's offset, 64
+    },
+  );
+  assert.deepEqual(
+    { ...b!, data: [...b!.data] },
+    {
+      name: "second",
+      frequency: 12345,
+      channels: 3,
+      sampleCount: 1,
+      data: [...second, ...new Uint8Array(24)], // to the end of the data section
+    },
+  );
 });
 
 test("frequency ids 0 to 10 come from FMOD's table; others need a FREQUENCY chunk", () => {
   const table = [4000, 8000, 11000, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 96000];
   table.forEach((hz, id) => {
-    const fsb = readFsb5(
-      single(2, { frequencyId: id, sampleCount: 1, data: new Uint8Array(2) }),
-    );
+    const fsb = readFsb5(single(2, { frequencyId: id, sampleCount: 1, data: new Uint8Array(2) }));
     assert.equal(fsb.samples[0]!.frequency, hz, `id ${id}`);
   });
   for (const id of [11, 15]) {
     const bytes = single(2, { frequencyId: id, sampleCount: 1, data: new Uint8Array(2) });
-    assert.throws(() => readFsb5(bytes), (e: unknown) => {
-      assert.ok(e instanceof UnsupportedError);
-      assert.equal(e.kind, "FSB5 frequency id");
-      assert.equal(e.found, id);
-      return true;
-    });
+    assert.throws(
+      () => readFsb5(bytes),
+      (e: unknown) => {
+        assert.ok(e instanceof UnsupportedError);
+        assert.equal(e.kind, "FSB5 frequency id");
+        assert.equal(e.found, id);
+        return true;
+      },
+    );
   }
 });
 
@@ -174,30 +181,38 @@ test("not an FSB5 bank: UnsupportedError naming the signature", () => {
     [new TextEncoder().encode("FS"), '"FS"'],
   ];
   for (const [bytes, found] of cases) {
-    assert.throws(() => readFsb5(bytes), (e: unknown) => {
-      assert.ok(e instanceof UnsupportedError);
-      assert.equal(e.kind, "audio container");
-      assert.equal(e.found, found);
-      return true;
-    });
+    assert.throws(
+      () => readFsb5(bytes),
+      (e: unknown) => {
+        assert.ok(e instanceof UnsupportedError);
+        assert.equal(e.kind, "audio container");
+        assert.equal(e.found, found);
+        return true;
+      },
+    );
   }
 });
 
 test("a version above 1 is refused", () => {
   const bytes = single(2, { sampleCount: 1, data: new Uint8Array(2) });
   new DataView(bytes.buffer).setUint32(4, 2, true);
-  assert.throws(() => readFsb5(bytes), (e: unknown) => {
-    assert.ok(e instanceof UnsupportedError);
-    assert.equal(e.kind, "FSB5 version");
-    assert.equal(e.found, 2);
-    return true;
-  });
+  assert.throws(
+    () => readFsb5(bytes),
+    (e: unknown) => {
+      assert.ok(e instanceof UnsupportedError);
+      assert.equal(e.kind, "FSB5 version");
+      assert.equal(e.found, 2);
+      return true;
+    },
+  );
 });
 
 test("truncated or inconsistent banks are corrupt", () => {
   const good = bank({
     codec: 2,
-    samples: [{ sampleCount: 1, chunks: [{ type: 2, body: words(8000) }], data: new Uint8Array(2) }],
+    samples: [
+      { sampleCount: 1, chunks: [{ type: 2, body: words(8000) }], data: new Uint8Array(2) },
+    ],
   });
   readFsb5(good);
   // Cut into the data section, and into the header.
@@ -207,7 +222,9 @@ test("truncated or inconsistent banks are corrupt", () => {
   // A FREQUENCY chunk of 2 bytes instead of 4.
   const shortChunk = bank({
     codec: 2,
-    samples: [{ sampleCount: 1, chunks: [{ type: 2, body: new Uint8Array(2) }], data: new Uint8Array(2) }],
+    samples: [
+      { sampleCount: 1, chunks: [{ type: 2, body: new Uint8Array(2) }], data: new Uint8Array(2) },
+    ],
   });
   assert.throws(() => readFsb5(shortChunk), /chunk type 2 at offset 68 is 2 bytes, expected 4/);
 
@@ -215,7 +232,12 @@ test("truncated or inconsistent banks are corrupt", () => {
   const dsp = bank({
     codec: Fsb5Codec.GCADPCM,
     samples: [
-      { channelBits: 1, sampleCount: 1, chunks: [{ type: 7, body: new Uint8Array(0x2e) }], data: new Uint8Array(2) },
+      {
+        channelBits: 1,
+        sampleCount: 1,
+        chunks: [{ type: 7, body: new Uint8Array(0x2e) }],
+        data: new Uint8Array(2),
+      },
     ],
   });
   assert.throws(() => readFsb5(dsp), CorruptError);

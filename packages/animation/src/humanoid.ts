@@ -15,7 +15,13 @@
 // - HumanDescription (upperArmTwist, foreArmTwist, upperLegTwist, legTwist):
 //   https://docs.unity3d.com/ScriptReference/HumanDescription.html
 
-import { UnsupportedError, type Avatar, type Axes, type Hand, type Human } from "unity-asset-reader";
+import {
+  UnsupportedError,
+  type Avatar,
+  type Axes,
+  type Hand,
+  type Human,
+} from "unity-asset-reader";
 import type { FloatCurve } from "./converter.js";
 import { evaluator } from "./cubic.js";
 import { MUSCLE_COUNT, muscleIndex } from "./muscle.js";
@@ -296,7 +302,11 @@ export function humanRotations(avatar: Avatar, pose: HumanPose): Quat[] {
     // bodyRotation is in the root's space; the Hips' rotation is local to its
     // parent, so divide by the skeleton pose rotations above it (root excluded).
     let above: Quat = [0, 0, 0, 1];
-    for (let at = skeleton.m_Node[hips]!.m_ParentId; at >= 0; at = skeleton.m_Node[at]!.m_ParentId) {
+    for (
+      let at = skeleton.m_Node[hips]!.m_ParentId;
+      at >= 0;
+      at = skeleton.m_Node[at]!.m_ParentId
+    ) {
       if (skeleton.m_Node[at]!.m_ParentId < 0) break;
       above = qmul(quat(poseX[at]!.q), above);
     }

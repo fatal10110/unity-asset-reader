@@ -381,7 +381,11 @@ test("no image data, neither inline nor in a .resS, throws CorruptError (R9)", (
 test("0 pixels wide or high and no image data: read() gives empty imageData (#139)", () => {
   // Hand-built 0xN, Nx0 and 0x0 from the same object; the fixture Font
   // Textures (0x0) are checked in Font.test.ts.
-  const sizes: [number, number][] = [[0, 16], [16, 0], [0, 0]];
+  const sizes: [number, number][] = [
+    [0, 16],
+    [16, 0],
+    [0, 0],
+  ];
   for (const size of sizes) {
     const reader = withoutImageData6000(size);
     const data = reader.read<Texture2DData>();
@@ -488,8 +492,7 @@ for (const { classId, name } of NAMED) {
       assert.throws(
         () => obj.read(),
         (err: unknown) =>
-          err instanceof CorruptError &&
-          err.message === `${className} ${obj.pathId} ${message}`,
+          err instanceof CorruptError && err.message === `${className} ${obj.pathId} ${message}`,
         `length ${length}`,
       );
     }

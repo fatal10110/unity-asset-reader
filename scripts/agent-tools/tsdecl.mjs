@@ -33,17 +33,25 @@ function files(path) {
   if (!statSync(path).isDirectory()) return [path];
   const res = [];
   for (const entry of readdirSync(path, { withFileTypes: true })) {
-    if (entry.name === "node_modules" || entry.name === "dist" || entry.name.startsWith(".")) continue;
+    if (entry.name === "node_modules" || entry.name === "dist" || entry.name.startsWith("."))
+      continue;
     const p = join(path, entry.name);
     if (entry.isDirectory()) res.push(...files(p));
-    else if (/\.(ts|mts|tsx)$/.test(entry.name) && !entry.name.endsWith(".d.ts") && (tests || !/\.test\.ts$/.test(entry.name))) res.push(p);
+    else if (
+      /\.(ts|mts|tsx)$/.test(entry.name) &&
+      !entry.name.endsWith(".d.ts") &&
+      (tests || !/\.test\.ts$/.test(entry.name))
+    )
+      res.push(p);
   }
   return res;
 }
 
 function nameOf(node) {
   if (ts.isConstructorDeclaration(node)) return "constructor";
-  return node.name && (ts.isIdentifier(node.name) || ts.isPrivateIdentifier(node.name)) ? node.name.text : undefined;
+  return node.name && (ts.isIdentifier(node.name) || ts.isPrivateIdentifier(node.name))
+    ? node.name.text
+    : undefined;
 }
 
 /** Top-level declarations of a file by name, and the members of its classes and interfaces. */
@@ -91,7 +99,10 @@ for (const file of files(target)) {
     const rows = [];
     for (let i = start; i <= end; i++) rows.push(`${i + 1}\t${lines[i]}`);
     out.push(...rows.slice(0, max));
-    if (rows.length > max) out.push(`... (${rows.length - max} more lines cut; read ${file}:${start + 1 + max}-${end + 1})`);
+    if (rows.length > max)
+      out.push(
+        `... (${rows.length - max} more lines cut; read ${file}:${start + 1 + max}-${end + 1})`,
+      );
   }
 }
 for (const n of names) if (!seen.has(n)) out.push(`== ${n}: no declaration under ${target}`);

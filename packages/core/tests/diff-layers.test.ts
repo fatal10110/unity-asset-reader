@@ -60,7 +60,14 @@ function streamedObjects(): { objects: Streamed[]; resS: Uint8Array } {
       ...bytes.subarray(after + 12),
     ]);
     chunks.push(image);
-    const object = { classId: reader.type, pathId: reader.pathId, name, bytes: rebuilt, offset: at, size: image.length };
+    const object = {
+      classId: reader.type,
+      pathId: reader.pathId,
+      name,
+      bytes: rebuilt,
+      offset: at,
+      size: image.length,
+    };
     at += image.length;
     return object;
   });
@@ -77,7 +84,8 @@ function streamedObjects(): { objects: Streamed[]; resS: Uint8Array } {
 function findImage(bytes: Uint8Array, image: Uint8Array): number {
   const head = le32(image.length);
   for (let p = 0; p + 4 + image.length <= bytes.length; p++) {
-    if (head.every((b, i) => bytes[p + i] === b) && image.every((b, i) => bytes[p + 4 + i] === b)) return p;
+    if (head.every((b, i) => bytes[p + i] === b) && image.every((b, i) => bytes[p + 4 + i] === b))
+      return p;
   }
   throw new Error("image data not found");
 }
@@ -157,7 +165,11 @@ test("sizeDelta counts the streamed bytes of a removed or added one", () => {
   const removed = diff(build(objects, resS), build([], new Uint8Array(0)));
   assert.deepEqual(
     removed.map((e) => [e.change, e.type, e.sizeDelta]),
-    objects.map((o) => ["removed", ["Cubemap", "Texture2DArray", "Texture3D"][NAMES.indexOf(o.name)], -(o.bytes.length + o.size)]),
+    objects.map((o) => [
+      "removed",
+      ["Cubemap", "Texture2DArray", "Texture3D"][NAMES.indexOf(o.name)],
+      -(o.bytes.length + o.size),
+    ]),
   );
   const added = diff(build([], new Uint8Array(0)), build(objects, resS));
   assert.deepEqual(

@@ -26,8 +26,7 @@ function replacer(_key: string, value: unknown): unknown {
   if (value instanceof Uint8Array) return Buffer.from(value).toString("hex");
   return value;
 }
-const json = (value: unknown): Uint8Array =>
-  utf8.encode(`${JSON.stringify(value, replacer, 2)}\n`);
+const json = (value: unknown): Uint8Array => utf8.encode(`${JSON.stringify(value, replacer, 2)}\n`);
 
 /** Each written file must be the expected one, byte for byte, and nothing else written. */
 function assertFiles(out: string, expected: Map<string, Uint8Array>): void {
@@ -64,7 +63,10 @@ test("extract writes text, audio, mesh and JSON files as the library calls produ
   assertFiles(out, expected);
   assert.deepEqual(run.stdout.trimEnd().split("\n").sort(), [...expected.keys()].sort());
   assert.match(run.stderr, /^skipped: AudioClip "tone-vorbis" .*--vorbis-headers/m);
-  assert.match(run.stderr, new RegExp(`extract: ${expected.size} written, 1 skipped, 0 unsupported, 0 failed`));
+  assert.match(
+    run.stderr,
+    new RegExp(`extract: ${expected.size} written, 1 skipped, 0 unsupported, 0 failed`),
+  );
 });
 
 test("extract writes a Vorbis clip as Ogg with the --vorbis-headers table", () => {
@@ -169,10 +171,7 @@ test(IMAGES, { skip: noWasm }, async () => {
     assert.equal(run.status, 0, run.stderr);
 
     const expected = new Map<string, Uint8Array>();
-    const add = async (
-      dir: string,
-      item: Parameters<typeof decodeImage>[0],
-    ): Promise<void> => {
+    const add = async (dir: string, item: Parameters<typeof decodeImage>[0]): Promise<void> => {
       const { rgba, width, height, name } = await decodeImage(item);
       if (width === 0 || height === 0) return; // a dynamic font's texture: skipped
       const path = `${dir}/${fileName(name)}.png`;
@@ -187,7 +186,10 @@ test(IMAGES, { skip: noWasm }, async () => {
     if (input === LZ4_DIR) {
       assert.match(run.stderr, /^skipped: Texture2D "Font Texture" .*: 0 x 0 image, no pixels$/m);
     } else {
-      assert.ok([...expected.keys()].some((path) => path.startsWith("Sprite/")), "no sprite");
+      assert.ok(
+        [...expected.keys()].some((path) => path.startsWith("Sprite/")),
+        "no sprite",
+      );
     }
   }
 });

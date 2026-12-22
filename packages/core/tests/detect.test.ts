@@ -52,7 +52,10 @@ function bytes(...values: number[]): Uint8Array {
 /** Upstream looks for ASCII "brotli" at offset 0x20, not at the start. */
 function brotliFile(): Uint8Array {
   const data = new Uint8Array(0x20 + 6);
-  data.set([..."brotli"].map((ch) => ch.charCodeAt(0)), 0x20);
+  data.set(
+    [..."brotli"].map((ch) => ch.charCodeAt(0)),
+    0x20,
+  );
   return data;
 }
 

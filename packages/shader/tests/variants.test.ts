@@ -67,7 +67,10 @@ test("the shader-variants bundles' six Shaders all have the composite oracle's t
 /** The keyword names of a SubProgram block's `Keywords` line, sorted. */
 const keywordsOf = (block: string): string => {
   const line = block.split("\n").find((l) => l.startsWith("Keywords {")) ?? "";
-  return [...line.matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort().join(" ");
+  return [...line.matchAll(/"([^"]+)"/g)]
+    .map((m) => m[1])
+    .sort()
+    .join(" ");
 };
 
 for (const s of VARIANTS.filter((v) => v.name === "UAR/ShaderVariants")) {
@@ -91,7 +94,9 @@ for (const s of VARIANTS.filter((v) => v.name === "UAR/ShaderVariants")) {
       checked++;
       // Several non-empty groups repeat the same variants: they are written once.
       assert.ok(groups.filter((g) => g.length > 0).length > 1, `${label}: one group only`);
-      const distinct = [...new Set(groups.flat().map((p) => `${p.m_BlobIndex}/${p.m_GpuProgramType}`))];
+      const distinct = [
+        ...new Set(groups.flat().map((p) => `${p.m_BlobIndex}/${p.m_GpuProgramType}`)),
+      ];
       const types = new Set(groups.flat().map((p) => p.m_GpuProgramType));
       // Per program type: 3 multi_compile states x instancing off and on.
       assert.equal(distinct.length, 6 * types.size, label);

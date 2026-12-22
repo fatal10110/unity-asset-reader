@@ -42,7 +42,7 @@ async function assertValid(glb: Uint8Array): Promise<void> {
 // --- reading the .glb back (glTF 2.0 spec: GLB container, accessors) ------------------
 
 /** The file's JSON as parsed: `any`, as the tests read whatever the writer put there. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// biome-ignore lint/suspicious/noExplicitAny: the tests read whatever the writer put there
 type Json = any;
 
 /** The JSON and binary chunks of a .glb, checking its header and chunk layout. */
@@ -465,11 +465,7 @@ test("a file breaking a glTF rule throws UnsupportedError from toGlb()", () => {
       },
       /node 0 skin: 0 \(a node with a skin needs a mesh\)/,
     ],
-    [
-      "a skin without joints",
-      (g) => g.addSkin({ joints: [] }),
-      /skin 0 joints: empty list/,
-    ],
+    ["a skin without joints", (g) => g.addSkin({ joints: [] }), /skin 0 joints: empty list/],
     [
       "inverse bind matrices not one per joint",
       (g) => {
@@ -628,11 +624,14 @@ test("a file breaking a glTF rule throws UnsupportedError from toGlb()", () => {
   for (const [what, build, message] of cases) {
     const gltf = new GltfWriter("bad");
     build(gltf, quad(gltf));
-    assert.throws(() => gltf.toGlb(), (error: unknown) => {
-      assert.ok(error instanceof UnsupportedError, what);
-      assert.match(error.message, message, what);
-      return true;
-    });
+    assert.throws(
+      () => gltf.toGlb(),
+      (error: unknown) => {
+        assert.ok(error instanceof UnsupportedError, what);
+        assert.match(error.message, message, what);
+        return true;
+      },
+    );
   }
 });
 

@@ -65,11 +65,14 @@ wasmTest("only the four required fields decode, and crunch is ignored outside Cr
   const input = { m_Width: 1, m_Height: 2, m_TextureFormat: TextureFormat.RGBA32, imageData };
   for (const options of [undefined, { crunch: "original" as const }]) {
     const out = await decodeTexture2D(input, options);
-    assert.deepEqual({ ...out, data: [...out.data] }, {
-      data: [5, 6, 7, 8, 1, 2, 3, 4],
-      width: 1,
-      height: 2,
-    });
+    assert.deepEqual(
+      { ...out, data: [...out.data] },
+      {
+        data: [5, 6, 7, 8, 1, 2, 3, 4],
+        width: 1,
+        height: 2,
+      },
+    );
   }
 });
 
@@ -122,7 +125,12 @@ wasmTest("options.crunch picks the DXT Crunch variant over the 2017.3 fields", a
 
 test("ETC Crunch read as the original crunch is an UnsupportedError", async () => {
   for (const format of [TextureFormat.ETC_RGB4Crunched, TextureFormat.ETC2_RGBA8Crunched]) {
-    const input = { m_Width: 4, m_Height: 4, m_TextureFormat: format, imageData: new Uint8Array(8) };
+    const input = {
+      m_Width: 4,
+      m_Height: 4,
+      m_TextureFormat: format,
+      imageData: new Uint8Array(8),
+    };
     await assert.rejects(
       decodeTexture2D(input, { crunch: "original" }),
       (e: Error) =>

@@ -41,7 +41,10 @@ test("diff prints one line per entry: change, class, path, size, places, fields"
   assert.equal(run.status, 1, run.stderr);
   assert.equal(run.stderr, "");
   const bundles = new Map([...bundleNames(loadPath(V1)), ...bundleNames(loadPath(V2))]);
-  const lines = run.stdout.trimEnd().split("\n").map((line) => line.split(/ {2,}/));
+  const lines = run.stdout
+    .trimEnd()
+    .split("\n")
+    .map((line) => line.split(/ {2,}/));
   assert.equal(lines.length, 7);
   const summary = lines.map(([change, type, where]) => {
     // An AssetBundle object has no container path: it is named by file/path id.
@@ -140,12 +143,14 @@ function checkPlaces(oldDir: string, newDir: string): { old?: Place; new?: Place
   assert.equal(lines.length, entries.length);
   entries.forEach(({ before, after }, i) => {
     const inText = new Map(
-      lines[i]!
-        .split(/ {2,}/)[4]!
+      lines[i]!.split(/ {2,}/)[4]!
         .split(",")
         .map((place) => place.split(":") as [string, string]),
     );
-    for (const [side, dir, asset] of [["old", oldDir, before], ["new", newDir, after]] as const) {
+    for (const [side, dir, asset] of [
+      ["old", oldDir, before],
+      ["new", newDir, after],
+    ] as const) {
       const place = rows[i]![side];
       assert.equal(inText.get(side), place && `${place.fileIndex}/${place.pathId}`, lines[i]);
       assert.equal(place === undefined, asset === undefined, lines[i]);
@@ -195,7 +200,11 @@ test("diff exits 2 on an error: an input it cannot read, or a wrong command line
   assert.equal(run.status, 2);
   assert.equal(run.stdout, "");
   assert.ok(run.stderr.startsWith(`error: ${missing}: `), run.stderr);
-  for (const args of [["diff", V1], ["diff", V1, V2, V2], ["diff", V1, V2, "--type", "Mesh"]]) {
+  for (const args of [
+    ["diff", V1],
+    ["diff", V1, V2, V2],
+    ["diff", V1, V2, "--type", "Mesh"],
+  ]) {
     const usage = cli(...args);
     assert.equal(usage.status, 2, args.join(" "));
     assert.match(usage.stderr, /--help for usage/);

@@ -91,8 +91,16 @@ test("copies runs and matches of every length around the byte-by-byte limit", ()
     const nibble = Math.min(count - 4, 15);
     const match = extended(count - 4);
     const packed = block(
-      (Math.min(count, 15) << 4) | nibble, extended(count), literals, count, 0, match,
-      nibble, 7, 0, match,
+      (Math.min(count, 15) << 4) | nibble,
+      extended(count),
+      literals,
+      count,
+      0,
+      match,
+      nibble,
+      7,
+      0,
+      match,
       TAIL_SEQ,
     );
     const expected = [...literals, ...literals];
@@ -236,7 +244,11 @@ test("rejects an uncompressedSize above 255 times the block (#374)", () => {
   const src = block(0x50, ascii("hello"));
   // At the bound the block is decoded, and found not to fill the size.
   assert.throws(() => decompressLz4(src, 6 * 255), /write 5 bytes but expected 1530 bytes/);
-  const cases = [[src, 6 * 255 + 1], [src, 0x7fffffff], [src.subarray(6), 1]] as const;
+  const cases = [
+    [src, 6 * 255 + 1],
+    [src, 0x7fffffff],
+    [src.subarray(6), 1],
+  ] as const;
   for (const [data, size] of cases) {
     assert.throws(
       () => decompressLz4(data, size),

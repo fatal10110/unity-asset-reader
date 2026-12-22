@@ -79,7 +79,11 @@ test("every level has its size: max(1, side >> level), down to 1x1, or a whole 4
   for (const { set } of sets()) {
     for (const [name, t] of Object.entries(set.textures)) {
       const at = `${set.bundle} ${name}`;
-      assert.equal(t.format, TEXTURES[set.bundle.split("/").pop()!]![name.replace("ASTC_RGB_6x6", "ASTC_6x6")], at);
+      assert.equal(
+        t.format,
+        TEXTURES[set.bundle.split("/").pop()!]![name.replace("ASTC_RGB_6x6", "ASTC_6x6")],
+        at,
+      );
       assert.equal(t.mipCount, Math.floor(Math.log2(Math.max(t.width, t.height))) + 1, at);
       assert.equal(t.levels.length, t.mipCount, at);
       t.levels.forEach((level, m) => {

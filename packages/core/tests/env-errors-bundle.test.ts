@@ -63,7 +63,10 @@ test("onError: get() and path serve the good bundle next to an unreadable AssetB
     assert.equal(other!.path, undefined);
     assert.equal(other!.name, texture!.name);
 
-    assert.deepEqual(env.errors.map((f) => f.where), [where]);
+    assert.deepEqual(
+      env.errors.map((f) => f.where),
+      [where],
+    );
     assert.ok(env.errors[0]!.error instanceof CorruptError);
     assert.match(env.errors[0]!.error.message, message);
     assert.equal(env.errors, env.errors);
@@ -88,7 +91,11 @@ test("onError: the callback is called once, at the first get(), path or errors",
     assert.equal(env.objects.length, 2 * load(good).objects.length);
     assert.deepEqual(reported, [], name);
     access(env);
-    assert.deepEqual(reported.map((f) => f.where), [where], name);
+    assert.deepEqual(
+      reported.map((f) => f.where),
+      [where],
+      name,
+    );
     for (const again of Object.values(accesses)) again(env);
     assert.equal(reported.length, 1, name);
     assert.equal(env.errors[0], reported[0], name);
@@ -105,12 +112,15 @@ test("env.errors is complete when read first: files, then AssetBundle objects", 
     ],
     { onError: "skip" },
   );
-  assert.deepEqual(env.errors.map((f) => f.where), [
-    { file: "cut.bundle" },
-    { file: "bad.assets" },
-    { file: "level.assets", container: "game.data", pathId: 1n },
-    where,
-  ]);
+  assert.deepEqual(
+    env.errors.map((f) => f.where),
+    [
+      { file: "cut.bundle" },
+      { file: "bad.assets" },
+      { file: "level.assets", container: "game.data", pathId: 1n },
+      where,
+    ],
+  );
   assert.match(env.errors[2]!.error.message, /^game\.data: level\.assets: AssetBundle 1: /);
   const { errors } = env;
   assert.ok(env.get(PATH));
@@ -136,14 +146,26 @@ test("what the callback throws comes out of the access, and the next one reports
       },
     },
   );
-  assert.throws(() => env.get(PATH), (error) => error === stop);
-  assert.throws(() => env.errors, (error) => error === stop);
+  assert.throws(
+    () => env.get(PATH),
+    (error) => error === stop,
+  );
+  assert.throws(
+    () => env.errors,
+    (error) => error === stop,
+  );
   assert.equal(stop.message, "stop");
   failing = false;
   assert.ok(env.get(PATH));
   // The files are parsed already, so only the AssetBundle objects are reported again.
   assert.deepEqual(seen, [
-    "bad.assets", "a.assets", "b.assets", "a.assets", "b.assets", "a.assets", "b.assets",
+    "bad.assets",
+    "a.assets",
+    "b.assets",
+    "a.assets",
+    "b.assets",
+    "a.assets",
+    "b.assets",
   ]);
   assert.deepEqual(
     env.errors.map((f) => f.where.file),

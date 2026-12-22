@@ -77,8 +77,13 @@ for (const name of FIXTURES) {
       seen.push(goName);
       const want = ANCHORS[goName];
       if (!want) continue;
-      const got = [data.m_AnchorMin, data.m_AnchorMax, data.m_AnchoredPosition, data.m_SizeDelta,
-        data.m_Pivot].flatMap((v) => [v.x, v.y]);
+      const got = [
+        data.m_AnchorMin,
+        data.m_AnchorMax,
+        data.m_AnchoredPosition,
+        data.m_SizeDelta,
+        data.m_Pivot,
+      ].flatMap((v) => [v.x, v.y]);
       assert.deepEqual(got, want, goName);
     }
     assert.deepEqual(seen.sort(), ["Button", "Label", "Panel", "ui"]);

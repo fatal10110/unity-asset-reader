@@ -39,7 +39,8 @@ export interface UsageResult {
 export async function usage(env: Env): Promise<UsageResult> {
   const rows: UsageResult["rows"] = [];
   for (const asset of env.assets()) {
-    if (isImage(asset)) { // type guard: Texture2D | Sprite asset
+    if (isImage(asset)) {
+      // type guard: Texture2D | Sprite asset
       expectType<Equal<typeof asset, ImageAsset>>(true);
       const info = imageInfo(asset); // sync metadata, no WASM
       const image = await decodeImage(asset); // info + { rgba, width, height }

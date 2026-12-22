@@ -89,7 +89,10 @@ test("a module of more than 1,032,192 bytes gets no higher limit than 67,108,864
 });
 
 test("types nest up to 1024 deep; a chain of 20000 pointers is no RangeError", () => {
-  assert.match(disassemble(pointers(1024)), /\nFunction Function .* f32\*{1023} %100000 = OpUndef \n$/);
+  assert.match(
+    disassemble(pointers(1024)),
+    /\nFunction Function .* f32\*{1023} %100000 = OpUndef \n$/,
+  );
   refuses(() => disassemble(pointers(1025)), /nests more than 1024 types deep/);
   refuses(() => disassemble(pointers(20_000)), /nests more than 1024 types deep/);
 });

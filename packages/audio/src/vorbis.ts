@@ -131,7 +131,8 @@ export function fsb5ToOgg(
     }
     // Fmod5Sharp's granule positions: the first packet (and one after a
     // non-audio packet) at 0, then a quarter of both blocks further each.
-    granule = previousBlock === 0 ? 0 : Math.min(sampleCount, granule + (block + previousBlock) / 4);
+    granule =
+      previousBlock === 0 ? 0 : Math.min(sampleCount, granule + (block + previousBlock) / 4);
     previousBlock = block;
     // The first audio packet decodes to no samples: alone on its page, at
     // granule 0, it keeps that page from reading as a start trim when the
@@ -171,7 +172,7 @@ function modeBlockFlags({ headerBytes, seekBit }: VorbisSetupHeader, crcHex: str
     new CorruptError(`Vorbis setup header for CRC ${crcHex}: ${why}`);
   const magic = String.fromCharCode(...headerBytes.subarray(1, 7));
   if (headerBytes[0] !== 5 || magic !== "vorbis") {
-    throw corrupt("does not start with packet type 5 and \"vorbis\"");
+    throw corrupt('does not start with packet type 5 and "vorbis"');
   }
   const end = headerBytes.length * 8;
   if (!Number.isInteger(seekBit) || seekBit < 56 || seekBit + 6 > end) {

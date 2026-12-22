@@ -41,32 +41,41 @@ function normalize(value: unknown, expected: unknown): unknown {
   }
   if (value !== null && typeof value === "object") {
     const fields = expected as Record<string, unknown>;
-    return Object.fromEntries(Object.entries(value).map(([key, item]) =>
-      [key, normalize(item, fields[key])],
-    ));
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, normalize(item, fields[key])]),
+    );
   }
   return value;
 }
 
 test("RGB48 records AssetStudio's verdict and labels the conflicting UnityPy hash", () => {
-  const candidates = JSON.parse(readFileSync(
-    new URL("../../../fixtures/modern-goldens.json", import.meta.url), "utf8",
-  ));
+  const candidates = JSON.parse(
+    readFileSync(new URL("../../../fixtures/modern-goldens.json", import.meta.url), "utf8"),
+  );
   const fixture = candidates.fixtures["editor/6000.6.4f1/more-plain/textures"];
   const serialized = Object.values(fixture.serialized)[0] as {
-    textures: Record<string, {
-      name: string; rgbaSha256: string; oracleNote?: string;
-      assetStudioCrossCheck?: { verdict: string; rgbaSha256: string; firstPixel: number[] };
-    }>;
+    textures: Record<
+      string,
+      {
+        name: string;
+        rgbaSha256: string;
+        oracleNote?: string;
+        assetStudioCrossCheck?: { verdict: string; rgbaSha256: string; firstPixel: number[] };
+      }
+    >;
   };
   const rgb48 = Object.values(serialized.textures).find((texture) => texture.name === "RGB48")!;
   assert.match(rgb48.oracleNote ?? "", /Verdict: AssetStudio/);
   assert.match(rgb48.oracleNote ?? "", /unsuitable for decoder acceptance/);
-  assert.equal(rgb48.rgbaSha256,
-    "fd817234260f3ee0ecb98fb3a62a963943b7bbc8cd5f525de91db3581a8a9cbd");
+  assert.equal(
+    rgb48.rgbaSha256,
+    "fd817234260f3ee0ecb98fb3a62a963943b7bbc8cd5f525de91db3581a8a9cbd",
+  );
   assert.equal(rgb48.assetStudioCrossCheck?.verdict, "AssetStudio");
-  assert.equal(rgb48.assetStudioCrossCheck?.rgbaSha256,
-    "03d886e69c09698f9a1f94e48f2365c8470cbb730686af697ada98730e31db9d");
+  assert.equal(
+    rgb48.assetStudioCrossCheck?.rgbaSha256,
+    "03d886e69c09698f9a1f94e48f2365c8470cbb730686af697ada98730e31db9d",
+  );
   assert.deepEqual(rgb48.assetStudioCrossCheck?.firstPixel, [48, 122, 196, 255]);
 });
 
@@ -107,17 +116,24 @@ for (const name of MODERN) {
         assert.equal(sf.targetPlatform, serialized.targetPlatform);
         assert.equal(sf.bigEndian, serialized.bigEndian);
         assert.equal(sf.enableTypeTree, serialized.enableTypeTree);
-        assert.deepEqual(sf.externals.map((external) => ({
-          path: external.pathName,
-          guid: external.guid && Buffer.from(external.guid).toString("hex"),
-          type: external.type,
-        })), serialized.externals);
+        assert.deepEqual(
+          sf.externals.map((external) => ({
+            path: external.pathName,
+            guid: external.guid && Buffer.from(external.guid).toString("hex"),
+            type: external.type,
+          })),
+          serialized.externals,
+        );
         assert.deepEqual(sf.types.map(asGolden), serialized.types);
         assert.deepEqual(sf.refTypes, []);
         assert.deepEqual(serialized.refTypes, []);
-        const table = sf.objects.map((object) => ({
-          pathId: String(object.pathId), classId: object.classId, byteSize: object.byteSize,
-        })).sort((a, b) => a.pathId < b.pathId ? -1 : a.pathId > b.pathId ? 1 : 0);
+        const table = sf.objects
+          .map((object) => ({
+            pathId: String(object.pathId),
+            classId: object.classId,
+            byteSize: object.byteSize,
+          }))
+          .sort((a, b) => (a.pathId < b.pathId ? -1 : a.pathId > b.pathId ? 1 : 0));
         assert.deepEqual(table, expected.objects[file.path]);
         for (const object of sf.objects) {
           assert.ok(object.byteStart >= sf.header.dataOffset);

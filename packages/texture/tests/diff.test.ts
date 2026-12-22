@@ -68,8 +68,10 @@ test("a repainted texture reports its changed pixels, share and image", { skip }
   const result = await diffTexture(entry);
   assert.equal(result.sizeChanged, false);
   if (result.sizeChanged) return;
-  const expected = await changedIndices(entry.before as Asset<"Texture2D">,
-    entry.after as Asset<"Texture2D">);
+  const expected = await changedIndices(
+    entry.before as Asset<"Texture2D">,
+    entry.after as Asset<"Texture2D">,
+  );
   assert.ok(expected.length > 0, "the fixture repaints at least one pixel");
   assert.equal(result.width, 16);
   assert.equal(result.height, 16);

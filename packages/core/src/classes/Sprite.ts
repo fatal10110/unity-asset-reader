@@ -295,11 +295,7 @@ export function readSprite(reader: ObjectReader): Sprite {
 }
 
 /** Every field of a `Sprite` after `m_Name`, and the end-of-object check. */
-function readSpriteFields(
-  reader: ObjectReader,
-  version: UnityVersion,
-  out: Partial<Sprite>,
-): void {
+function readSpriteFields(reader: ObjectReader, version: UnityVersion, out: Partial<Sprite>): void {
   out.m_Rect = readRectf(reader);
   out.m_Offset = readVector2(reader);
   if (atLeast(version, 4, 5)) out.m_Border = readVector4(reader);

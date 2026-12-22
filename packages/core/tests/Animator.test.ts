@@ -22,15 +22,7 @@ import type { ObjectReader } from "../src/serialized/ObjectReader.js";
 import type { UnityVersion } from "../src/serialized/SerializedFile.js";
 import { typedTwin } from "./class-readers.js";
 import { readerOf, versionRefusal, withTail, type Template } from "./media.js";
-import {
-  filled,
-  serializedOf,
-  subtree,
-  TPK,
-  tpkReader,
-  treeAt,
-  versionOf,
-} from "./tpk-layouts.js";
+import { filled, serializedOf, subtree, TPK, tpkReader, treeAt, versionOf } from "./tpk-layouts.js";
 
 type Reader = (reader: ObjectReader) => object;
 
@@ -52,7 +44,6 @@ const FIXTURES = EDITORS.flatMap((editor) =>
 );
 
 const loadName = (name: string): Env => load([{ name, data: loadFixture(name) }]);
-
 
 /** Every array's pairs as a sorted copy: a map Unity writes in no fixed order. */
 const sortedTOS = (value: object): object =>

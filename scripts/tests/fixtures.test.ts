@@ -39,7 +39,10 @@ test("M1 compression shapes are all covered", () => {
   for (const want of ["uncompressed.bundle", "lz4.bundle", "lzma.bundle", "unityweb-lzma.bundle"]) {
     assert.ok(names.includes(want), `missing fixture ${want}`);
   }
-  assert.ok(names.some((n) => n.endsWith(".gz")), "missing gzip-wrapped fixture");
+  assert.ok(
+    names.some((n) => n.endsWith(".gz")),
+    "missing gzip-wrapped fixture",
+  );
 });
 
 test("editor fixtures cover SerializedFile formats 21 and 22 in every variant (#82)", () => {
@@ -83,7 +86,11 @@ test("editor fixtures cover TypelessData, .resS and both NaN patterns in formats
         for (const { value } of Object.values(s.typetrees)) {
           const v = value as { m_VertexData?: { m_DataSize?: unknown }; "image data"?: unknown };
           const data = v.m_VertexData?.m_DataSize;
-          if (hasTypeless(s, "m_DataSize") && typeof data === "string" && /^hex:([0-9a-f]{2})+$/.test(data)) {
+          if (
+            hasTypeless(s, "m_DataSize") &&
+            typeof data === "string" &&
+            /^hex:([0-9a-f]{2})+$/.test(data)
+          ) {
             found.filled = true;
           }
           if (hasTypeless(s, "image data") && v["image data"] === "hex:") found.empty = true;

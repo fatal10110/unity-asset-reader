@@ -151,7 +151,10 @@ test("each call yields the same asset objects", () => {
   const b = [...env.assets()];
   assert.equal(a.length, b.length);
   a.forEach((asset, i) => assert.equal(asset, b[i]));
-  assert.equal(env.get("assets/fixtures/texture/checker.png"), a.find((x) => x.name === "checker"));
+  assert.equal(
+    env.get("assets/fixtures/texture/checker.png"),
+    a.find((x) => x.name === "checker"),
+  );
 });
 
 test("name reads the type tree only as far as m_Name", () => {

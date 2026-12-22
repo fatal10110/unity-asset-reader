@@ -49,7 +49,10 @@ describe("initialize() called concurrently (#387)", () => {
       decode_bc1(BLOCK, 4, 4),
     ]);
     assert.strictEqual(failed.status, "rejected");
-    assert.deepStrictEqual(others.map((other) => other.status), ["fulfilled", "fulfilled"]);
+    assert.deepStrictEqual(
+      others.map((other) => other.status),
+      ["fulfilled", "fulfilled"],
+    );
     assert.ok(await decode_bc1(BLOCK, 4, 4));
     assert.strictEqual(instantiations, 1);
   });

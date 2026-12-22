@@ -34,8 +34,13 @@ export async function refused(): Promise<void> {
   await decodeTexture2D({ m_Width: 4, m_Height: 4, m_TextureFormat: 4 });
   // @ts-expect-error m_TextureFormat is required
   await decodeTexture2D({ m_Width: 4, m_Height: 4, imageData: new Uint8Array(64) });
-  // @ts-expect-error m_Width is a number
-  await decodeTexture2D({ m_Width: "4", m_Height: 4, m_TextureFormat: 4, imageData: new Uint8Array() });
+  await decodeTexture2D({
+    // @ts-expect-error m_Width is a number
+    m_Width: "4",
+    m_Height: 4,
+    m_TextureFormat: 4,
+    imageData: new Uint8Array(),
+  });
   const input = { m_Width: 4, m_Height: 4, m_TextureFormat: 28, imageData: new Uint8Array(0) };
   // @ts-expect-error crunch is "unity" or "original"
   await decodeTexture2D(input, { crunch: "legacy" });

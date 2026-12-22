@@ -39,6 +39,7 @@ const NOT_EXPANDABLE = "Memory stream is not expandable.";
  * ID, how many words after them are deltas from the result (negative: zigzag
  * encoded), whether the rest are varints.
  */
+// biome-ignore format: a table, seven operations a line
 const OP_DATA: readonly (readonly [number, number, number, number])[] = [
   [0, 0, 0, 0], [1, 1, 0, 0], [0, 0, 0, 0], [0, 0, 0, 1], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0],
   [0, 0, 0, 0], [0, 0, 0, 1], [1, 1, 0, 0], [0, 0, 0, 0], [1, 0, 0, 0], [1, 1, 0, 1], [1, 1, 2, 1],

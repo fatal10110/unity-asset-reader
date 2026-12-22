@@ -262,17 +262,40 @@ function synthetic(vertices: [number, number][], triangles: number[][]): RgbaIma
 
 test("the tight mask fills triangles as AssetStudio's ImageSharp does, to the pixel", () => {
   const quad = synthetic(
-    [[0, 0], [16, 0], [16, 16], [0, 16]],
-    [[0, 1, 2], [0, 2, 3]],
+    [
+      [0, 0],
+      [16, 0],
+      [16, 16],
+      [0, 16],
+    ],
+    [
+      [0, 1, 2],
+      [0, 2, 3],
+    ],
   );
-  const tri = synthetic([[0.3, 0.2], [15.7, 3.9], [6.1, 15.55]], [[0, 1, 2]]);
-  const thin = synthetic([[2.1, 1], [2.25, 14], [2.3, 1]], [[0, 1, 2]]);
+  const tri = synthetic(
+    [
+      [0.3, 0.2],
+      [15.7, 3.9],
+      [6.1, 15.55],
+    ],
+    [[0, 1, 2]],
+  );
+  const thin = synthetic(
+    [
+      [2.1, 1],
+      [2.25, 14],
+      [2.3, 1],
+    ],
+    [[0, 1, 2]],
+  );
   assert.equal(stored(quad), ASSETSTUDIO_RGBA["synthetic quad"]);
   assert.equal(stored(tri), ASSETSTUDIO_RGBA["synthetic tri"]);
   assert.equal(stored(thin), ASSETSTUDIO_RGBA["synthetic thin"]);
   // A pixel the mask keeps keeps its colour at any alpha but 0, as upstream's blend does.
-  const pixel = (image: RgbaImage, x: number, y: number) =>
-    [...image.data.subarray(((15 - y) * 16 + x) * 4, ((15 - y) * 16 + x) * 4 + 4)];
+  const pixel = (image: RgbaImage, x: number, y: number) => [
+    ...image.data.subarray(((15 - y) * 16 + x) * 4, ((15 - y) * 16 + x) * 4 + 4),
+  ];
   assert.deepEqual(pixel(quad, 0, 0), [0, 0, 0, 0]);
   assert.deepEqual(pixel(quad, 1, 0), [48, 94, 60, 1]);
   // The sliver fills column 2 from row 1 to 13, and nothing else.
@@ -466,8 +489,8 @@ test("an alpha texture pointer: null is none, the wrong class or nothing is Corr
   assert.throws(
     () => findSpriteSource(sprite, env),
     (err: unknown) =>
-      err instanceof CorruptError && /'s alpha texture \(path id -?\d+\) is class 213, not 28/
-        .test(err.message),
+      err instanceof CorruptError &&
+      /'s alpha texture \(path id -?\d+\) is class 213, not 28/.test(err.message),
   );
   file.set(pointer(0, 777n), at);
   assert.throws(
@@ -543,18 +566,30 @@ test("a tight variant sprite is masked after the resize and cut, as upstream ord
   for (const s of VARIANTS) {
     // The whole resized texture: 64x64, through the same resampling.
     const all = { x: 0, y: 0, width: 64, height: 64 };
-    const resized = cutSprite(s.image, s.sprite, { ...s.rect, textureRect: all, settingsRaw: 2 },
-      s.obj.version, false);
+    const resized = cutSprite(
+      s.image,
+      s.sprite,
+      { ...s.rect, textureRect: all, settingsRaw: 2 },
+      s.obj.version,
+      false,
+    );
     assert.deepEqual([resized.width, resized.height], [64, 64]);
     // Only the sprite's pixels are resampled, and they are the whole resize's.
     const unscaled = { ...s.rect, downscaleMultiplier: 1 };
-    assert.equal(stored(cutSprite(resized, s.sprite, unscaled, s.obj.version, false)),
-      assetStudio(s).rgbaSha256);
+    assert.equal(
+      stored(cutSprite(resized, s.sprite, unscaled, s.obj.version, false)),
+      assetStudio(s).rgbaSha256,
+    );
     // Packed Tight: the mask is the same mesh over the cut of the resized texture.
     const tight = { ...s.rect, settingsRaw: s.rect.settingsRaw & ~2 };
     const out = cutSprite(s.image, s.sprite, tight, s.obj.version, true);
-    const want = cutSprite(resized, s.sprite, { ...tight, downscaleMultiplier: 1 }, s.obj.version,
-      true);
+    const want = cutSprite(
+      resized,
+      s.sprite,
+      { ...tight, downscaleMultiplier: 1 },
+      s.obj.version,
+      true,
+    );
     assert.equal(stored(out), stored(want), s.golden.name);
     const rect = cutSprite(s.image, s.sprite, s.rect, s.obj.version, false);
     for (let i = 3; i < rect.data.length; i += 4) {
@@ -598,8 +633,13 @@ test("decodeSprite resizes per call; the caller's map keeps the texture as decod
     () => cutSprite(image, r.sprite, { ...r.rect, downscaleMultiplier: 1 }, r.obj.version, false),
     CorruptError,
   );
-  const quarter = cutSprite(image, r.sprite, { ...r.rect, downscaleMultiplier: 0.25 },
-    r.obj.version, false);
+  const quarter = cutSprite(
+    image,
+    r.sprite,
+    { ...r.rect, downscaleMultiplier: 0.25 },
+    r.obj.version,
+    false,
+  );
   assert.deepEqual([quarter.width, quarter.height], [10, 8]);
   assert.notEqual(stored(quarter), assetStudio(r).rgbaSha256);
 });

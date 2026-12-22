@@ -248,7 +248,10 @@ test("a file in the folder that cannot be read fails the whole load", (t) => {
   } catch {
     // Unreadable, as intended.
   }
-  assert.throws(() => loadPath(root), (error: NodeJS.ErrnoException) => error.code === "EACCES");
+  assert.throws(
+    () => loadPath(root),
+    (error: NodeJS.ErrnoException) => error.code === "EACCES",
+  );
 });
 
 test("a dangling link fails a folder load, not a file load; folder links are not followed", (t) => {
@@ -266,7 +269,10 @@ test("a dangling link fails a folder load, not a file load; folder links are not
   );
 
   symlinkSync(join(root, "gone"), join(root, "real", "dangling"), "file");
-  assert.throws(() => loadPath(root), (error: NodeJS.ErrnoException) => error.code === "ENOENT");
+  assert.throws(
+    () => loadPath(root),
+    (error: NodeJS.ErrnoException) => error.code === "ENOENT",
+  );
   // A single file never touches the entries next to it that are not its own.
   assert.deepEqual(
     loadPath(join(root, "real", "main")).files.map((f) => f.path),

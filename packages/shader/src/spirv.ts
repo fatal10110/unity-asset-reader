@@ -594,11 +594,7 @@ function operandEnum(p: Parsed, i: number): number {
 }
 
 /** `Module.ProcessTypeInstruction`: the type an `OpType*` declares, in C#'s order. */
-function processType(
-  p: Parsed,
-  objects: Map<number, Parsed>,
-  get: (id: number) => Parsed,
-): void {
+function processType(p: Parsed, objects: Map<number, Parsed>, get: (id: number) => Parsed): void {
   const w = (i: number): number => word(p.words, i);
   const typeAt = (i: number): SpvType | null => get(w(i)).resultType;
   switch (p.name) {
@@ -778,7 +774,7 @@ function enumToString(grammar: GrammarEnum, value: number): string {
   for (; index >= 0; index--) {
     const v = values[index]!;
     if (index === 0 && v === 0) break;
-    if (((rest & v) >>> 0) === v) {
+    if ((rest & v) >>> 0 === v) {
       rest = (rest - v) >>> 0;
       found.push(names[index]!);
     }

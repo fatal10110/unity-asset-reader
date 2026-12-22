@@ -307,7 +307,10 @@ function version(): string {
  * @throws {UsageError} for a name no object can have as its `typeName`
  */
 function typeList(value: string): Set<string> {
-  const names = value.split(",").map((name) => name.trim()).filter((name) => name !== "");
+  const names = value
+    .split(",")
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
   if (names.length === 0) throw new UsageError("--type needs at least one class name");
   const unknown = names.filter((name) => !isTypeName(name));
   if (unknown.length > 0) {

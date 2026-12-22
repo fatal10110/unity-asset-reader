@@ -49,7 +49,10 @@ function readPng(png: Uint8Array): {
     chunks.push({ type, data });
     at += 12 + length;
   }
-  assert.deepEqual(chunks.map((c) => c.type), ["IHDR", "IDAT", "IEND"]);
+  assert.deepEqual(
+    chunks.map((c) => c.type),
+    ["IHDR", "IDAT", "IEND"],
+  );
   const ihdr = chunks[0]!.data;
   assert.equal(ihdr.length, 13);
   const header = new DataView(ihdr.buffer, ihdr.byteOffset, 13);
@@ -225,7 +228,10 @@ interface ExportEntry {
 }
 
 const exportGoldens = JSON.parse(
-  readFileSync(new URL("../../../fixtures/assetstudio-export-goldens.json", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../../../fixtures/assetstudio-export-goldens.json", import.meta.url),
+    "utf8",
+  ),
 ) as { fixtures: Record<string, Record<string, Record<string, ExportEntry>>> };
 
 const exported = Object.entries(exportGoldens.fixtures).flatMap(([fixture, files]) =>
@@ -236,25 +242,23 @@ const exported = Object.entries(exportGoldens.fixtures).flatMap(([fixture, files
   ),
 );
 
-test(
-  "encodePngCompressed of every fixture Texture2D AssetStudio exports holds AssetStudio's PNG pixels",
-  { skip },
-  async () => {
-    assert.ok(exported.length > 0);
-    const envs = new Map<string, ReturnType<typeof load>>();
-    for (const { fixture, file, pathId, entry } of exported) {
-      const where = `${fixture} ${file} ${pathId} (${entry.input.name})`;
-      let env = envs.get(fixture);
-      if (!env) envs.set(fixture, (env = load([{ name: fixture, data: loadFixture(fixture) }])));
-      const obj = env.objects.find(
-        (o) => o.fileName === file && o.pathId === BigInt(pathId) && o.type === ClassID.Texture2D,
-      );
-      assert.ok(obj, `${where}: not in the fixture`);
-      const decoded = await decodeTexture2D(obj.read<Texture2DData>());
-      const image = readPng(await encodePngCompressed(decoded));
-      assert.equal(image.width, entry.png!.width, where);
-      assert.equal(image.height, entry.png!.height, where);
-      assert.equal(sha256(image.rgba), entry.png!.rgbaSha256, where);
-    }
-  },
-);
+test("encodePngCompressed of every fixture Texture2D AssetStudio exports holds AssetStudio's PNG pixels", {
+  skip,
+}, async () => {
+  assert.ok(exported.length > 0);
+  const envs = new Map<string, ReturnType<typeof load>>();
+  for (const { fixture, file, pathId, entry } of exported) {
+    const where = `${fixture} ${file} ${pathId} (${entry.input.name})`;
+    let env = envs.get(fixture);
+    if (!env) envs.set(fixture, (env = load([{ name: fixture, data: loadFixture(fixture) }])));
+    const obj = env.objects.find(
+      (o) => o.fileName === file && o.pathId === BigInt(pathId) && o.type === ClassID.Texture2D,
+    );
+    assert.ok(obj, `${where}: not in the fixture`);
+    const decoded = await decodeTexture2D(obj.read<Texture2DData>());
+    const image = readPng(await encodePngCompressed(decoded));
+    assert.equal(image.width, entry.png!.width, where);
+    assert.equal(image.height, entry.png!.height, where);
+    assert.equal(sha256(image.rgba), entry.png!.rgbaSha256, where);
+  }
+});
