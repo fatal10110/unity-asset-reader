@@ -201,10 +201,10 @@ npx unity-asset-reader-cli diff old/ new/
 ```
 
 ```text
-modified  Texture2D    assets/fixtures/diff/changed.png        +2048  m_Width,m_CompleteImageSize,m_TextureFormat,m_StreamData
-modified  AssetBundle  CAB-b6ec7271e16d6169fe23b363bfe34b24/1  0      m_PreloadTable,m_Container
-removed   Texture2D    assets/fixtures/diff/removed.png        -1216
-added     Texture2D    assets/fixtures/diff/added.png          +1216
+modified  Texture2D    assets/fixtures/diff/changed.png        +2048  old:2/-3296593717592453596,new:2/-3296593717592453596  m_Width,m_CompleteImageSize,m_TextureFormat,m_StreamData
+modified  AssetBundle  CAB-b6ec7271e16d6169fe23b363bfe34b24/1  0      old:2/1,new:2/1                                        m_PreloadTable,m_Container
+removed   Texture2D    assets/fixtures/diff/removed.png        -1216  old:2/4239150573417926503
+added     Texture2D    assets/fixtures/diff/added.png          +1216  new:2/-4259366202166429128
 ```
 
 Each side is one file or directory, read as above. The assets are matched up and compared by the
@@ -216,13 +216,19 @@ which says how. One line per asset that was added, removed or modified, with no 
 - its class;
 - its container path, or, for an asset without one, its file and path id as `<file>/<path id>`;
 - its size in the new build less its size in the old one, in bytes, streamed data included;
+- where each build holds it, as `old:<file index>/<path id>` and `new:<file index>/<path id>`, comma
+  separated: both for a modified asset, one for an added or removed one. The file index tells files
+  of the same name apart, and is that of `ls` on the same build. `old:2/-3296593717592453596` is
+  `dump old/ --file-index 2 --path-id -3296593717592453596`;
 - for a modified asset whose two sides have type trees, the top-level fields that differ, comma
   separated. Empty when only bytes no field shows differ.
 
 Two builds that do not differ print nothing. `--json` prints a JSON array of
-`{ change, type, name, path, file, pathId, sizeDelta, fields }` objects instead, with the path id
-as a decimal string, `path` `""` when the asset has none, as in `ls --json`, and `fields` left out
-where the line above has none to list.
+`{ change, type, name, path, file, pathId, sizeDelta, old, new, fields }` objects instead, with path
+ids as decimal strings, `path` `""` when the asset has none, as in `ls --json`, and `fields` left out
+where the line above has none to list. `old` and `new` are `{ fileIndex, pathId }`, left out for a
+build without the asset; `file` and `pathId` beside them are the new build's, except for a removed
+asset.
 
 `diff` has exit statuses of its own: 0 when the builds do not differ, 1 when they do, 2 on any
 error, so a script can test for changes as it would with the `diff` command.

@@ -9,6 +9,7 @@ import {
   load,
   readBundle,
   readTypeTree,
+  type Asset,
   type BundleFile,
   type DiffEntry,
   type Env,
@@ -63,7 +64,9 @@ Commands:
                                those files share a name too
   diff <old> <new>             the assets added, removed or modified between two
                                builds, one line each: change, class, container
-                               path (or file/path id), size change, fields
+                               path (or file/path id), size change, where it is
+                               (old:<file index>/<path id> in the old build, new:
+                               in the new one, for dump), fields
     --json                     print a JSON array instead
   help                         print this help
 
@@ -337,7 +340,13 @@ function ls(env: Env, types: Set<string> | undefined, json: boolean, io: Io): nu
   return failed > 0 ? 1 : 0;
 }
 
-/** One entry of `diff --json`: a {@link DiffEntry} without its assets. */
+/** Where one build holds an asset: the `--file-index` and `--path-id` of `dump` on that build. */
+interface Place {
+  fileIndex: number;
+  pathId: string;
+}
+
+/** One entry of `diff --json`: a {@link DiffEntry} with a {@link Place} for each asset. */
 interface DiffRow {
   change: DiffEntry["change"];
   type: string;
@@ -346,6 +355,10 @@ interface DiffRow {
   file: string;
   pathId: string;
   sizeDelta: number;
+  /** In the old build; left out when added. */
+  old?: Place;
+  /** In the new build; left out when removed. */
+  new?: Place;
   fields?: string[];
 }
 
@@ -371,6 +384,13 @@ function diffBuilds(oldInput: string, newInput: string, json: boolean, io: Io): 
     io.err(`error: ${describeError(error)}\n`);
     return 2;
   }
+  const placer = (env: Env): ((asset: Asset | undefined) => Place | undefined) => {
+    const fileIndex = fileIndexer(env);
+    return (asset) =>
+      asset && { fileIndex: fileIndex(asset.reader), pathId: asset.pathId.toString() };
+  };
+  const oldPlace = placer(envs[0]!);
+  const newPlace = placer(envs[1]!);
   const rows: DiffRow[] = entries.map((e) => ({
     change: e.change,
     type: e.type,
@@ -379,17 +399,22 @@ function diffBuilds(oldInput: string, newInput: string, json: boolean, io: Io): 
     file: e.file,
     pathId: e.pathId.toString(),
     sizeDelta: e.sizeDelta,
+    old: oldPlace(e.before),
+    new: newPlace(e.after),
     fields: e.fields,
   }));
   if (json) {
     io.out(`${JSON.stringify(rows, null, 2)}\n`);
   } else {
+    const at = (side: "old" | "new", place: Place | undefined): string[] =>
+      place ? [`${side}:${place.fileIndex}/${place.pathId}`] : [];
     // No header: nothing at all is printed for two builds that do not differ.
     const cells = rows.map((r) => [
       r.change,
       r.type,
       r.path !== "" ? r.path : `${r.file}/${r.pathId}`,
       r.sizeDelta > 0 ? `+${r.sizeDelta}` : String(r.sizeDelta),
+      [...at("old", r.old), ...at("new", r.new)].join(","),
       r.fields?.join(",") ?? "",
     ]);
     io.out(table(cells));
