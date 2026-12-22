@@ -1,16 +1,21 @@
 {
   "name": "unity-asset-reader-audio",
   "version": "2.0.0",
-  "description": "AudioClip (FSB5) to WAV conversion for unity-asset-reader.",
+  "description": "AudioClip (FSB5) to WAV and Ogg Vorbis conversion for unity-asset-reader.",
   "license": "MIT",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "import": "./dist/index.mjs",
-      "require": "./dist/index.cjs"
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
     }
   },
   "sideEffects": false,
@@ -31,6 +36,8 @@
     "audioclip",
     "fsb5",
     "wav",
+    "ogg",
+    "vorbis",
     "browser"
   ],
   "peerDependencies": {

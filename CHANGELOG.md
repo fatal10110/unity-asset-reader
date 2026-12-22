@@ -98,6 +98,9 @@ versioning policy below explains when they ship in a minor version.
   the option `diff()` still throws, and the message now names the asset's file, class and path id.
 - **`diff()` lists a field named like an `Object.prototype` member** (#381), such as `constructor`
   or `toString`, in `fields` when only one build has it.
+- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
+  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
+  `index.d.ts`. The exported types are the same.
 
 ### 2.0.0 - 2026-11-26
 
@@ -470,6 +473,9 @@ WASM.
   sub-meshes with more indices in all than `m_IndexBuffer` holds throw `CorruptError` instead of
   running out of memory, and only the vertices the indices name are read. Sub-meshes may still
   share vertices.
+- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
+  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
+  `index.d.ts`. The exported types are the same.
 
 ### 2.0.0 - 2026-11-26
 
@@ -627,6 +633,9 @@ First release. Peer: `unity-asset-reader@^1`; depends on `texture2ddecoder-wasm@
   too.
 - **A folder with more than about 120,000 files no longer overflows the stack** (#384).
 - Needs `unity-asset-reader` 2.1.0 (`onError`, `isResourceFileName()`).
+- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
+  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
+  `index.d.ts`. The exported types are the same.
 
 ### 2.0.0 - 2026-11-26
 
@@ -667,6 +676,9 @@ First release. Peer: `unity-asset-reader@^1`.
 - **`meshToObj()` writes a mesh with a submesh left out** by core's `decodeMesh` (#399): that
   submesh is an empty `g` group and the others keep their own faces. The output for every other
   mesh is unchanged.
+- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
+  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
+  `index.d.ts`. The exported types are the same.
 
 ### 2.0.0 - 2026-11-26
 
@@ -717,6 +729,10 @@ First release. Peer: `unity-asset-reader@^1.2.0`, the first core that decodes `M
 
 - No behavior change: the FSB5 frequency ids are checked against FMOD itself and cite their
   sources (#397). Id 3 stays 12000 Hz.
+- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
+  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
+  `index.d.ts`. The exported types are the same.
+- The npm description and keywords name the Ogg Vorbis output (#393).
 
 ### 2.0.0 - 2026-11-26
 
@@ -779,6 +795,9 @@ First release. Peer: `unity-asset-reader@^1`.
   unchanged.
   - The atlas text and the names of the page textures are now read during the call, so one that
     cannot be read throws there and not when you first use it.
+- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
+  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
+  `index.d.ts`. The exported types are the same.
 
 ### 2.0.0 - 2026-11-26
 
@@ -827,6 +846,9 @@ First release. Peer: `unity-asset-reader@^1`.
   - types nested more than 1024 deep;
   - instructions that print more than 1,048,576 characters plus 64 per byte of the stage's SPIR-V,
     such as structs that each hold the one before twice, or more than 67,108,864 in any stage.
+- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
+  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
+  `index.d.ts`. The exported types are the same.
 
 ### 2.0.0 - 2026-11-26
 
@@ -900,6 +922,9 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 - **`sceneToGltf()` exports a renderer that lists a bone twice** (#420): entries with equal bind
   poses share one joint, as glTF allows a joint once per skin. Different bind poses throw an
   `UnsupportedError` naming the bone.
+- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
+  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
+  `index.d.ts`. The exported types are the same.
 
 ### 2.0.0 - 2026-11-26
 
