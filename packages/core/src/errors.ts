@@ -128,7 +128,7 @@ export interface Failure {
  * - `"skip"`: leave the item out and go on;
  * - a function: leave the item out, call the function with the
  *   {@link Failure}, and go on. It is called synchronously; what it throws
- *   ends the call.
+ *   ends the call that ran it.
  *
  * A failure that is not one item's own throws whatever `onError` is.
  */

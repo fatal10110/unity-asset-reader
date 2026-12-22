@@ -1197,6 +1197,12 @@ test("hostile counts: submeshes that each read the whole index buffer", () => {
       `topology ${topology}, baseVertex ${baseVertex}`,
     );
   }
+  // A limit over the whole mesh, not one submesh's own failure: `onError` does not skip it.
+  const { reader } = handBuilt(mesh(2000, 0, 0));
+  const onError = (): void => assert.fail("reported");
+  for (const mode of ["skip", onError] as const) {
+    assert.throws(() => decodeMesh(reader, { onError: mode }), CorruptError);
+  }
   // Submeshes may share a range.
   assert.equal(handBuilt(mesh(10, 0, 1)).reader.read<MeshData>().indices.length, 10);
 });

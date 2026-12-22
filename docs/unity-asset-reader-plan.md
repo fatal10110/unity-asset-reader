@@ -247,7 +247,14 @@ interface FailureWhere {
 - **`error`** is the error `'throw'` throws for that item, not wrapped.
 - **`where`** has every field the API knows and leaves the others out. An API whose items these
   fields cannot tell apart adds an optional field to `FailureWhere`.
-- **The callback is sync** (D4) and its return value is ignored. What it throws ends the call.
+- **The callback is sync** (D4) and its return value is ignored. What it throws ends the call that
+  ran it, and comes out of that call as it is.
+- **When it runs for an `Env`** (`load()`, `open()`, `loadPath()`): during the call for what fails
+  while reading or unpacking, and at the first access that parses the SerializedFiles
+  (`env.objects`, `env.errors`, ...) for one that does not parse. So a list filled by a callback is
+  complete only after such an access. What the callback throws then comes out of that access; as
+  with any failed parse nothing of it is kept, so the next access parses all the SerializedFiles
+  and reports from the first again. Once a parse has completed, nothing is reported again.
 - **Only an item's own failure is skipped**, whatever its class. What is not one item's (a bad
   argument, the container of all items, a limit over the whole call) throws in every mode.
 - **Return types do not change.** Where a result is aligned with a list of the input, the item left
@@ -264,7 +271,7 @@ interface FailureWhere {
 | `loadPath()` | a file or folder entry, too; also in `env.errors` | `file` | #384 |
 | `diff()` | an asset that cannot be compared | `file`, `container`, `pathId` | #381 |
 | `shaderToText()` | a program or a property | `file`, `pathId`, `part` `program` or `property` | #390 |
-| `spineSkeletons()` | a skeleton | `file`, `container`, `pathId` of its skeleton data asset | #396 |
+| `spineSkeletons()` | a skeleton | `file`, `pathId` of its skeleton data asset | #396 |
 | `images()` | an image; takes `'throw'` and `'skip'` today, the callback is to be added | `file`, `pathId` | #427 |
 
 `decodeMesh` is a function because `obj.read()` takes no options: it returns the `MeshData` that
