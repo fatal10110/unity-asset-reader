@@ -168,6 +168,9 @@ interface DirectoryNode {
  */
 type UnityVersion = readonly [major: number, minor: number, build: number];
 
+/** Called after each storage block is unpacked, with how many are and how many there are. */
+export type OnBlock = (done: number, total: number) => void;
+
 /** The four fields every container spells the same way, before they diverge. */
 type HeaderStart = Pick<BundleHeader, "signature" | "version" | "unityVersion" | "unityRevision">;
 
@@ -192,9 +195,11 @@ export function readBundle(data: Uint8Array): BundleFile {
  * {@link readBundle} for `load()`, counting what the bundle unpacks to against
  * `budget` before it is allocated.
  *
+ * @param onBlock what it throws comes out as it is; the one level of a legacy
+ *   bundle counts as one block
  * @throws {UnsupportedError} also when it does not fit `budget`
  */
-export function readBundleWithin(data: Uint8Array, budget: Budget): BundleFile {
+export function readBundleWithin(data: Uint8Array, budget: Budget, onBlock?: OnBlock): BundleFile {
   // Unity writes bundle headers big-endian; only SerializedFile flips (M2).
   const reader = new BinaryReader(data, "big");
 
@@ -223,8 +228,8 @@ export function readBundleWithin(data: Uint8Array, budget: Budget): BundleFile {
   // upstream reaches it with `goto case "UnityFS"`. Older versions keep the
   // level-based layout the web player streamed.
   return legacy && base.version !== 6
-    ? readLegacyBundle(reader, base, budget)
-    : readArchiveBundle(reader, base, legacy, budget);
+    ? readLegacyBundle(reader, base, budget, onBlock)
+    : readArchiveBundle(reader, base, legacy, budget, onBlock);
 }
 
 /** The `UnityFS` layout: a flags word, a blocks info, then storage blocks. */
@@ -233,6 +238,7 @@ function readArchiveBundle(
   base: HeaderStart,
   legacy: boolean,
   budget: Budget,
+  onBlock?: OnBlock,
 ): BundleFile {
   const header: BundleHeader = {
     ...base,
@@ -265,11 +271,11 @@ function readArchiveBundle(
   }
 
   if (namesNoEditor(version) && (header.flags & ArchiveFlags.BlockInfoNeedPaddingAtStart) !== 0) {
-    return readStrippedPadded(reader, header, version, budget);
+    return readStrippedPadded(reader, header, version, budget, onBlock);
   }
 
   const { blocks, nodes } = readBlocksInfoAndDirectory(reader, header, version, budget);
-  const blocksData = readBlocks(reader, header, blocks, budget);
+  const blocksData = readBlocks(reader, header, blocks, budget, onBlock);
   return { header, blocks, files: readFiles(nodes, blocksData) };
 }
 
@@ -302,6 +308,7 @@ function readStrippedPadded(
   header: BundleHeader,
   version: UnityVersion,
   budget: Budget,
+  onBlock?: OnBlock,
 ): BundleFile {
   let layout: { blocks: StorageBlock[]; nodes: DirectoryNode[] };
   try {
@@ -330,7 +337,7 @@ function readStrippedPadded(
   return {
     header,
     blocks: layout.blocks,
-    files: readFiles(layout.nodes, readBlocks(reader, header, layout.blocks, budget)),
+    files: readFiles(layout.nodes, readBlocks(reader, header, layout.blocks, budget, onBlock)),
   };
 }
 
@@ -342,7 +349,12 @@ function readStrippedPadded(
  * codec field, the directory sits inside the payload rather than in its own
  * blocks info, and its nodes are written path-first with 32-bit offsets.
  */
-function readLegacyBundle(reader: BinaryReader, base: HeaderStart, budget: Budget): BundleFile {
+function readLegacyBundle(
+  reader: BinaryReader,
+  base: HeaderStart,
+  budget: Budget,
+  onBlock?: OnBlock,
+): BundleFile {
   // Format version 4 added a hash of the uncompressed data and its CRC; both
   // are read and ignored upstream.
   if (base.version >= 4) {
@@ -384,6 +396,7 @@ function readLegacyBundle(reader: BinaryReader, base: HeaderStart, budget: Budge
   // UnityRaw stores the level verbatim and UnityWeb compresses it with LZMA.
   // The signature is the whole codec selection; there is no field to read.
   const blocksData = base.signature === "UnityWeb" ? decompressLegacyLzma(stored, budget) : stored;
+  onBlock?.(1, 1);
 
   const info = new BinaryReader(blocksData, "big");
   const nodes: DirectoryNode[] = [];
@@ -533,6 +546,7 @@ function readBlocks(
   header: BundleHeader,
   blocks: StorageBlock[],
   budget: Budget,
+  onBlock?: OnBlock,
 ): Uint8Array {
   let total = 0;
   for (const block of blocks) {
@@ -568,7 +582,9 @@ function readBlocks(
     first &&
     (first.flags & BLOCK_COMPRESSION_TYPE_MASK) !== CompressionType.None
   ) {
-    return unpack(first, 0);
+    const only = unpack(first, 0);
+    onBlock?.(1, 1);
+    return only;
   }
 
   const blocksData = new Uint8Array(total);
@@ -576,6 +592,7 @@ function readBlocks(
   for (const [i, block] of blocks.entries()) {
     blocksData.set(unpack(block, i), written);
     written += block.uncompressedSize;
+    onBlock?.(i + 1, blocks.length);
   }
   return blocksData;
 }

@@ -71,6 +71,13 @@ versioning policy below explains when they ship in a minor version.
   - An `AssetBundle` object that cannot be read is left out too (#433), instead of making
     `env.get()` and `asset.path` throw for the assets of every file. They work without the paths it
     lists, and `env.errors` lists the object with its `pathId`.
+- **`open()` takes `signal` and `onProgress`** (#400).
+  - `signal` is an `AbortSignal`. When it aborts, `open()` rejects with its reason, an `AbortError`
+    by default, whatever `onError` is. It is passed to `fetch` with a URL: a `fetch` of your own gets
+    `{ signal }` as a second argument, and one that takes only the first still works. Parsing is
+    synchronous, so an abort takes effect before it, not during it.
+  - `onProgress` is called with the bytes fetched and with the storage blocks unpacked
+    (`OpenProgress`). What it throws ends the call.
 - **`GltfWriter` writes textures and materials** (#402): `addTexture()` embeds a PNG file and
   `addMaterial()` takes a `GltfMaterial`, which a `GltfPrimitive`'s `material` refers to. Both are
   [internal exports](packages/core/README.md#internal-exports), for the feature packages.

@@ -450,6 +450,8 @@ interface Collected {
   lastContainer: ContainerId;
   /** The files left out so far; `undefined` when a failure throws. */
   failures: Failure[] | undefined;
+  /** Whether {@link OpenedInput.onBlock} threw, which ends the call. */
+  interrupted: boolean;
 }
 
 /** What `open()` knows about one input before {@link loadWithin} gets it. */
@@ -458,6 +460,13 @@ export interface OpenedInput {
   budget: Budget;
   /** Why there are no bytes; the input itself is then ignored. */
   failure?: Failure;
+  /**
+   * Called after each storage block of a bundle is unpacked: the input itself,
+   * or one nested in it. What it throws comes out of the call as it is.
+   *
+   * @param where the bundle's `file` and `container`
+   */
+  onBlock?(where: { file: string; container?: string }, done: number, total: number): void;
 }
 
 /** The parsed SerializedFiles of an env, indexed for {@link Env.resolve}. */
@@ -593,13 +602,14 @@ export function loadWithin(
     byName: new Map(),
     lastContainer: 0,
     failures: report && [],
+    interrupted: false,
   };
   const list: readonly LoadSource[] = isList(inputs) ? inputs : [inputs];
   list.forEach((input, index) => {
     const { name, data, unpackedBytes } = toInput(input, index);
-    const { budget, failure } = opened?.[index] ?? { budget: { limit, used: unpackedBytes } };
-    if (failure) out.failures?.push(failure);
-    else ingest(name, data, 0, false, "", undefined, 0, budget, out);
+    const from = opened?.[index] ?? { budget: { limit, used: unpackedBytes } };
+    if (from.failure) out.failures?.push(from.failure);
+    else ingest(name, data, 0, false, "", undefined, 0, from, out);
   });
   // Not from inside `ingest`, where a container would take what the caller's
   // function throws for its own failure.
@@ -949,7 +959,7 @@ function readEntry(
  * @param revision `unityRevision` of the bundle this file is a node of;
  *   `undefined` for an input and for a node of anything else
  * @param container the container this file came out of; 0 for an input
- * @param budget what the input this file is or came from may still unpack to
+ * @param from the input this file is or came from, whose budget it unpacks on
  */
 function ingest(
   name: string,
@@ -959,12 +969,14 @@ function ingest(
   trail: string,
   revision: string | undefined,
   container: ContainerId,
-  budget: Budget,
+  from: OpenedInput,
   out: Collected,
 ): void {
   try {
-    openFile(name, data, depth, packed, trail, revision, container, budget, out);
+    openFile(name, data, depth, packed, trail, revision, container, from, out);
   } catch (error) {
+    // The caller's function threw, and no file failed.
+    if (out.interrupted) throw error;
     if (!out.failures) throw withSource(name, error);
     // The files around this one go on, so nothing outside adds their names.
     out.failures.push(fileFailure(trail, name, withSource(`${trail}${name}`, error)));
@@ -979,9 +991,14 @@ function ingest(
  */
 export function fileFailure(trail: string, file: string, error: unknown, pathId?: bigint): Failure {
   const where: FailureWhere = { file };
-  if (trail) where.container = trail.slice(0, -": ".length);
+  if (trail) where.container = containerName(trail);
   if (pathId !== undefined) where.pathId = pathId;
   return { where, error: error as Error };
+}
+
+/** The containers of a non-empty `trail` as {@link FailureWhere.container} has them. */
+function containerName(trail: string): string {
+  return trail.slice(0, -": ".length);
 }
 
 /**
@@ -992,7 +1009,7 @@ export function fileFailure(trail: string, file: string, error: unknown, pathId?
  *   caller, which is what decides how far a sniff may be trusted
  * @param revision as for {@link ingest}
  * @param container as for {@link ingest}
- * @param budget as for {@link ingest}
+ * @param from as for {@link ingest}
  */
 function openFile(
   name: string,
@@ -1002,7 +1019,7 @@ function openFile(
   trail: string,
   revision: string | undefined,
   container: ContainerId,
-  budget: Budget,
+  from: OpenedInput,
   out: Collected,
 ): void {
   if (depth > MAX_DEPTH) {
@@ -1010,7 +1027,7 @@ function openFile(
   }
   // Only what the caller unpacked can be over already; a file nothing unpacks
   // further would otherwise pass.
-  spend(budget, 0);
+  spend(from.budget, 0);
 
   const type = detectFileType(data);
 
@@ -1056,16 +1073,27 @@ function openFile(
     case "UnityWebData": {
       const own = ++out.lastContainer;
       for (const file of readWebFile(data).files) {
-        ingest(file.path, file.data, depth + 1, true, inner, undefined, own, budget, out);
+        ingest(file.path, file.data, depth + 1, true, inner, undefined, own, from, out);
       }
       return;
     }
     default: {
-      const bundle = readBundleWithin(data, budget);
+      const where = trail ? { file: name, container: containerName(trail) } : { file: name };
+      const onBlock =
+        from.onBlock &&
+        ((done: number, total: number): void => {
+          try {
+            from.onBlock?.(where, done, total);
+          } catch (error) {
+            out.interrupted = true;
+            throw error;
+          }
+        });
+      const bundle = readBundleWithin(data, from.budget, onBlock);
       const { unityRevision } = bundle.header;
       const own = ++out.lastContainer;
       for (const file of bundle.files) {
-        ingest(file.path, file.data, depth + 1, true, inner, unityRevision, own, budget, out);
+        ingest(file.path, file.data, depth + 1, true, inner, unityRevision, own, from, out);
       }
     }
   }
