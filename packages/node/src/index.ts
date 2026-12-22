@@ -209,9 +209,9 @@ function readLimit(maxDecompressedBytes: number | undefined): number {
 
 /**
  * Read the files {@link loadPath} loads for a path, without loading them:
- * `loadPath(path, options)` is `load(readPath(path, options), options)`. For a
- * caller that also needs the input files themselves, which the env does not
- * keep.
+ * without `onError`, `loadPath(path, options)` is
+ * `load(readPath(path, options), options)`. For a caller that also needs the
+ * input files themselves, which the env does not keep.
  *
  * @param fileOrDir a file or directory path, as {@link loadPath} takes it
  * @param options `maxDecompressedBytes`: the most bytes the gzip layers of one

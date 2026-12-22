@@ -111,7 +111,8 @@ declare const fetch: ((input: string | RequestLike) => Promise<ResponseLike>) | 
  *   message prefixed with the URL
  * @throws {TypeError} when a source is none of the above, or a URL is given
  *   and there is neither `options.fetch` nor a global `fetch`; both whatever
- *   `options.onError` is, which covers every other failure of one source
+ *   `options.onError` is, as for any bad argument `load()` refuses. `onError`
+ *   covers every other failure of one source
  * @throws {CorruptError} when a gzip-wrapped file does not inflate (see
  *   {@link gunzip}), naming the file
  * @throws {UnsupportedError} when a file is wrapped in gzip more than 16 times,

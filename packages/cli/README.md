@@ -36,6 +36,8 @@ Every command takes **one file or one directory** (`diff` takes two, one per bui
   the bundles' resource files resolve.
 - either of these wrapped in gzip (a web server's `.gz`): it is unwrapped first.
 
+A file of 2 GiB or more, or one that unpacks to 2 GiB or more in total, is refused.
+
 To read several bundles together, put them in one directory and pass the directory. Several
 paths and glob patterns are refused. The loading is
 [`loadPath()`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/node/README.md)'s.

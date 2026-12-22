@@ -533,14 +533,14 @@ export function sourceOf(env: Env, object: ObjectReader): string | undefined {
  * @throws {TypeError} for an input that is neither bytes nor `{ name, data }`,
  *   a `unityVersion` that is not a string, `typeTrees` that are not an
  *   object of node arrays with string and integer fields, a
- *   `maxDecompressedBytes` that is not a number, or an `onError` that is not
- *   `"throw"`, `"skip"` or a function
+ *   `maxDecompressedBytes` or an input's `unpackedBytes` that is not a number,
+ *   or an `onError` that is not `"throw"`, `"skip"` or a function
  * @throws {RangeError} for a `unityVersion` that is not `major.minor.patch`
  *   with an optional build suffix and custom postfix, or whose major version
  *   is 0; for a `typeTrees` key that is neither `"<assembly>:<class>"` nor a
  *   32-digit hex script id, an empty node list, or node levels that do not
- *   form one tree under a level-0 root; for a `maxDecompressedBytes` that is
- *   not a whole number of bytes
+ *   form one tree under a level-0 root; for a `maxDecompressedBytes` or an
+ *   input's `unpackedBytes` that is not a whole number of bytes
  * @throws {UnsupportedError} for a container, compression type or nesting depth
  *   this library does not implement, its message naming the containers it was
  *   found under, outermost first; for an input that unpacks to more than
