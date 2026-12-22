@@ -6,8 +6,16 @@ import { SerializedFileFormatVersion as V } from "../serialized/FormatVersion.js
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
 import type { ResourceReader } from "./registry.js";
+import {
+  assumingFit,
+  endOfObject,
+  readBool,
+  readStreamedData,
+  readStreamedResource,
+  refuse,
+  type StreamedResource,
+} from "./shared.js";
 import { atLeast } from "./version.js";
-import { readStreamedData, readStreamedResource, type StreamedResource } from "./VideoClip.js";
 
 /**
  * The fields of an `AudioClip`, as a player build stores them, under Unity's
@@ -169,33 +177,18 @@ export function readAudioClip(reader: ObjectReader): AudioClip {
     const out = atLeast(version, 5, 0)
       ? readFields(reader, base, atLeast(version, 2017, 1))
       : readLegacyFields(reader, base);
-    checkEnd(reader);
+    endOfObject(reader, "AudioClip");
     return out;
   }
   // #36 rule, as amended on #136: the layout is inferred from the format, so a
   // misfit past m_Name means "not 2017.1's layout", which the file cannot tell
   // apart from corruption.
-  try {
+  const layout = "2017.1's AudioClip layout, the only one formats 18 and later allow";
+  return assumingFit(reader, layout, () => {
     const out = readFields(reader, base, true);
-    checkEnd(reader);
+    endOfObject(reader, "AudioClip");
     return out;
-  } catch (error) {
-    if (!(error instanceof CorruptError)) throw error;
-    throw refuse(
-      reader,
-      "the object does not fit 2017.1's AudioClip layout, the only one formats 18 and " +
-        `later allow (${error.message})`,
-    );
-  }
-}
-
-/** The object must end where its last field does. */
-function checkEnd(reader: ObjectReader): void {
-  if (reader.remaining !== 0) {
-    throw new CorruptError(
-      `AudioClip ${reader.pathId} ends at ${reader.position} of its ${reader.byteSize} bytes`,
-    );
-  }
+  });
 }
 
 /** 5.0+: everything after `m_Name`; `m_Ambisonic` from 2017.1. */
@@ -293,15 +286,4 @@ export function readAudioClipData(
   // Set whenever neither m_AudioData nor m_Offset is: readFields reads it.
   const resource = clip.m_Resource!;
   return { ...clip, audioData: readStreamedData(reader, resources, resource, "AudioClip") };
-}
-
-/** A one-byte bool, as Unity writes it. */
-function readBool(reader: ObjectReader): boolean {
-  return reader.readUInt8() !== 0;
-}
-
-/** Refuse a version this reader has no layout for, naming the file's own version string. */
-function refuse(reader: ObjectReader, why: string): UnsupportedError {
-  const hint = `object ${reader.pathId}: ${why}`;
-  return new UnsupportedError("Unity version", reader.unityVersion, hint);
 }

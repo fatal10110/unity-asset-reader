@@ -21,9 +21,39 @@ const WIDTHS = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 } as const;
 
 // Component types (glTF 2.0 spec, accessor.componentType).
 const FLOAT = 5126;
+const BYTE = 5120;
 const UNSIGNED_BYTE = 5121;
+const SHORT = 5122;
 const UNSIGNED_SHORT = 5123;
 const UNSIGNED_INT = 5125;
+
+/** The accessors a vertex attribute takes: FLOAT, or normalized integers of these types. */
+interface VertexFormat {
+  types: GltfAccessorType[];
+  normalized?: number[];
+}
+
+// The attributes glTF knows besides JOINTS_n, a `_0` standing for every `_n`
+// (glTF 2.0 spec, Meshes).
+const ATTRIBUTES = new Map<string, VertexFormat>([
+  ["POSITION", { types: ["VEC3"] }],
+  ["NORMAL", { types: ["VEC3"] }],
+  ["TANGENT", { types: ["VEC4"] }],
+  ["TEXCOORD_0", { types: ["VEC2"], normalized: [UNSIGNED_BYTE, UNSIGNED_SHORT] }],
+  ["COLOR_0", { types: ["VEC3", "VEC4"], normalized: [UNSIGNED_BYTE, UNSIGNED_SHORT] }],
+  ["WEIGHTS_0", { types: ["VEC4"], normalized: [UNSIGNED_BYTE, UNSIGNED_SHORT] }],
+]);
+
+// Those of a morph target (glTF 2.0 spec, Morph Targets): a tangent's delta has
+// no handedness, and the deltas of UVs and colors can be negative.
+const ANY_NORMALIZED = [BYTE, UNSIGNED_BYTE, SHORT, UNSIGNED_SHORT];
+const DELTAS = new Map<string, VertexFormat>([
+  ["POSITION", { types: ["VEC3"] }],
+  ["NORMAL", { types: ["VEC3"] }],
+  ["TANGENT", { types: ["VEC3"] }],
+  ["TEXCOORD_0", { types: ["VEC2"], normalized: ANY_NORMALIZED }],
+  ["COLOR_0", { types: ["VEC3", "VEC4"], normalized: ANY_NORMALIZED }],
+]);
 
 // The output type of each animation channel path (glTF 2.0 spec, Animations).
 const PATH_TYPES = {
@@ -84,7 +114,10 @@ export interface GltfAccessor {
 
 /** One primitive of a {@link GltfMesh}, drawn as triangles. Values are accessor indices. */
 export interface GltfPrimitive {
-  /** Semantic (`POSITION`, `NORMAL`, `JOINTS_0`, ...) to accessor, one element per vertex each. */
+  /**
+   * Semantic (`POSITION`, `NORMAL`, `JOINTS_0`, ...; one of the caller's own
+   * starts with `_`) to accessor, one element per vertex each.
+   */
   attributes: Record<string, number>;
   /** SCALAR of unsigned integers. */
   indices?: number;
@@ -205,6 +238,8 @@ export class GltfWriter {
   /** Each buffer view's bytes, zero-padded to 4; an accessor and its view share one index. */
   private readonly chunks: Uint8Array[] = [];
   private byteLength = 0;
+  /** Each integer accessor's largest component and where it is. */
+  private readonly largest: ({ value: number; at: number } | undefined)[] = [];
   private readonly meshes: GltfMesh[] = [];
   private readonly nodes: GltfNode[] = [];
   private readonly skins: GltfSkin[] = [];
@@ -256,11 +291,11 @@ export class GltfWriter {
     } else if (data instanceof Uint16Array) {
       componentType = UNSIGNED_SHORT;
     } else if (data instanceof Int16Array) {
-      componentType = 5122;
+      componentType = SHORT;
     } else if (data instanceof Uint8Array) {
       componentType = UNSIGNED_BYTE;
     } else if (data instanceof Int8Array) {
-      componentType = 5120;
+      componentType = BYTE;
     } else {
       throw new UnsupportedError(
         "glTF accessor data",
@@ -284,6 +319,7 @@ export class GltfWriter {
       );
     }
 
+    this.largest[this.accessors.length] = componentType === FLOAT ? undefined : largest(data);
     this.accessors.push({
       bufferView: this.addView(data, accessor.target && TARGETS[accessor.target]),
       componentType,
@@ -333,20 +369,32 @@ export class GltfWriter {
    * @throws {UnsupportedError} when the file would break one of these rules of
    *   the glTF 2.0 spec, naming the mesh, node, skin or animation by index:
    *   - every index is one that was added, and no list is empty;
-   *   - meshes: attributes and morph target deltas of a primitive have one
-   *     element per vertex, each a multiple of 4 bytes; `POSITION` is written
-   *     with `bounds`; `JOINTS_n` is VEC4 of unsigned bytes or shorts, indices
-   *     are SCALAR unsigned integers; every primitive has as many morph
-   *     targets, and the mesh's and its nodes' `weights` one value for each;
-   *   - nodes: at most one parent, and no loop; a skin or `weights` only with
-   *     a mesh; no NaN or infinite TRS or weight;
-   *   - skins: each joint once, and one inverse bind matrix per joint;
+   *   - meshes: attributes and morph target deltas of a primitive have a
+   *     semantic glTF knows or one starting with `_`, the type and component
+   *     type glTF gives it (`JOINTS_n`: VEC4 of unsigned bytes or shorts), and
+   *     one element per vertex, each a multiple of 4 bytes; `POSITION` is
+   *     written with `bounds`; indices are SCALAR unsigned integers, none past
+   *     the vertices; neither has the other's `target`; every primitive has as
+   *     many morph targets, and the mesh's and its nodes' `weights` one value
+   *     for each;
+   *   - nodes: at most one parent, none for a scene's root, and no loop; a
+   *     skin or `weights` only with a mesh; a skin only with `JOINTS_0` in the
+   *     mesh, and no `JOINTS_n` value past its joints; no NaN or infinite TRS
+   *     or weight;
+   *   - skins: each joint once, and one inverse bind matrix, a MAT4 of FLOAT,
+   *     per joint;
    *   - animation samplers: the input is FLOAT SCALAR written with `bounds`,
    *     strictly increasing, with at least 2 keyframes for `CUBICSPLINE`;
    *   - animation channels: each node and path once per animation; the output
    *     fits the path (see {@link GltfAnimationSampler.output}) in type,
    *     component type and values per keyframe (3 times as many for
    *     `CUBICSPLINE`); `weights` only on a node whose mesh has morph targets
+   *
+   *   Two rules are not checked, so that an exporter can write a source
+   *   file's own values as they are: a keyframe time is not negative
+   *   (`ACCESSOR_ANIMATION_INPUT_NEGATIVE` to the Khronos validator), and a
+   *   node's rotation is a unit quaternion (`VALUE_NOT_IN_RANGE`, which
+   *   float32 rounding alone sets off, and `ROTATION_NON_UNIT`).
    */
   toGlb(): Uint8Array {
     this.check();
@@ -449,11 +497,22 @@ export class GltfWriter {
     };
 
     /** The checks of a primitive's attributes, or of one morph target's. */
-    const vertices = (where: string, attributes: Record<string, number>, count?: number) => {
+    const vertices = (
+      where: string,
+      attributes: Record<string, number>,
+      formats: Map<string, VertexFormat>,
+      count?: number,
+    ) => {
       const entries = Object.entries(attributes).filter(([, index]) => index !== undefined);
       nonEmpty(`${where} attributes`, entries);
       for (const [key, index] of entries) {
         const at = `${where} ${key}`;
+        const name = key.replace(/_[1-9]\d*$/, "_0");
+        const takes = formats.get(name);
+        const joints = name === "JOINTS_0" && formats === ATTRIBUTES;
+        if (!takes && !joints && !key.startsWith("_")) {
+          fail(at, "unknown semantic", "one that glTF does not define starts with _");
+        }
         accessor(at, index);
         const a = this.accessors[index]!;
         count ??= a.count;
@@ -466,8 +525,20 @@ export class GltfWriter {
           fail(at, `${size}-byte elements`, "a vertex attribute needs a multiple of 4 bytes");
         }
         const bytesOrShorts = [UNSIGNED_BYTE, UNSIGNED_SHORT].includes(a.componentType);
-        if (/^JOINTS_\d+$/.test(key) && !(a.type === "VEC4" && bytesOrShorts && !a.normalized)) {
+        if (joints && !(a.type === "VEC4" && bytesOrShorts && !a.normalized)) {
           fail(at, format(a), "joints are VEC4 of unsigned bytes or shorts, not normalized");
+        }
+        const component =
+          a.componentType === FLOAT ||
+          (a.normalized && takes?.normalized?.includes(a.componentType));
+        if (takes && !(takes.types.includes(a.type) && component)) {
+          const or = takes.normalized
+            ? ` or normalized integers of component type ${takes.normalized.join(", ")}`
+            : "";
+          fail(at, format(a), `${key} is ${takes.types.join(" or ")} of FLOAT${or}`);
+        }
+        if (this.bufferViews[a.bufferView]!.target === TARGETS.ELEMENT_ARRAY_BUFFER) {
+          fail(at, `accessor ${index}`, "written with the target of indices, ELEMENT_ARRAY_BUFFER");
         }
       }
       return count;
@@ -480,7 +551,7 @@ export class GltfWriter {
       nonEmpty(`${where} primitives`, m.primitives);
       m.primitives.forEach((p, k) => {
         const at = `${where} primitive ${k}`;
-        const count = vertices(at, p.attributes);
+        const count = vertices(at, p.attributes, ATTRIBUTES)!;
         accessor(`${at} indices`, p.indices);
         const indices = p.indices === undefined ? undefined : this.accessors[p.indices]!;
         if (indices) {
@@ -489,9 +560,20 @@ export class GltfWriter {
           if (indices.type !== "SCALAR" || !integers) {
             fail(`${at} indices`, format(indices), "indices are SCALAR unsigned integers");
           }
+          if (this.bufferViews[indices.bufferView]!.target === TARGETS.ARRAY_BUFFER) {
+            fail(
+              `${at} indices`,
+              `accessor ${p.indices}`,
+              "written with the target of vertex attributes, ARRAY_BUFFER",
+            );
+          }
+          const { value, at: element } = this.largest[p.indices!]!;
+          if (value >= count) {
+            fail(`${at} indices element ${element}`, String(value), `the vertices are ${count}`);
+          }
         }
         if (p.targets) nonEmpty(`${at} targets`, p.targets);
-        p.targets?.forEach((t, j) => vertices(`${at} target ${j}`, t, count));
+        p.targets?.forEach((t, j) => vertices(`${at} target ${j}`, t, DELTAS, count));
       });
       const targets = targetCount(m, where);
       if (m.weights) nonEmpty(`${where} weights`, m.weights);
@@ -507,6 +589,27 @@ export class GltfWriter {
       ref(`${where} skin`, n.skin, this.skins.length, "skins");
       if (n.skin !== undefined && n.mesh === undefined) {
         fail(`${where} skin`, String(n.skin), "a node with a skin needs a mesh");
+      }
+      if (n.skin !== undefined) {
+        const { length } = this.skins[n.skin]!.joints;
+        const { primitives } = this.meshes[n.mesh!]!;
+        if (primitives.every((p) => p.attributes.JOINTS_0 === undefined)) {
+          fail(`${where} skin`, String(n.skin), `mesh ${n.mesh} has no JOINTS_0`);
+        }
+        primitives.forEach((p, k) => {
+          const at = `mesh ${n.mesh} primitive ${k}`;
+          for (const [key, index] of Object.entries(p.attributes)) {
+            if (!key.startsWith("JOINTS_") || index === undefined) continue;
+            const { value, at: component } = this.largest[index]!;
+            if (value >= length) {
+              fail(
+                `${where} skin`,
+                `joint ${value} in ${at} ${key}, vertex ${Math.floor(component / 4)}`,
+                `skin ${n.skin} has ${length} joints`,
+              );
+            }
+          }
+        });
       }
       if (n.children) nonEmpty(`${where} children`, n.children);
       n.children?.forEach((child) => {
@@ -552,6 +655,10 @@ export class GltfWriter {
           `${this.accessors[matrices]!.count} matrices`,
           `one per joint, ${s.joints.length}`,
         );
+      }
+      const ibm = matrices === undefined ? undefined : this.accessors[matrices]!;
+      if (ibm && !(ibm.type === "MAT4" && ibm.componentType === FLOAT)) {
+        fail(`${where} inverseBindMatrices`, format(ibm), "inverse bind matrices are MAT4 of FLOAT");
       }
       const joints = new Map<number, number>();
       s.joints.forEach((joint, k) => {
@@ -652,9 +759,28 @@ export class GltfWriter {
     });
     this.scenes.forEach((nodes, i) => {
       nonEmpty(`scene ${i} nodes`, nodes);
-      nodes.forEach((node) => ref(`scene ${i} node`, node, this.nodes.length, "nodes"));
+      nodes.forEach((node) => {
+        ref(`scene ${i} node`, node, this.nodes.length, "nodes");
+        if (parents[node] !== undefined) {
+          fail(`scene ${i} node`, String(node), `not a root: a child of node ${parents[node]}`);
+        }
+      });
     });
   }
+}
+
+/** The largest component of an accessor's data, and the first place it is at. */
+function largest(data: GltfComponentArray): { value: number; at: number } {
+  let at = 0;
+  let value = data[0]!;
+  for (let i = 1; i < data.length; i++) {
+    const component = data[i]!;
+    if (component > value) {
+      value = component;
+      at = i;
+    }
+  }
+  return { value, at };
 }
 
 /** The per-component bounds of an accessor, as glTF's `min` and `max`. */

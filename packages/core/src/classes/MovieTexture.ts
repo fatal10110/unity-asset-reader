@@ -1,9 +1,10 @@
 // Ported from AssetStudio/Classes/MovieTexture.cs (MIT, © Perfare / RazTools / Razviar)
 
-import { CorruptError, UnsupportedError } from "../errors.js";
+import { UnsupportedError } from "../errors.js";
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import { readCount } from "../serialized/TypeTree.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
+import { endOfObject } from "./shared.js";
 import { readTexture, type Texture } from "./Texture.js";
 import { atLeast } from "./version.js";
 
@@ -76,10 +77,6 @@ export function readMovieTexture(reader: ObjectReader): MovieTexture {
     if (atLeast(version, 3, 5)) out.m_ColorSpace = reader.readInt32();
   }
 
-  if (reader.remaining !== 0) {
-    throw new CorruptError(
-      `MovieTexture ${reader.pathId} ends at ${reader.position} of its ${reader.byteSize} bytes`,
-    );
-  }
+  endOfObject(reader, "MovieTexture");
   return out;
 }

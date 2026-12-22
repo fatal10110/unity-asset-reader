@@ -9,11 +9,16 @@
 // the same bytes: Unity's field names, `float3` as `Vector3`, `float4` as
 // `Vector4`, `xform` as `XForm`.
 
-import { UnsupportedError } from "../errors.js";
 import type { ObjectReader, Quaternion, Vector3, XForm } from "../serialized/ObjectReader.js";
 import type { UnityVersion } from "../serialized/SerializedFile.js";
-import { layoutVersion, readArray, readVector4, type Vector4 } from "./Sprite.js";
-import { atLeast } from "./version.js";
+import {
+  layoutVersion,
+  readArray,
+  readVector3,
+  readVector4,
+  refuseBefore2019,
+  type Vector4,
+} from "./shared.js";
 
 /**
  * Unity's `OffsetPtr`: a struct holding one other struct, by value, under
@@ -80,7 +85,7 @@ export interface HumanPose {
  * reads too.
  */
 export function readFloat3(reader: ObjectReader): Vector3 {
-  return { x: reader.readFloat32(), y: reader.readFloat32(), z: reader.readFloat32() };
+  return readVector3(reader, 3);
 }
 
 /** Read a `float4` (or `Quaternionf`): four floats. */
@@ -187,19 +192,6 @@ export function readUInts(reader: ObjectReader, owner: string, what: string): nu
  *   editor file, whose objects hold editor-only fields
  */
 export function animationLayoutVersion(reader: ObjectReader, owner: string): UnityVersion {
-  const stripped = reader.version.every((part) => part === 0);
-  if (!stripped && !atLeast(reader.version, 2019, 1)) {
-    throw new UnsupportedError(
-      "Unity version",
-      reader.unityVersion,
-      `object ${reader.pathId}: the ${owner} reader reads Unity 2019.1 and later, the ` +
-        "supported floor; readTypeTree() reads an older one",
-    );
-  }
-  return layoutVersion(reader, owner, 2019, 1);
-}
-
-/** A `bool`: one byte, not 0 is true. Internal: shared with the animation class readers. */
-export function readBool(reader: ObjectReader): boolean {
-  return reader.readUInt8() !== 0;
+  refuseBefore2019(reader, owner);
+  return layoutVersion(reader, owner);
 }

@@ -322,6 +322,102 @@ const CASES: [what: string, spoil: (doc: Doc) => void, code: string, message: Re
     "MESH_PRIMITIVE_ACCESSOR_UNALIGNED",
     /primitive 0 COLOR_0: 3-byte elements \(a vertex attribute needs a multiple of 4 bytes\)/,
   ],
+  [
+    "a scene root that is another node's child (#421)",
+    (d) => d.scene.push(2),
+    "SCENE_NON_ROOT_NODE",
+    /scene 0 node: 2 \(not a root: a child of node 1\)/,
+  ],
+  [
+    "a skin on a node whose mesh has no JOINTS_0 (#421)",
+    (d) => {
+      d.meshes.push({ primitives: [{ attributes: { POSITION } }] });
+      d.scene.push(d.nodes.push({ mesh: 1, skin: 0 }) - 1);
+    },
+    "NODE_SKIN_WITH_NON_SKINNED_MESH",
+    /node 3 skin: 0 \(mesh 1 has no JOINTS_0\)/,
+  ],
+  [
+    "an index past the vertices (#421)",
+    (d) => (d.accessors[INDICES]!.data = new Uint16Array([0, 3, 2])),
+    "ACCESSOR_INDEX_OOB",
+    /mesh 0 primitive 0 indices element 1: 3 \(the vertices are 3\)/,
+  ],
+  [
+    "a JOINTS_0 value past the skin's joints (#421)",
+    (d) => (d.accessors[JOINTS]!.data = new Uint8Array([0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0])),
+    "ACCESSOR_JOINTS_INDEX_OOB",
+    /node 0 skin: joint 2 in mesh 0 primitive 0 JOINTS_0, vertex 2 \(skin 0 has 2 joints\)/,
+  ],
+  [
+    "POSITION of VEC2 (#421)",
+    (d) => {
+      const data = new Float32Array(6);
+      d.accessors.push({ data, type: "VEC2", target: "ARRAY_BUFFER", bounds: true });
+      d.meshes.push({ primitives: [{ attributes: { POSITION: 9 } }] });
+    },
+    "MESH_PRIMITIVE_ATTRIBUTES_ACCESSOR_INVALID_FORMAT",
+    /mesh 1 primitive 0 POSITION: VEC2 of component type 5126 \(POSITION is VEC3 of FLOAT\)/,
+  ],
+  [
+    "TEXCOORD_1 of integers that are not normalized (#421)",
+    (d) => {
+      d.accessors.push({ data: new Uint16Array(6), type: "VEC2", target: "ARRAY_BUFFER" });
+      d.meshes.push({ primitives: [{ attributes: { POSITION, TEXCOORD_0: 9, TEXCOORD_1: 9 } }] });
+    },
+    "MESH_PRIMITIVE_ATTRIBUTES_ACCESSOR_INVALID_FORMAT",
+    /primitive 0 TEXCOORD_0: VEC2 of component type 5123 \(TEXCOORD_0 is VEC2 of FLOAT or normal/,
+  ],
+  [
+    "a morph target's TANGENT of VEC4 (#421)",
+    (d) => {
+      d.accessors.push({ data: new Float32Array(12), type: "VEC4", target: "ARRAY_BUFFER" });
+      d.meshes[0]!.primitives[0]!.targets![0]!.TANGENT = 9;
+    },
+    "MESH_PRIMITIVE_ATTRIBUTES_ACCESSOR_INVALID_FORMAT",
+    /primitive 0 target 0 TANGENT: VEC4 of component type 5126 \(TANGENT is VEC3 of FLOAT\)/,
+  ],
+  ...["COLOUR_0", "TEXCOORD", "TEXCOORD_01", "position"].map(
+    (key): (typeof CASES)[number] => [
+      `the attribute ${key} (#421)`,
+      (d) => {
+        d.meshes.push({ primitives: [{ attributes: { POSITION, [key]: COLOR } }] });
+      },
+      "MESH_PRIMITIVE_INVALID_ATTRIBUTE",
+      new RegExp(`mesh 1 primitive 0 ${key}: unknown semantic \\(.* starts with _\\)`),
+    ],
+  ),
+  [
+    "a morph target's JOINTS_0 (#421)",
+    (d) => (d.meshes[0]!.primitives[0]!.targets![0]!.JOINTS_0 = JOINTS),
+    "MESH_PRIMITIVE_INVALID_ATTRIBUTE",
+    /primitive 0 target 0 JOINTS_0: unknown semantic/,
+  ],
+  [
+    "a vertex attribute with the target of indices (#421)",
+    (d) => (d.accessors[COLOR]!.target = "ELEMENT_ARRAY_BUFFER"),
+    "BUFFER_VIEW_TARGET_OVERRIDE",
+    /primitive 0 COLOR_0: accessor 2 \(written with the target of indices, ELEMENT_ARRAY_BUFFER\)/,
+  ],
+  [
+    "indices with the target of vertex attributes (#421)",
+    (d) => {
+      d.accessors[INDICES] = {
+        data: new Uint32Array([0, 1, 2]), type: "SCALAR", target: "ARRAY_BUFFER",
+      };
+    },
+    "BUFFER_VIEW_TARGET_OVERRIDE",
+    /primitive 0 indices: accessor 1 \(written with the target of vertex attributes, ARRAY_BUFF/,
+  ],
+  [
+    "inverse bind matrices that are not MAT4 (#421)",
+    (d) => {
+      d.accessors.push({ data: new Float32Array(8), type: "VEC4" });
+      d.skins[0]!.inverseBindMatrices = 9;
+    },
+    "SKIN_IBM_INVALID_FORMAT",
+    /skin 0 inverseBindMatrices: VEC4 of component type 5126 \(inverse bind matrices are MAT4 of/,
+  ],
 ];
 
 for (const [what, spoil, code, message] of CASES) {
@@ -348,4 +444,43 @@ test("an accessor holds a copy of its data, also of a view into a larger buffer"
   const gltf = writer(doc);
   whole.fill(7);
   assert.deepEqual(gltf.toGlb(), writer(valid()).toGlb());
+});
+
+test("every attribute format glTF allows is written, and custom attributes of any (#421)", async () => {
+  const doc = valid();
+  const add = (data: GltfComponentArray, type: GltfAccessor["type"], normalized = false) =>
+    doc.accessors.push({ data, type, normalized, target: "ARRAY_BUFFER" }) - 1;
+  const base: GltfMesh["primitives"][number] = {
+    attributes: {
+      POSITION,
+      TEXCOORD_0: add(new Float32Array(6), "VEC2"),
+      TEXCOORD_1: add(new Uint16Array(6), "VEC2", true),
+      COLOR_0: add(new Float32Array(9), "VEC3"),
+      COLOR_1: add(new Uint16Array(12), "VEC4", true),
+      _TEMPERATURE: add(new Float32Array(3), "SCALAR"),
+      _id_0: add(new Int16Array(6), "VEC2"),
+    },
+    targets: [
+      {
+        TEXCOORD_0: add(new Int16Array(6), "VEC2", true),
+        COLOR_1: add(new Int8Array(12), "VEC4", true),
+        _TEMPERATURE: add(new Float32Array(3), "SCALAR"),
+      },
+    ],
+  };
+  doc.meshes.push({ primitives: [base] });
+  doc.scene.push(doc.nodes.push({ mesh: 1 }) - 1);
+  const { messages } = await validate(writer(doc).toGlb());
+  assert.deepEqual(messages.filter((m) => m.severity === 0), []);
+});
+
+test("negative key times and rounded rotations are written, as toGlb()'s JSDoc says (#421)", async () => {
+  const doc = valid();
+  doc.accessors[TIMES]!.data = new Float32Array([-0.25, 0.5, 1]);
+  doc.nodes[2]!.rotation = [0, 0, 0, 1 + 2 ** -23]; // a unit quaternion after float32 rounding
+  const { messages } = await validate(writer(doc).toGlb());
+  assert.deepEqual(new Set(messages.filter((m) => m.severity === 0).map((m) => m.code)), new Set([
+    "ACCESSOR_ANIMATION_INPUT_NEGATIVE",
+    "VALUE_NOT_IN_RANGE",
+  ]));
 });

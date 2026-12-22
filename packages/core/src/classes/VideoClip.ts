@@ -1,33 +1,23 @@
 // Ported from AssetStudio/Classes/VideoClip.cs (MIT, © Perfare / RazTools / Razviar)
 
-import type { ResourceRef } from "../env.js";
-import { CorruptError, ResourceNotFoundError, UnsupportedError } from "../errors.js";
 import { SerializedFileFormatVersion as V } from "../serialized/FormatVersion.js";
 import type { ObjectReader } from "../serialized/ObjectReader.js";
-import { baseName } from "../serialized/SerializedFile.js";
-import { readCount } from "../serialized/TypeTree.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
 import type { ResourceReader } from "./registry.js";
+import {
+  assumingFit,
+  endOfObject,
+  readArray,
+  readStreamedData,
+  readStreamedResource,
+  refuse,
+  type StreamedResource,
+} from "./shared.js";
 import { readStringField } from "./strings.js";
 import { atLeast } from "./version.js";
 
-/**
- * Where an `AudioClip`'s or a `VideoClip`'s data lives (Unity's
- * `StreamedResource`): `m_Size` bytes at `m_Offset` of the resource file
- * `m_Source`, in a bundle a `.resource` node named like
- * `archive:/CAB-<hash>/CAB-<hash>.resource`.
- *
- * Unity's names, in its order. `m_Offset` and `m_Size` are `UInt64` in the
- * file (`m_Offset` a `FileSize` from 2020.1); they are byte offsets and sizes,
- * so they are `number`s here, refused at 2^53 and above (D9), where
- * `readTypeTree()` gives `bigint`s.
- */
-export interface StreamedResource {
-  m_Source: string;
-  m_Offset: number;
-  m_Size: number;
-}
+export type { StreamedResource } from "./shared.js";
 
 /**
  * The fields of a `VideoClip`, under Unity's names (`Width`, `Height` and the
@@ -110,21 +100,13 @@ export interface VideoClip extends NamedObject {
 export function readVideoClip(reader: ObjectReader): VideoClip {
   const layout = videoClipLayout(reader);
   const base = readNamedObject(reader);
-  if (!reader.version.every((part) => part === 0)) return readFields(reader, layout, base);
-  // #36 rule, as amended on #136: the layout is inferred from the format, so a
-  // misfit past m_Name means "not that layout", which the file cannot tell
-  // apart from corruption.
-  try {
-    return readFields(reader, layout, base);
-  } catch (error) {
-    if (!(error instanceof CorruptError)) throw error;
-    const which = layout.videoShaders ? "2020.1" : "2019.2";
-    throw refuse(
-      reader,
-      `the object does not fit ${which}'s VideoClip layout, the only one format ` +
-        `${reader.format} allows (${error.message})`,
-    );
-  }
+  // #36 rule, as amended on #136: a stripped file's layout is inferred from the format.
+  const which = layout.videoShaders ? "2020.1" : "2019.2";
+  return assumingFit(
+    reader,
+    `${which}'s VideoClip layout, the only one format ${reader.format} allows`,
+    () => readFields(reader, layout, base),
+  );
 }
 
 /**
@@ -149,23 +131,25 @@ function readFields(reader: ObjectReader, layout: VideoClipLayout, base: NamedOb
   out.m_FrameRate = reader.readFloat64();
   out.m_FrameCount = reader.readUInt64();
   out.m_Format = reader.readInt32();
-  out.m_AudioChannelCount = readArray(reader, "m_AudioChannelCount", (r) => r.readUInt16());
+  out.m_AudioChannelCount = readArray(reader, "VideoClip", "m_AudioChannelCount", (r) =>
+    r.readUInt16(),
+  );
   reader.align();
-  out.m_AudioSampleRate = readArray(reader, "m_AudioSampleRate", (r) => r.readUInt32());
-  out.m_AudioLanguage = readArray(reader, "m_AudioLanguage", (r) =>
+  out.m_AudioSampleRate = readArray(reader, "VideoClip", "m_AudioSampleRate", (r) =>
+    r.readUInt32(),
+  );
+  out.m_AudioLanguage = readArray(reader, "VideoClip", "m_AudioLanguage", (r) =>
     readStringField(r, "VideoClip", "m_AudioLanguage entry"),
   );
-  if (layout.videoShaders) out.m_VideoShaders = readArray(reader, "m_VideoShaders", readPPtr);
+  if (layout.videoShaders) {
+    out.m_VideoShaders = readArray(reader, "VideoClip", "m_VideoShaders", readPPtr);
+  }
   out.m_ExternalResources = readStreamedResource(reader, "VideoClip", "m_ExternalResources");
   out.m_HasSplitAlpha = reader.readUInt8() !== 0;
   // Not padded: the object ends with the last bool.
   if (layout.sRGB) out.m_sRGB = reader.readUInt8() !== 0;
 
-  if (reader.remaining !== 0) {
-    throw new CorruptError(
-      `VideoClip ${reader.pathId} ends at ${reader.position} of its ${reader.byteSize} bytes`,
-    );
-  }
+  endOfObject(reader, "VideoClip");
   // Every required field was set above.
   return out as VideoClip;
 }
@@ -236,83 +220,4 @@ export interface VideoClipData extends VideoClip {
    * `m_` names, so it never collides with a field of the file.
    */
   videoData: Uint8Array;
-}
-
-/**
- * Read a `StreamedResource` (upstream's constructor), with `m_Source` read
- * strictly (see `readStringField`) and the two `UInt64`s as `number`s.
- * Internal to the class readers.
- *
- * @param reader the object's reader, left just past the struct
- * @param owner the class, for error messages
- * @param field the field, for error messages
- * @throws {CorruptError} when the object ends inside it, `m_Source`'s length is
- *   negative or runs past the end, or `m_Offset` or `m_Size` is 2^53 or above
- */
-export function readStreamedResource(
-  reader: ObjectReader,
-  owner: string,
-  field: string,
-): StreamedResource {
-  const m_Source = readStringField(reader, owner, `${field}.m_Source`);
-  const m_Offset = toNumber(reader, reader.readUInt64(), owner, `${field}.m_Offset`);
-  const m_Size = toNumber(reader, reader.readUInt64(), owner, `${field}.m_Size`);
-  return { m_Source, m_Offset, m_Size };
-}
-
-/**
- * The bytes a `StreamedResource` names, read through the env's resource
- * resolver, the way `Texture2DData.imageData` reads `m_StreamData`. Internal
- * to the class readers.
- *
- * Upstream reads `m_Size` bytes from the end of the object when `m_Source` is
- * empty, which is past the object's data; UnityPy raises. This throws
- * `CorruptError` then (R9), as `obj.read()` does for a Texture2D without image
- * data (decided on PR #118).
- *
- * @throws {ResourceNotFoundError} when the file is not loaded, or there are no
- *   `resources` to look in (a reader not built by `load()`)
- * @throws {CorruptError} when `m_Source` is empty, and as `env.readResource`
- *   does when the range runs past the end of the file
- */
-export function readStreamedData(
-  reader: ObjectReader,
-  resources: ResourceReader | undefined,
-  { m_Source, m_Offset, m_Size }: StreamedResource,
-  owner: string,
-): Uint8Array {
-  if (!m_Source) {
-    throw new CorruptError(
-      `${owner} ${reader.pathId} has no data: its resource path is empty ` +
-        `(${m_Size} bytes at offset ${m_Offset} of no file)`,
-    );
-  }
-  const ref: ResourceRef = { path: m_Source, offset: m_Offset, size: m_Size };
-  // A reader built outside `load()` has no files to look in.
-  if (!resources) throw new ResourceNotFoundError(m_Source, baseName(m_Source));
-  return resources(ref, reader);
-}
-
-/** A `UInt64` offset or size as a `number`, refused at 2^53 and above (D9). */
-function toNumber(reader: ObjectReader, value: bigint, owner: string, field: string): number {
-  if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
-    throw new CorruptError(
-      `${owner} ${reader.pathId} ${field} ${value} is not a byte offset below 2^53`,
-    );
-  }
-  return Number(value);
-}
-
-/** An `Int32` count, then that many elements. */
-function readArray<T>(reader: ObjectReader, what: string, element: (r: ObjectReader) => T): T[] {
-  const count = readCount(reader, `VideoClip ${reader.pathId} ${what}`);
-  const out: T[] = [];
-  for (let i = 0; i < count; i++) out.push(element(reader));
-  return out;
-}
-
-/** Refuse a version this reader has no layout for, naming the file's own version string. */
-function refuse(reader: ObjectReader, why: string): UnsupportedError {
-  const hint = `object ${reader.pathId}: ${why}`;
-  return new UnsupportedError("Unity version", reader.unityVersion, hint);
 }

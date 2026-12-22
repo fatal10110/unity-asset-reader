@@ -1,25 +1,13 @@
 // Ported from AssetStudio/Classes/Texture2D.cs (MIT, © Perfare / RazTools / Razviar)
 
-import type { ResourceRef } from "../env.js";
-import { CorruptError } from "../errors.js";
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import { readCount } from "../serialized/TypeTree.js";
+import { endOfObject, readBool, readStreamingInfo, type StreamingInfo } from "./shared.js";
 import { readStringField } from "./strings.js";
 import { readTexture, type Texture } from "./Texture.js";
 import { atLeast } from "./version.js";
 
-/**
- * Where a texture's image data lives when it is not stored in the object
- * (Unity's `StreamingInfo`): `size` bytes at `offset` in the resource file
- * `path`, usually a `.resS` node of the same bundle, named like
- * `archive:/CAB-<hash>/CAB-<hash>.resS`. It is the env's `ResourceRef`, so
- * `env.readResource(texture.m_StreamData, reader)` takes it as it is.
- *
- * An empty `path` means the data is inline, in the object's `image data`.
- * `offset` is `UInt64` from Unity 2020.1 on, refused at 2^53 and above (D9);
- * the reader returns the fields in Unity's order: `offset`, `size`, `path`.
- */
-export type StreamingInfo = ResourceRef;
+export type { StreamingInfo } from "./shared.js";
 
 /**
  * Sampling settings of a texture (Unity's `GLTextureSettings`). Before Unity
@@ -125,11 +113,7 @@ export interface Texture2D extends Texture {
  */
 export function readTexture2D(reader: ObjectReader): Texture2D {
   const out = readTexture2DFields(reader, "Texture2D");
-  if (reader.remaining !== 0) {
-    throw new CorruptError(
-      `Texture2D ${reader.pathId} ends at ${reader.position} of its ${reader.byteSize} bytes`,
-    );
-  }
+  endOfObject(reader, "Texture2D");
   return out;
 }
 
@@ -229,40 +213,4 @@ export function readTextureSettings(reader: ObjectReader): GLTextureSettings {
     };
   }
   return { m_FilterMode, m_Aniso, m_MipBias, m_WrapMode: reader.readInt32() };
-}
-
-/**
- * Upstream `StreamingInfo(ObjectReader)`. Internal: shared with `Mesh.ts`.
- *
- * @param owner the class, for error messages
- * @param version the Unity version whose layout the object has
- * @throws {CorruptError} when the offset is 2^53 or above (R6), or the path's
- *   byte count is negative or runs past the object's end: upstream reads
- *   either as an empty path, and so calls garbled or truncated data inline
- */
-export function readStreamingInfo(
-  reader: ObjectReader,
-  owner = "Texture2D",
-  version = reader.version,
-): StreamingInfo {
-  // 2020.1+: the offset is 64-bit.
-  let offset: number;
-  if (atLeast(version, 2020, 1)) {
-    const value = reader.readUInt64();
-    if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
-      throw new CorruptError(
-        `${owner} ${reader.pathId} m_StreamData offset ${value} is not a byte offset below 2^53`,
-      );
-    }
-    offset = Number(value);
-  } else {
-    offset = reader.readUInt32();
-  }
-  const size = reader.readUInt32();
-  return { offset, size, path: readStringField(reader, owner, "m_StreamData path") };
-}
-
-/** A one-byte bool, as Unity writes it. Internal: shared with `Texture2DArray.ts`. */
-export function readBool(reader: ObjectReader): boolean {
-  return reader.readUInt8() !== 0;
 }

@@ -5,17 +5,18 @@
 
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import type { UnityVersion } from "../serialized/SerializedFile.js";
-import { animationLayoutVersion, readBool, readFloat3, readFloats } from "./animation.js";
+import { animationLayoutVersion, readFloat3, readFloats } from "./animation.js";
 import { readEditorExtension, type EditorExtension } from "./EditorExtension.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
 import {
   assumingLayout,
   endOfObject,
   readArray,
+  readBool,
   readVector4,
   type AABB,
   type Vector4,
-} from "./Sprite.js";
+} from "./shared.js";
 import { atLeast } from "./version.js";
 
 /** Which submeshes of a statically batched mesh a renderer draws (Unity's `StaticBatchInfo`). */

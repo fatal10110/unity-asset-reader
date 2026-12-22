@@ -18,17 +18,23 @@ import {
   endOfObject,
   layoutVersion,
   readArray,
-  readBlendShapeData,
+  readBool,
   readMatrix,
+  readStreamingInfo,
+  readVector3,
+  refuseBefore2019,
+  type AABB,
+  type Matrix4x4,
+  type StreamingInfo,
+} from "./shared.js";
+import {
+  readBlendShapeData,
   readSubMesh,
   readVertexData,
-  type AABB,
   type BlendShapeData,
-  type Matrix4x4,
   type SubMesh,
   type VertexData,
 } from "./Sprite.js";
-import { readStreamingInfo, type StreamingInfo } from "./Texture2D.js";
 import { atLeast } from "./version.js";
 
 /** A box by its corners (Unity's `MinMaxAABB`): the bounds of a bone. */
@@ -260,16 +266,8 @@ export const GfxPrimitiveType = {
  *   unknown, only inside `m_Name`
  */
 export function readMesh(reader: ObjectReader): Mesh {
-  const stripped = reader.version.every((part) => part === 0);
-  if (!stripped && !atLeast(reader.version, 2019, 1)) {
-    throw new UnsupportedError(
-      "Unity version",
-      reader.unityVersion,
-      `object ${reader.pathId}: the Mesh reader reads Unity 2019.1 and later, the supported ` +
-        "floor; readTypeTree() reads an older one",
-    );
-  }
-  const version = layoutVersion(reader, "Mesh", 2019, 1);
+  refuseBefore2019(reader, "Mesh");
+  const version = layoutVersion(reader, "Mesh");
   // Filled in field order, so the keys come out in the order Unity wrote them.
   const out: Partial<Mesh> & NamedObject = readNamedObject(reader);
   assumingLayout(reader, "Mesh", () => readMeshFields(reader, version, out));
@@ -280,13 +278,13 @@ export function readMesh(reader: ObjectReader): Mesh {
 /** Every field of a `Mesh` after `m_Name`, and the end-of-object check. */
 function readMeshFields(reader: ObjectReader, version: UnityVersion, out: Partial<Mesh>): void {
   out.m_SubMeshes = readArray(reader, "Mesh", "m_SubMeshes", (r) => readSubMesh(r, version));
-  out.m_Shapes = readBlendShapeData(reader, version, "Mesh", "m_Shapes");
+  out.m_Shapes = readBlendShapeData(reader, "Mesh", "m_Shapes");
   out.m_BindPose = readArray(reader, "Mesh", "m_BindPose", readMatrix);
   out.m_BoneNameHashes = readArray(reader, "Mesh", "m_BoneNameHashes", (r) => r.readUInt32());
   out.m_RootBoneNameHash = reader.readUInt32();
   out.m_BonesAABB = readArray(reader, "Mesh", "m_BonesAABB", (r) => ({
-    m_Min: readVector3f(r),
-    m_Max: readVector3f(r),
+    m_Min: readVector3(r, 3),
+    m_Max: readVector3(r, 3),
   }));
   out.m_VariableBoneCountWeights = {
     m_Data: readArray(reader, "Mesh", "m_VariableBoneCountWeights", (r) => r.readUInt32()),
@@ -300,7 +298,7 @@ function readMeshFields(reader: ObjectReader, version: UnityVersion, out: Partia
   out.m_IndexBuffer = readByteArray(reader, "m_IndexBuffer");
   out.m_VertexData = readVertexData(reader, version, "Mesh");
   out.m_CompressedMesh = readCompressedMesh(reader);
-  out.m_LocalAABB = { m_Center: readVector3f(reader), m_Extent: readVector3f(reader) };
+  out.m_LocalAABB = { m_Center: readVector3(reader, 3), m_Extent: readVector3(reader, 3) };
   // Gone in 6000.6 (TPK; upstream reads it throughout).
   if (!atLeast(version, 6000, 6)) out.m_MeshUsageFlags = reader.readInt32();
   if (atLeast(version, 2022, 1)) out.m_CookingOptions = reader.readInt32();
@@ -377,16 +375,6 @@ function readByteArray(reader: ObjectReader, field: string): Uint8Array {
   const bytes = reader.readBytes(readCount(reader, `Mesh ${reader.pathId} ${field} byte`));
   reader.align();
   return bytes;
-}
-
-/** A `Vector3f`: three floats, as every version this reader knows stores it. */
-function readVector3f(reader: ObjectReader): Vector3 {
-  return { x: reader.readFloat32(), y: reader.readFloat32(), z: reader.readFloat32() };
-}
-
-/** A one-byte bool, as Unity writes it. */
-function readBool(reader: ObjectReader): boolean {
-  return reader.readUInt8() !== 0;
 }
 
 // --- decoding (upstream `ProcessData`) ------------------------------------------------

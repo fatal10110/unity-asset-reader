@@ -1,17 +1,14 @@
 // Ported from AssetStudio/Classes/MonoScript.cs (MIT, © Perfare / RazTools / Razviar)
 
-import { CorruptError, UnsupportedError } from "../errors.js";
+import { UnsupportedError } from "../errors.js";
 import { BuildTarget } from "../serialized/BuildTarget.js";
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
+import { endOfObject, readHash128, type Hash128 } from "./shared.js";
 import { readStringField } from "./strings.js";
 import { atLeast } from "./version.js";
 
-/**
- * A 128-bit hash (Unity's `Hash128`) in the shape `readTypeTree()` gives it:
- * one number per byte, keyed `"bytes[0]"` to `"bytes[15]"` in that order.
- */
-export type Hash128 = { [byte: `bytes[${number}]`]: number };
+export type { Hash128 } from "./shared.js";
 
 /**
  * The fields of a `MonoScript`, the asset standing for one C# class that a
@@ -100,21 +97,7 @@ export function readMonoScript(reader: ObjectReader): MonoScript {
   // Gone from 2018.2.
   if (!atLeast(version, 2018, 2)) out.m_IsEditorScript = reader.readUInt8() !== 0;
 
-  if (reader.remaining !== 0) {
-    throw new CorruptError(
-      `MonoScript ${reader.pathId} ends at ${reader.position} of its ${reader.byteSize} bytes`,
-    );
-  }
+  endOfObject(reader, "MonoScript");
   // Every required field was set above.
   return out as MonoScript;
-}
-
-/**
- * Sixteen bytes, keyed as `readTypeTree()` keys a `Hash128`. Internal: shared
- * with `Shader.ts`.
- */
-export function readHash128(reader: ObjectReader): Hash128 {
-  const out: Hash128 = {};
-  for (let i = 0; i < 16; i++) out[`bytes[${i}]`] = reader.readUInt8();
-  return out;
 }

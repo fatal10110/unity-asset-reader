@@ -1,21 +1,15 @@
 // Ported from AssetStudio/Classes/Font.cs (MIT, © Perfare / RazTools / Razviar)
 
-import { CorruptError, UnsupportedError } from "../errors.js";
 import { SerializedFileFormatVersion as V } from "../serialized/FormatVersion.js";
 import type { ObjectReader } from "../serialized/ObjectReader.js";
 import { readCount } from "../serialized/TypeTree.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
+import { assumingFit, endOfObject, readArray, readRectf, refuse, type Rectf } from "./shared.js";
 import { readStringField } from "./strings.js";
 import { atLeast } from "./version.js";
 
-/** A rectangle (Unity's `Rectf`). */
-export interface Rectf {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+export type { Rectf } from "./shared.js";
 
 /** One glyph of a font's texture (Unity's `CharacterInfo`). */
 export interface CharacterInfo {
@@ -146,7 +140,7 @@ export function readFont(reader: ObjectReader): Font {
   // 5.5+: the tail bools (see above); 0 bytes are left when neither is there.
   if (atLeast(version, 2018, 1)) readTail(reader, out, 2);
   else if (atLeast(version, 5, 5)) readTail(reader, out, reader.remaining === 1 ? 1 : 0);
-  checkEnd(reader);
+  endOfObject(reader, "Font");
   return out;
 }
 
@@ -160,17 +154,12 @@ export function readFont(reader: ObjectReader): Font {
 function readUnversioned(reader: ObjectReader, base: NamedObject): Font {
   // Format 18+ is 2019.1 or later, which has both bools (TPK: from 2018.1.0b2).
   const v2019 = reader.format >= V.RefactorShareableTypeTreeData;
-  let out: Font;
-  try {
-    out = readFields(reader, base);
-  } catch (error) {
-    if (!(error instanceof CorruptError)) throw error;
-    throw refuse(
-      reader,
-      `the object does not fit the Font layout of format ${reader.format}, which every ` +
-        `layout from 5.5 on shares up to m_FontRenderingMode (${error.message})`,
-    );
-  }
+  const out = assumingFit(
+    reader,
+    `the Font layout of format ${reader.format}, which every layout from 5.5 on shares up to ` +
+      "m_FontRenderingMode",
+    () => readFields(reader, base),
+  );
   const left = reader.remaining;
   if (v2019 ? left !== 2 : left > 2) {
     const layouts = v2019
@@ -186,15 +175,6 @@ function readUnversioned(reader: ObjectReader, base: NamedObject): Font {
   return out;
 }
 
-/** The object must end where its last field does. */
-function checkEnd(reader: ObjectReader): void {
-  if (reader.remaining !== 0) {
-    throw new CorruptError(
-      `Font ${reader.pathId} ends at ${reader.position} of its ${reader.byteSize} bytes`,
-    );
-  }
-}
-
 /** 5.5+: the fields after `m_Name` through `m_FontRenderingMode`. */
 function readFields(reader: ObjectReader, base: NamedObject): Font {
   const out: Partial<Font> & NamedObject = { ...base };
@@ -207,17 +187,17 @@ function readFields(reader: ObjectReader, base: NamedObject): Font {
   out.m_CharacterSpacing = reader.readInt32();
   out.m_CharacterPadding = reader.readInt32();
   out.m_ConvertCase = reader.readInt32();
-  out.m_CharacterRects = readArray(reader, "m_CharacterRects", (r) =>
+  out.m_CharacterRects = readArray(reader, "Font", "m_CharacterRects", (r) =>
     readCharacterInfo(r, true, true),
   );
-  out.m_KerningValues = readArray(reader, "m_KerningValues", readKerningPair);
+  out.m_KerningValues = readArray(reader, "Font", "m_KerningValues", readKerningPair);
   out.m_PixelScale = reader.readFloat32();
   out.m_FontData = readFontData(reader);
   out.m_Ascent = reader.readFloat32();
   out.m_Descent = reader.readFloat32();
   out.m_DefaultStyle = reader.readUInt32();
   out.m_FontNames = readFontNames(reader);
-  out.m_FallbackFonts = readArray(reader, "m_FallbackFonts", readPPtr);
+  out.m_FallbackFonts = readArray(reader, "Font", "m_FallbackFonts", readPPtr);
   out.m_FontRenderingMode = reader.readInt32();
   // Every required field was set above.
   return out as Font;
@@ -251,18 +231,18 @@ function readOld(reader: ObjectReader, base: NamedObject): Font {
     out.m_CharacterSpacing = reader.readInt32();
     out.m_CharacterPadding = reader.readInt32();
   } else {
-    out.m_PerCharacterKerning = readArray(reader, "m_PerCharacterKerning", (r) => [
+    out.m_PerCharacterKerning = readArray(reader, "Font", "m_PerCharacterKerning", (r) => [
       r.readInt32(),
       r.readFloat32(),
     ]);
   }
   out.m_ConvertCase = reader.readInt32();
   out.m_DefaultMaterial = readPPtr(reader);
-  out.m_CharacterRects = readArray(reader, "m_CharacterRects", (r) =>
+  out.m_CharacterRects = readArray(reader, "Font", "m_CharacterRects", (r) =>
     readCharacterInfo(r, v5_3, v4),
   );
   out.m_Texture = readPPtr(reader);
-  out.m_KerningValues = readArray(reader, "m_KerningValues", readKerningPair);
+  out.m_KerningValues = readArray(reader, "Font", "m_KerningValues", readKerningPair);
   if (v4) {
     out.m_PixelScale = reader.readFloat32();
   } else {
@@ -276,7 +256,7 @@ function readOld(reader: ObjectReader, base: NamedObject): Font {
   out.m_DefaultStyle = reader.readUInt32();
   out.m_FontNames = readFontNames(reader);
   if (v4) {
-    out.m_FallbackFonts = readArray(reader, "m_FallbackFonts", readPPtr);
+    out.m_FallbackFonts = readArray(reader, "Font", "m_FallbackFonts", readPPtr);
     out.m_FontRenderingMode = reader.readInt32();
   }
   // Every required field was set above.
@@ -306,15 +286,6 @@ function readCharacterInfo(
   return out;
 }
 
-function readRectf(reader: ObjectReader): Rectf {
-  return {
-    x: reader.readFloat32(),
-    y: reader.readFloat32(),
-    width: reader.readFloat32(),
-    height: reader.readFloat32(),
-  };
-}
-
 /** A `m_KerningValues` entry: `pair<pair<UInt16, UInt16>, float>`. */
 function readKerningPair(reader: ObjectReader): [[number, number], number] {
   return [[reader.readUInt16(), reader.readUInt16()], reader.readFloat32()];
@@ -328,19 +299,7 @@ function readFontData(reader: ObjectReader): Uint8Array {
 }
 
 function readFontNames(reader: ObjectReader): string[] {
-  return readArray(reader, "m_FontNames", (r) => readStringField(r, "Font", "m_FontNames entry"));
-}
-
-/** An `Int32` count, then that many elements. */
-function readArray<T>(reader: ObjectReader, what: string, element: (r: ObjectReader) => T): T[] {
-  const count = readCount(reader, `Font ${reader.pathId} ${what}`);
-  const out: T[] = [];
-  for (let i = 0; i < count; i++) out.push(element(reader));
-  return out;
-}
-
-/** Refuse a version this reader has no layout for, naming the file's own version string. */
-function refuse(reader: ObjectReader, why: string): UnsupportedError {
-  const hint = `object ${reader.pathId}: ${why}`;
-  return new UnsupportedError("Unity version", reader.unityVersion, hint);
+  return readArray(reader, "Font", "m_FontNames", (r) =>
+    readStringField(r, "Font", "m_FontNames entry"),
+  );
 }

@@ -4,7 +4,6 @@ import type { ObjectReader, Vector3 } from "../serialized/ObjectReader.js";
 import type { UnityVersion } from "../serialized/SerializedFile.js";
 import {
   animationLayoutVersion,
-  readBool,
   readFloat3,
   readFloat4,
   readFloats,
@@ -15,10 +14,17 @@ import {
   type ValueArrayConstant,
 } from "./animation.js";
 import { readTOS } from "./Avatar.js";
-import type { Vector2 } from "./Material.js";
 import { readNamedObject, type NamedObject } from "./NamedObject.js";
 import { readPPtr, type PPtr } from "./PPtr.js";
-import { assumingLayout, endOfObject, readArray, type Vector4 } from "./Sprite.js";
+import {
+  assumingLayout,
+  endOfObject,
+  readArray,
+  readBool,
+  readVector2,
+  type Vector2,
+  type Vector4,
+} from "./shared.js";
 import { atLeast } from "./version.js";
 
 /** The humanoid body parts a layer masks, as three bit words (Unity's `HumanPoseMask`). */
@@ -532,8 +538,4 @@ function readValueArray(reader: ObjectReader, version: UnityVersion): ValueArray
       : readInts(reader, OWNER, "m_EntityIdValues");
   }
   return values;
-}
-
-function readVector2(reader: ObjectReader): Vector2 {
-  return { x: reader.readFloat32(), y: reader.readFloat32() };
 }
