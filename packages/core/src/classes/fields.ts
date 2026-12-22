@@ -4,7 +4,9 @@
 // names because the UnityPy goldens and upstream compare against them.
 //
 // Naming: `<UnityType>Fields` is the friendly form of the low-level
-// `<UnityType>`. Every renamed field cites its Unity name in its JSDoc.
+// `<UnityType>`. Every renamed field cites its Unity name in its JSDoc. One
+// rule and a table of exceptions name them all (Helpers, at the end); a
+// `to*Fields` function adds only what is particular to its class.
 
 import { BuildTarget } from "../serialized/BuildTarget.js";
 import type { ObjectReader, Quaternion, Vector3, XForm } from "../serialized/ObjectReader.js";
@@ -82,7 +84,6 @@ import type {
   SkeletonNode,
   SkeletonPose,
 } from "./Avatar.js";
-import type { EditorExtension } from "./EditorExtension.js";
 import type { CharacterInfo, Font, Rectf } from "./Font.js";
 import type { ComponentPair, GameObject } from "./GameObject.js";
 import type {
@@ -103,9 +104,9 @@ import type {
   Vector2,
 } from "./Material.js";
 import type { MeshFilter } from "./MeshFilter.js";
+import type { MonoBehaviour } from "./MonoBehaviour.js";
 import type { MonoScript, Hash128 } from "./MonoScript.js";
 import type { MovieTexture } from "./MovieTexture.js";
-import type { NamedObject } from "./NamedObject.js";
 import type { PPtr } from "./PPtr.js";
 import type { RectTransform } from "./RectTransform.js";
 import type {
@@ -155,7 +156,6 @@ import type {
 } from "./Sprite.js";
 import type { SpriteAtlas, SpriteAtlasData, SpriteInstanceData } from "./SpriteAtlas.js";
 import { textAssetString, type TextAsset } from "./TextAsset.js";
-import type { Texture } from "./Texture.js";
 import type { GLTextureSettings, StreamingInfo } from "./Texture2D.js";
 import type { TextureFormat } from "./TextureFormat.js";
 import type { Transform } from "./Transform.js";
@@ -250,22 +250,7 @@ export interface AssetBundleFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toAssetBundleFields(data: AssetBundle): AssetBundleFields {
-  return defined({
-    ...namedObject(data),
-    preloadTable: data.m_PreloadTable,
-    container: data.m_Container,
-    mainAsset: data.m_MainAsset,
-    scriptCompatibility: data.m_ScriptCompatibility,
-    classCompatibility: data.m_ClassCompatibility,
-    classVersionMap: data.m_ClassVersionMap,
-    runtimeCompatibility: data.m_RuntimeCompatibility,
-    assetBundleName: data.m_AssetBundleName,
-    dependencies: data.m_Dependencies,
-    isStreamedSceneAssetBundle: data.m_IsStreamedSceneAssetBundle,
-    explicitDataLayout: data.m_ExplicitDataLayout,
-    pathFlags: data.m_PathFlags,
-    sceneHashes: data.m_SceneHashes,
-  });
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -294,17 +279,16 @@ export interface TextAssetFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toTextAssetFields(data: TextAsset): TextAssetFields {
+  const { m_Script: bytes, ...rest } = data;
   let text: string | undefined;
-  const out: TextAssetFields = {
-    ...namedObject(data),
-    bytes: data.m_Script,
+  return {
+    ...renamed(rest),
+    bytes,
     get text(): string {
       text ??= textAssetString(data);
       return text;
     },
   };
-  if (data.m_PathName !== undefined) out.pathName = data.m_PathName;
-  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -335,6 +319,12 @@ export interface MonoBehaviourFields extends EditorExtensionFields {
    * here (see {@link MonoBehaviourData}).
    */
   fields?: TypeTreeObject;
+}
+
+/** The header of a {@link MonoBehaviourData}, without the script's fields. */
+interface MonoBehaviourHeader extends MonoBehaviour {
+  m_EditorHideFlags?: number;
+  m_EditorClassIdentifier?: string;
 }
 
 /** The {@link MonoBehaviourData} keys that are header in every build. */
@@ -391,16 +381,10 @@ export function toMonoBehaviourFields(
 ): MonoBehaviourFields {
   const names = monoBehaviourHeader(reader);
   const entries = Object.entries(data);
-  const header = Object.fromEntries(entries.filter(([key]) => names.has(key))) as MonoBehaviourData;
-  const out: MonoBehaviourFields = defined({
-    ...editorExtension(header),
-    gameObject: header.m_GameObject,
-    enabled: header.m_Enabled !== 0,
-    editorHideFlags: header.m_EditorHideFlags as number | undefined,
-    script: header.m_Script,
-    name: header.m_Name,
-    editorClassIdentifier: header.m_EditorClassIdentifier as string | undefined,
-  });
+  const header = Object.fromEntries(
+    entries.filter(([key]) => names.has(key)),
+  ) as unknown as MonoBehaviourHeader;
+  const out: MonoBehaviourFields = { ...renamed(header), enabled: header.m_Enabled !== 0 };
   // The file's own type tree or a supplied one (#339).
   if (typeTreeOf(reader)) {
     // With a type tree, `data` is `readTypeTree()`'s result: every value past
@@ -438,15 +422,7 @@ export interface MonoScriptFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toMonoScriptFields(data: MonoScript): MonoScriptFields {
-  return defined({
-    ...namedObject(data),
-    executionOrder: data.m_ExecutionOrder,
-    propertiesHash: data.m_PropertiesHash,
-    className: data.m_ClassName,
-    namespace: data.m_Namespace,
-    assemblyName: data.m_AssemblyName,
-    isEditorScript: data.m_IsEditorScript,
-  });
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -511,30 +487,7 @@ export interface MaterialFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toMaterialFields(data: Material): MaterialFields {
-  const sheet = data.m_SavedProperties;
-  return defined({
-    ...namedObject(data),
-    shader: data.m_Shader,
-    shaderKeywords: data.m_ShaderKeywords,
-    validKeywords: data.m_ValidKeywords,
-    invalidKeywords: data.m_InvalidKeywords,
-    lightmapFlags: data.m_LightmapFlags,
-    enableInstancingVariants: data.m_EnableInstancingVariants,
-    doubleSidedGI: data.m_DoubleSidedGI,
-    customRenderQueue: data.m_CustomRenderQueue,
-    stringTagMap: data.stringTagMap,
-    disabledShaderPasses: data.disabledShaderPasses,
-    savedProperties: defined({
-      texEnvs: sheet.m_TexEnvs.map(([name, env]): [string, UnityTexEnvFields] => [
-        name,
-        { texture: env.m_Texture, scale: env.m_Scale, offset: env.m_Offset },
-      ]),
-      ints: sheet.m_Ints,
-      floats: sheet.m_Floats,
-      colors: sheet.m_Colors,
-    }),
-    buildTextureStacks: data.m_BuildTextureStacks,
-  });
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -866,21 +819,7 @@ export interface ShaderFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toShaderFields(data: Shader): ShaderFields {
-  return defined({
-    ...namedObject(data),
-    parsedForm: serializedShader(data.m_ParsedForm),
-    platforms: data.platforms,
-    offsets: data.offsets,
-    compressedLengths: data.compressedLengths,
-    decompressedLengths: data.decompressedLengths,
-    compressedBlob: data.compressedBlob,
-    stageCounts: data.stageCounts,
-    dependencies: data.m_Dependencies,
-    nonModifiableTextures: data.m_NonModifiableTextures,
-    shaderIsBaked: data.m_ShaderIsBaked,
-    assetGUID: data.m_AssetGUID,
-    assetLocalIdentifierInFile: data.m_AssetLocalIdentifierInFile,
-  });
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -979,33 +918,7 @@ export interface Texture2DFields extends TextureFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toTexture2DFields(data: Texture2DData): Texture2DFields {
-  return defined({
-    ...texture(data),
-    width: data.m_Width,
-    height: data.m_Height,
-    completeImageSize: data.m_CompleteImageSize,
-    mipsStripped: data.m_MipsStripped,
-    format: data.m_TextureFormat as TextureFormat,
-    mipMap: data.m_MipMap,
-    mipCount: data.m_MipCount,
-    isReadable: data.m_IsReadable,
-    isPreProcessed: data.m_IsPreProcessed,
-    ignoreMasterTextureLimit: data.m_IgnoreMasterTextureLimit,
-    ignoreMipmapLimit: data.m_IgnoreMipmapLimit,
-    mipmapLimitGroupName: data.m_MipmapLimitGroupName,
-    readAllowed: data.m_ReadAllowed,
-    streamingMipmaps: data.m_StreamingMipmaps,
-    streamingMipmapsPriority: data.m_StreamingMipmapsPriority,
-    imageCount: data.m_ImageCount,
-    textureDimension: data.m_TextureDimension,
-    textureSettings: textureSettings(data.m_TextureSettings),
-    lightmapFormat: data.m_LightmapFormat,
-    colorSpace: data.m_ColorSpace,
-    platformBlob: data.m_PlatformBlob,
-    streamData: data.m_StreamData,
-    imageData: data.imageData,
-    platform: data.platform,
-  });
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -1026,7 +939,7 @@ export interface CubemapFields extends Texture2DFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toCubemapFields(data: CubemapData): CubemapFields {
-  return { ...toTexture2DFields(data), sourceTextures: data.m_SourceTextures };
+  return renamed(data);
 }
 
 /**
@@ -1091,22 +1004,9 @@ export interface Texture2DArrayFields extends Texture3DFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toTexture3DFields(data: Texture3DData): Texture3DFields {
-  return defined({
-    ...texture(data),
-    colorSpace: data.m_ColorSpace,
-    format: data.m_Format,
-    width: data.m_Width,
-    height: data.m_Height,
-    depth: data.m_Depth,
-    mipCount: data.m_MipCount,
-    dataSize: data.m_DataSize,
-    textureSettings: textureSettings(data.m_TextureSettings),
-    usageMode: data.m_UsageMode,
-    isReadable: data.m_IsReadable,
-    streamData: data.m_StreamData,
-    imageData: data.imageData,
-    platform: data.platform,
-  });
+  // A byte count here, where VertexData's `m_DataSize` is the bytes.
+  const { m_DataSize: dataSize, ...rest } = data;
+  return { ...renamed(rest), dataSize };
 }
 
 /**
@@ -1116,12 +1016,9 @@ export function toTexture3DFields(data: Texture3DData): Texture3DFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toTexture2DArrayFields(data: Texture2DArrayData): Texture2DArrayFields {
-  return defined({
-    ...toTexture3DFields(data),
-    mipsStripped: data.m_MipsStripped,
-    ignoreMipmapLimit: data.m_IgnoreMipmapLimit,
-    mipmapLimitGroupName: data.m_MipmapLimitGroupName,
-  });
+  // A byte count here, where VertexData's `m_DataSize` is the bytes.
+  const { m_DataSize: dataSize, ...rest } = data;
+  return { ...renamed(rest), dataSize };
 }
 
 // ---------------------------------------------------------------------------
@@ -1242,23 +1139,7 @@ export interface SpriteFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toSpriteFields(data: Sprite): SpriteFields {
-  return defined({
-    ...namedObject(data),
-    rect: data.m_Rect,
-    offset: data.m_Offset,
-    border: data.m_Border,
-    pixelsToUnits: data.m_PixelsToUnits,
-    pivot: data.m_Pivot,
-    extrude: data.m_Extrude,
-    isPolygon: data.m_IsPolygon,
-    renderDataKey: data.m_RenderDataKey,
-    atlasTags: data.m_AtlasTags,
-    spriteAtlas: data.m_SpriteAtlas,
-    renderData: spriteRenderData(data.m_RD),
-    physicsShape: data.m_PhysicsShape,
-    bones: data.m_Bones,
-    scriptableObjects: data.m_ScriptableObjects,
-  });
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -1328,15 +1209,7 @@ export interface SpriteAtlasFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toSpriteAtlasFields(data: SpriteAtlas): SpriteAtlasFields {
-  return defined({
-    ...namedObject(data),
-    packedSprites: data.m_PackedSprites,
-    packedSpriteNamesToIndex: data.m_PackedSpriteNamesToIndex,
-    renderDataMap: data.m_RenderDataMap.map(([key, entry]) => [key, spriteAtlasData(entry)]),
-    tag: data.m_Tag,
-    isVariant: data.m_IsVariant,
-    guid: data.m_Guid,
-  });
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -1412,30 +1285,7 @@ export interface AudioClipFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toAudioClipFields(data: AudioClipData): AudioClipFields {
-  return defined({
-    ...namedObject(data),
-    format: data.m_Format,
-    type: data.m_Type,
-    is3D: data.m_3D,
-    useHardware: data.m_UseHardware,
-    stream: data.m_Stream,
-    size: data.m_Size,
-    offset: data.m_Offset,
-    loadType: data.m_LoadType,
-    channels: data.m_Channels,
-    frequency: data.m_Frequency,
-    bitsPerSample: data.m_BitsPerSample,
-    length: data.m_Length,
-    isTrackerFormat: data.m_IsTrackerFormat,
-    ambisonic: data.m_Ambisonic,
-    subsoundIndex: data.m_SubsoundIndex,
-    preloadAudioData: data.m_PreloadAudioData,
-    loadInBackground: data.m_LoadInBackground,
-    legacy3D: data.m_Legacy3D,
-    resource: data.m_Resource && streamedResource(data.m_Resource),
-    compressionFormat: data.m_CompressionFormat,
-    audioData: data.audioData,
-  });
+  return renamed(data);
 }
 
 /** The friendly form of {@link VideoClipData}. */
@@ -1487,27 +1337,7 @@ export interface VideoClipFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toVideoClipFields(data: VideoClipData): VideoClipFields {
-  return defined({
-    ...namedObject(data),
-    originalPath: data.m_OriginalPath,
-    proxyWidth: data.m_ProxyWidth,
-    proxyHeight: data.m_ProxyHeight,
-    width: data.Width,
-    height: data.Height,
-    pixelAspectRatioNum: data.m_PixelAspecRatioNum,
-    pixelAspectRatioDen: data.m_PixelAspecRatioDen,
-    frameRate: data.m_FrameRate,
-    frameCount: data.m_FrameCount,
-    format: data.m_Format,
-    audioChannelCount: data.m_AudioChannelCount,
-    audioSampleRate: data.m_AudioSampleRate,
-    audioLanguage: data.m_AudioLanguage,
-    videoShaders: data.m_VideoShaders,
-    externalResources: streamedResource(data.m_ExternalResources),
-    hasSplitAlpha: data.m_HasSplitAlpha,
-    sRGB: data.m_sRGB,
-    videoData: data.videoData,
-  });
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -1575,35 +1405,7 @@ export interface FontFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toFontFields(data: Font): FontFields {
-  return defined({
-    ...namedObject(data),
-    asciiStartOffset: data.m_AsciiStartOffset,
-    fontCountX: data.m_FontCountX,
-    fontCountY: data.m_FontCountY,
-    kerning: data.m_Kerning,
-    tracking: data.m_Tracking,
-    lineSpacing: data.m_LineSpacing,
-    perCharacterKerning: data.m_PerCharacterKerning,
-    characterSpacing: data.m_CharacterSpacing,
-    characterPadding: data.m_CharacterPadding,
-    convertCase: data.m_ConvertCase,
-    defaultMaterial: data.m_DefaultMaterial,
-    characterRects: data.m_CharacterRects,
-    texture: data.m_Texture,
-    kerningValues: data.m_KerningValues,
-    gridFont: data.m_GridFont,
-    pixelScale: data.m_PixelScale,
-    fontData: data.m_FontData,
-    fontSize: data.m_FontSize,
-    ascent: data.m_Ascent,
-    descent: data.m_Descent,
-    defaultStyle: data.m_DefaultStyle,
-    fontNames: data.m_FontNames,
-    fallbackFonts: data.m_FallbackFonts,
-    fontRenderingMode: data.m_FontRenderingMode,
-    useLegacyBoundsCalculation: data.m_UseLegacyBoundsCalculation,
-    shouldRoundAdvanceValue: data.m_ShouldRoundAdvanceValue,
-  });
+  return renamed(data);
 }
 
 /** The friendly form of {@link MovieTexture}. */
@@ -1624,13 +1426,7 @@ export interface MovieTextureFields extends TextureFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toMovieTextureFields(data: MovieTexture): MovieTextureFields {
-  return defined({
-    ...texture(data),
-    loop: data.m_Loop,
-    audioClip: data.m_AudioClip,
-    movieData: data.m_MovieData,
-    colorSpace: data.m_ColorSpace,
-  });
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -1804,43 +1600,7 @@ export interface MeshFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toMeshFields(data: MeshData): MeshFields {
-  return defined({
-    ...namedObject(data),
-    subMeshes: data.m_SubMeshes.map(subMesh),
-    shapes: data.m_Shapes,
-    bindPose: data.m_BindPose,
-    boneNameHashes: data.m_BoneNameHashes,
-    rootBoneNameHash: data.m_RootBoneNameHash,
-    bonesAABB: data.m_BonesAABB.map((box) => ({ min: box.m_Min, max: box.m_Max })),
-    variableBoneCountWeights: { data: data.m_VariableBoneCountWeights.m_Data },
-    meshCompression: data.m_MeshCompression,
-    isReadable: data.m_IsReadable,
-    keepVertices: data.m_KeepVertices,
-    keepIndices: data.m_KeepIndices,
-    indexFormat: data.m_IndexFormat,
-    indexBuffer: data.m_IndexBuffer,
-    vertexData: vertexData(data.m_VertexData),
-    compressedMesh: compressedMesh(data.m_CompressedMesh),
-    localAABB: aabb(data.m_LocalAABB),
-    meshUsageFlags: data.m_MeshUsageFlags,
-    cookingOptions: data.m_CookingOptions,
-    preBakeConvexCollisionMesh: data.m_PreBakeConvexCollisionMesh,
-    preBakeTriangleCollisionMesh: data.m_PreBakeTriangleCollisionMesh,
-    bakedConvexCollisionMesh: data.m_BakedConvexCollisionMesh,
-    bakedTriangleCollisionMesh: data.m_BakedTriangleCollisionMesh,
-    "meshMetrics[0]": data["m_MeshMetrics[0]"],
-    "meshMetrics[1]": data["m_MeshMetrics[1]"],
-    streamData: data.m_StreamData,
-    meshLodInfo: data.m_MeshLodInfo && meshLodInfo(data.m_MeshLodInfo),
-    vertexCount: data.vertexCount,
-    vertices: data.vertices,
-    normals: data.normals,
-    tangents: data.tangents,
-    colors: data.colors,
-    uv: data.uv,
-    skin: data.skin,
-    indices: data.indices,
-  });
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -2391,25 +2151,13 @@ export interface AnimatorFields extends EditorExtensionFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toAnimatorFields(data: Animator): AnimatorFields {
-  return defined({
-    ...editorExtension(data),
-    gameObject: data.m_GameObject,
+  return {
+    ...renamed(data),
     enabled: data.m_Enabled !== 0,
-    avatar: data.m_Avatar,
-    controller: data.m_Controller,
-    cullingMode: data.m_CullingMode,
-    updateMode: data.m_UpdateMode,
-    applyRootMotion: data.m_ApplyRootMotion,
-    linearVelocityBlending: data.m_LinearVelocityBlending,
-    stabilizeFeet: data.m_StabilizeFeet,
-    animatePhysics: data.m_AnimatePhysics,
-    hasTransformHierarchy: data.m_HasTransformHierarchy,
-    allowConstantClipSamplingOptimization: data.m_AllowConstantClipSamplingOptimization,
     // The reader sets exactly one of the two names.
     keepAnimatorStateOnDisable: (data.m_KeepAnimatorStateOnDisable ??
       data.m_KeepAnimatorControllerStateOnDisable)!,
-    writeDefaultValuesOnDisable: data.m_WriteDefaultValuesOnDisable,
-  });
+  };
 }
 
 /** The friendly form of {@link Animation}, a legacy `Animation` component (#314). */
@@ -2440,18 +2188,8 @@ export interface AnimationFields extends EditorExtensionFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toAnimationFields(data: Animation): AnimationFields {
-  return defined({
-    ...editorExtension(data),
-    gameObject: data.m_GameObject,
-    enabled: data.m_Enabled !== 0,
-    clip: data.m_Animation,
-    clips: data.m_Animations,
-    wrapMode: data.m_WrapMode,
-    playAutomatically: data.m_PlayAutomatically,
-    animatePhysics: data.m_AnimatePhysics,
-    updateMode: data.m_UpdateMode,
-    cullingType: data.m_CullingType,
-  });
+  const { m_Animation: clip, m_Animations: clips, ...rest } = data;
+  return { ...renamed(rest), enabled: data.m_Enabled !== 0, clip, clips };
 }
 
 /** The friendly form of {@link AnimatorController}. */
@@ -2480,19 +2218,7 @@ export interface AnimatorControllerFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toAnimatorControllerFields(data: AnimatorController): AnimatorControllerFields {
-  return defined({
-    ...namedObject(data),
-    evaluateTransitionsOnStart: data.m_EvaluateTransitionsOnStart,
-    controllerSize: data.m_ControllerSize,
-    controller: controllerConstant(data.m_Controller),
-    tos: data.m_TOS,
-    animationClips: data.m_AnimationClips,
-    stateMachineBehaviourVectorDescription: stateMachineBehaviourVectorDescription(
-      data.m_StateMachineBehaviourVectorDescription,
-    ),
-    stateMachineBehaviours: data.m_StateMachineBehaviours,
-    multiThreadedStateMachine: data.m_MultiThreadedStateMachine,
-  });
+  return renamed(data);
 }
 
 /** The friendly form of {@link AnimationClipOverride}. */
@@ -2519,14 +2245,7 @@ export interface AnimatorOverrideControllerFields extends NamedObjectFields {
 export function toAnimatorOverrideControllerFields(
   data: AnimatorOverrideController,
 ): AnimatorOverrideControllerFields {
-  return defined({
-    ...namedObject(data),
-    controller: data.m_Controller,
-    clips: data.m_Clips.map((clip: AnimationClipOverride) => ({
-      originalClip: clip.m_OriginalClip,
-      overrideClip: clip.m_OverrideClip,
-    })),
-  });
+  return renamed(data);
 }
 
 /** The friendly form of {@link Avatar}. */
@@ -2547,377 +2266,7 @@ export interface AvatarFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toAvatarFields(data: Avatar): AvatarFields {
-  return defined({
-    ...namedObject(data),
-    avatarSize: data.m_AvatarSize,
-    avatar: avatarConstant(data.m_Avatar),
-    tos: data.m_TOS,
-    humanDescription: humanDescription(data.m_HumanDescription),
-  });
-}
-
-function valueConstant(data: ValueConstant): ValueConstantFields {
-  return {
-    id: data.m_ID,
-    type: data.m_Type,
-    index: data.m_Index,
-  };
-}
-
-function valueArrayConstant(data: ValueArrayConstant): ValueArrayConstantFields {
-  return {
-    valueArray: data.m_ValueArray.map(valueConstant),
-  };
-}
-
-function skeletonMaskElement(data: SkeletonMaskElement): SkeletonMaskElementFields {
-  return {
-    pathHash: data.m_PathHash,
-    weight: data.m_Weight,
-  };
-}
-
-function skeletonMask(data: SkeletonMask): SkeletonMaskFields {
-  return {
-    data: data.m_Data.map(skeletonMaskElement),
-  };
-}
-
-function layerConstant(data: LayerConstant): LayerConstantFields {
-  return {
-    stateMachineIndex: data.m_StateMachineIndex,
-    stateMachineSynchronizedLayerIndex: data.m_StateMachineSynchronizedLayerIndex,
-    bodyMask: data.m_BodyMask,
-    skeletonMask: { data: skeletonMask(data.m_SkeletonMask.data) },
-    binding: data.m_Binding,
-    layerBlendingMode: data["(int&)m_LayerBlendingMode"],
-    defaultWeight: data.m_DefaultWeight,
-    ikPass: data.m_IKPass,
-    syncedLayerAffectsTiming: data.m_SyncedLayerAffectsTiming,
-  };
-}
-
-function conditionConstant(data: ConditionConstant): ConditionConstantFields {
-  return {
-    conditionMode: data.m_ConditionMode,
-    eventID: data.m_EventID,
-    eventThreshold: data.m_EventThreshold,
-    exitTime: data.m_ExitTime,
-  };
-}
-
-function transitionConstant(data: TransitionConstant): TransitionConstantFields {
-  return {
-    conditionConstantArray: data.m_ConditionConstantArray.map((p) => ({
-      data: conditionConstant(p.data),
-    })),
-    destinationState: data.m_DestinationState,
-    fullPathID: data.m_FullPathID,
-    id: data.m_ID,
-    userID: data.m_UserID,
-    transitionDuration: data.m_TransitionDuration,
-    transitionOffset: data.m_TransitionOffset,
-    exitTime: data.m_ExitTime,
-    hasExitTime: data.m_HasExitTime,
-    hasFixedDuration: data.m_HasFixedDuration,
-    interruptionSource: data.m_InterruptionSource,
-    orderedInterruption: data.m_OrderedInterruption,
-    canTransitionToSelf: data.m_CanTransitionToSelf,
-  };
-}
-
-function motionNeighborList(data: MotionNeighborList): MotionNeighborListFields {
-  return {
-    neighborArray: data.m_NeighborArray,
-  };
-}
-
-function blend2dDataConstant(data: Blend2dDataConstant): Blend2dDataConstantFields {
-  return {
-    childPositionArray: data.m_ChildPositionArray,
-    childMagnitudeArray: data.m_ChildMagnitudeArray,
-    childPairVectorArray: data.m_ChildPairVectorArray,
-    childPairAvgMagInvArray: data.m_ChildPairAvgMagInvArray,
-    childNeighborListArray: data.m_ChildNeighborListArray.map(motionNeighborList),
-  };
-}
-
-function blend1dDataConstant(data: Blend1dDataConstant): Blend1dDataConstantFields {
-  return {
-    childThresholdArray: data.m_ChildThresholdArray,
-  };
-}
-
-function blendDirectDataConstant(data: BlendDirectDataConstant): BlendDirectDataConstantFields {
-  return {
-    childBlendEventIDArray: data.m_ChildBlendEventIDArray,
-    normalizedBlendValues: data.m_NormalizedBlendValues,
-  };
-}
-
-function blendTreeNodeConstant(data: BlendTreeNodeConstant): BlendTreeNodeConstantFields {
-  return {
-    blendType: data.m_BlendType,
-    blendEventID: data.m_BlendEventID,
-    blendEventYID: data.m_BlendEventYID,
-    childIndices: data.m_ChildIndices,
-    blend1dData: { data: blend1dDataConstant(data.m_Blend1dData.data) },
-    blend2dData: { data: blend2dDataConstant(data.m_Blend2dData.data) },
-    blendDirectData: { data: blendDirectDataConstant(data.m_BlendDirectData.data) },
-    clipID: data.m_ClipID,
-    duration: data.m_Duration,
-    cycleOffset: data.m_CycleOffset,
-    mirror: data.m_Mirror,
-  };
-}
-
-function blendTreeConstant(data: BlendTreeConstant): BlendTreeConstantFields {
-  return {
-    nodeArray: data.m_NodeArray.map((p) => ({ data: blendTreeNodeConstant(p.data) })),
-  };
-}
-
-function stateConstant(data: StateConstant): StateConstantFields {
-  return {
-    transitionConstantArray: data.m_TransitionConstantArray.map((p) => ({
-      data: transitionConstant(p.data),
-    })),
-    blendTreeConstantIndexArray: data.m_BlendTreeConstantIndexArray,
-    blendTreeConstantArray: data.m_BlendTreeConstantArray.map((p) => ({
-      data: blendTreeConstant(p.data),
-    })),
-    nameID: data.m_NameID,
-    pathID: data.m_PathID,
-    fullPathID: data.m_FullPathID,
-    tagID: data.m_TagID,
-    speedParamID: data.m_SpeedParamID,
-    mirrorParamID: data.m_MirrorParamID,
-    cycleOffsetParamID: data.m_CycleOffsetParamID,
-    timeParamID: data.m_TimeParamID,
-    speed: data.m_Speed,
-    cycleOffset: data.m_CycleOffset,
-    ikOnFeet: data.m_IKOnFeet,
-    writeDefaultValues: data.m_WriteDefaultValues,
-    loop: data.m_Loop,
-    mirror: data.m_Mirror,
-  };
-}
-
-function selectorTransitionConstant(
-  data: SelectorTransitionConstant,
-): SelectorTransitionConstantFields {
-  return {
-    destination: data.m_Destination,
-    conditionConstantArray: data.m_ConditionConstantArray.map((p) => ({
-      data: conditionConstant(p.data),
-    })),
-  };
-}
-
-function selectorStateConstant(data: SelectorStateConstant): SelectorStateConstantFields {
-  return {
-    transitionConstantArray: data.m_TransitionConstantArray.map((p) => ({
-      data: selectorTransitionConstant(p.data),
-    })),
-    fullPathID: data.m_FullPathID,
-    isEntry: data.m_IsEntry,
-  };
-}
-
-function stateMachineConstant(data: StateMachineConstant): StateMachineConstantFields {
-  return defined({
-    stateConstantArray: data.m_StateConstantArray.map((p) => ({ data: stateConstant(p.data) })),
-    anyStateTransitionConstantArray: data.m_AnyStateTransitionConstantArray.map((p) => ({
-      data: transitionConstant(p.data),
-    })),
-    selectorStateConstantArray: data.m_SelectorStateConstantArray.map((p) => ({
-      data: selectorStateConstant(p.data),
-    })),
-    defaultState: data.m_DefaultState,
-    synchronizedLayerCount: data.m_SynchronizedLayerCount,
-    evaluateTransitionsOnStart: data.m_EvaluateTransitionsOnStart,
-  });
-}
-
-function valueArray(data: ValueArray): ValueArrayFields {
-  return defined({
-    positionValues: data.m_PositionValues,
-    quaternionValues: data.m_QuaternionValues,
-    scaleValues: data.m_ScaleValues,
-    floatValues: data.m_FloatValues,
-    intValues: data.m_IntValues,
-    boolValues: data.m_BoolValues,
-    entityIdValues: data.m_EntityIdValues,
-  });
-}
-
-function controllerConstant(data: ControllerConstant): ControllerConstantFields {
-  return {
-    layerArray: data.m_LayerArray.map((p) => ({ data: layerConstant(p.data) })),
-    stateMachineArray: data.m_StateMachineArray.map((p) => ({
-      data: stateMachineConstant(p.data),
-    })),
-    values: { data: valueArrayConstant(data.m_Values.data) },
-    defaultValues: { data: valueArray(data.m_DefaultValues.data) },
-  };
-}
-
-function stateKey(data: StateKey): StateKeyFields {
-  return {
-    stateID: data.m_StateID,
-    layerIndex: data.m_LayerIndex,
-  };
-}
-
-function stateRange(data: StateRange): StateRangeFields {
-  return {
-    startIndex: data.m_StartIndex,
-    count: data.m_Count,
-  };
-}
-
-function stateMachineBehaviourVectorDescription(
-  data: StateMachineBehaviourVectorDescription,
-): StateMachineBehaviourVectorDescriptionFields {
-  return {
-    stateMachineBehaviourRanges: data.m_StateMachineBehaviourRanges.map(([key, range]) => [
-      stateKey(key),
-      stateRange(range),
-    ]),
-    stateMachineBehaviourIndices: data.m_StateMachineBehaviourIndices,
-  };
-}
-
-function skeletonNode(data: SkeletonNode): SkeletonNodeFields {
-  return {
-    parentId: data.m_ParentId,
-    axesId: data.m_AxesId,
-  };
-}
-
-function limit(data: Limit): LimitFields {
-  return {
-    min: data.m_Min,
-    max: data.m_Max,
-  };
-}
-
-function axes(data: Axes): AxesFields {
-  return {
-    preQ: data.m_PreQ,
-    postQ: data.m_PostQ,
-    sgn: data.m_Sgn,
-    limit: limit(data.m_Limit),
-    length: data.m_Length,
-    type: data.m_Type,
-  };
-}
-
-function skeleton(data: Skeleton): SkeletonFields {
-  return {
-    node: data.m_Node.map(skeletonNode),
-    id: data.m_ID,
-    axesArray: data.m_AxesArray.map(axes),
-  };
-}
-
-function skeletonPose(data: SkeletonPose): SkeletonPoseFields {
-  return {
-    x: data.m_X,
-  };
-}
-
-function hand(data: Hand): HandFields {
-  return {
-    handBoneIndex: data.m_HandBoneIndex,
-  };
-}
-
-function human(data: Human): HumanFields {
-  return {
-    rootX: data.m_RootX,
-    skeleton: { data: skeleton(data.m_Skeleton.data) },
-    skeletonPose: { data: skeletonPose(data.m_SkeletonPose.data) },
-    leftHand: { data: hand(data.m_LeftHand.data) },
-    rightHand: { data: hand(data.m_RightHand.data) },
-    humanBoneIndex: data.m_HumanBoneIndex,
-    humanBoneMass: data.m_HumanBoneMass,
-    scale: data.m_Scale,
-    armTwist: data.m_ArmTwist,
-    foreArmTwist: data.m_ForeArmTwist,
-    upperLegTwist: data.m_UpperLegTwist,
-    legTwist: data.m_LegTwist,
-    armStretch: data.m_ArmStretch,
-    legStretch: data.m_LegStretch,
-    feetSpacing: data.m_FeetSpacing,
-    hasLeftHand: data.m_HasLeftHand,
-    hasRightHand: data.m_HasRightHand,
-    hasTDoF: data.m_HasTDoF,
-  };
-}
-
-function avatarConstant(data: AvatarConstant): AvatarConstantFields {
-  return {
-    avatarSkeleton: { data: skeleton(data.m_AvatarSkeleton.data) },
-    avatarSkeletonPose: { data: skeletonPose(data.m_AvatarSkeletonPose.data) },
-    defaultPose: { data: skeletonPose(data.m_DefaultPose.data) },
-    skeletonNameIDArray: data.m_SkeletonNameIDArray,
-    human: { data: human(data.m_Human.data) },
-    humanSkeletonIndexArray: data.m_HumanSkeletonIndexArray,
-    humanSkeletonReverseIndexArray: data.m_HumanSkeletonReverseIndexArray,
-    rootMotionBoneIndex: data.m_RootMotionBoneIndex,
-    rootMotionBoneX: data.m_RootMotionBoneX,
-    rootMotionSkeleton: { data: skeleton(data.m_RootMotionSkeleton.data) },
-    rootMotionSkeletonPose: { data: skeletonPose(data.m_RootMotionSkeletonPose.data) },
-    rootMotionSkeletonIndexArray: data.m_RootMotionSkeletonIndexArray,
-  };
-}
-
-function skeletonBoneLimit(data: SkeletonBoneLimit): SkeletonBoneLimitFields {
-  return {
-    min: data.m_Min,
-    max: data.m_Max,
-    value: data.m_Value,
-    length: data.m_Length,
-    modified: data.m_Modified,
-  };
-}
-
-function humanBone(data: HumanBone): HumanBoneFields {
-  return {
-    boneName: data.m_BoneName,
-    humanName: data.m_HumanName,
-    limit: skeletonBoneLimit(data.m_Limit),
-  };
-}
-
-function skeletonBone(data: SkeletonBone): SkeletonBoneFields {
-  return {
-    name: data.m_Name,
-    parentName: data.m_ParentName,
-    position: data.m_Position,
-    rotation: data.m_Rotation,
-    scale: data.m_Scale,
-  };
-}
-
-function humanDescription(data: HumanDescription): HumanDescriptionFields {
-  return {
-    human: data.m_Human.map(humanBone),
-    skeleton: data.m_Skeleton.map(skeletonBone),
-    armTwist: data.m_ArmTwist,
-    foreArmTwist: data.m_ForeArmTwist,
-    upperLegTwist: data.m_UpperLegTwist,
-    legTwist: data.m_LegTwist,
-    armStretch: data.m_ArmStretch,
-    legStretch: data.m_LegStretch,
-    feetSpacing: data.m_FeetSpacing,
-    globalScale: data.m_GlobalScale,
-    rootMotionBoneName: data.m_RootMotionBoneName,
-    hasTranslationDoF: data.m_HasTranslationDoF,
-    hasExtraRoot: data.m_HasExtraRoot,
-    skeletonHasParents: data.m_SkeletonHasParents,
-  };
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -3168,130 +2517,7 @@ export interface AnimationClipFields extends NamedObjectFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toAnimationClipFields(data: AnimationClip): AnimationClipFields {
-  const vector3Curve = (c: Vector3Curve): Vector3CurveFields => ({
-    curve: animationCurve(c.curve),
-    path: c.path,
-  });
-  return defined({
-    ...namedObject(data),
-    legacy: data.m_Legacy,
-    compressed: data.m_Compressed,
-    useHighQualityCurve: data.m_UseHighQualityCurve,
-    rotationCurves: data.m_RotationCurves.map((c: QuaternionCurve) => ({
-      curve: animationCurve(c.curve),
-      path: c.path,
-    })),
-    compressedRotationCurves: data.m_CompressedRotationCurves.map(
-      (c: CompressedAnimationCurve) => ({
-        path: c.m_Path,
-        times: packedInts(c.m_Times),
-        values: { numItems: c.m_Values.m_NumItems, data: c.m_Values.m_Data },
-        slopes: packedFloats(c.m_Slopes),
-        preInfinity: c.m_PreInfinity,
-        postInfinity: c.m_PostInfinity,
-      }),
-    ),
-    eulerCurves: data.m_EulerCurves.map(vector3Curve),
-    positionCurves: data.m_PositionCurves.map(vector3Curve),
-    scaleCurves: data.m_ScaleCurves.map(vector3Curve),
-    floatCurves: data.m_FloatCurves.map((c: FloatCurve) =>
-      defined({ ...c, curve: animationCurve(c.curve) }),
-    ),
-    pptrCurves: data.m_PPtrCurves,
-    sampleRate: data.m_SampleRate,
-    wrapMode: data.m_WrapMode,
-    bounds: aabb(data.m_Bounds),
-    muscleClipSize: data.m_MuscleClipSize,
-    muscleClip: clipMuscleConstant(data.m_MuscleClip),
-    clipBindingConstant: data.m_ClipBindingConstant,
-    hasGenericRootTransform: data.m_HasGenericRootTransform,
-    hasMotionFloatCurves: data.m_HasMotionFloatCurves,
-    events: data.m_Events,
-  });
-}
-
-function animationCurve<T>(curve: AnimationCurve<T>): AnimationCurveFields<T> {
-  return {
-    curve: curve.m_Curve,
-    preInfinity: curve.m_PreInfinity,
-    postInfinity: curve.m_PostInfinity,
-    rotationOrder: curve.m_RotationOrder,
-  };
-}
-
-function handPose(pose: HandPose): HandPoseFields {
-  return {
-    grabX: pose.m_GrabX,
-    doFArray: pose.m_DoFArray,
-    override: pose.m_Override,
-    closeOpen: pose.m_CloseOpen,
-    inOut: pose.m_InOut,
-    grab: pose.m_Grab,
-  };
-}
-
-function humanPose(pose: HumanPose): HumanPoseFields {
-  return {
-    rootX: pose.m_RootX,
-    lookAtPosition: pose.m_LookAtPosition,
-    lookAtWeight: pose.m_LookAtWeight,
-    goalArray: pose.m_GoalArray.map((goal) => ({
-      x: goal.m_X,
-      weightT: goal.m_WeightT,
-      weightR: goal.m_WeightR,
-      hintT: goal.m_HintT,
-      hintWeightT: goal.m_HintWeightT,
-    })),
-    leftHandPose: handPose(pose.m_LeftHandPose),
-    rightHandPose: handPose(pose.m_RightHandPose),
-    doFArray: pose.m_DoFArray,
-    tDoFArray: pose.m_TDoFArray,
-  };
-}
-
-function clipMuscleConstant(clip: ClipMuscleConstant): ClipMuscleConstantFields {
-  const { m_StreamedClip, m_DenseClip, m_ConstantClip } = clip.m_Clip.data;
-  return {
-    deltaPose: humanPose(clip.m_DeltaPose),
-    startX: clip.m_StartX,
-    stopX: clip.m_StopX,
-    leftFootStartX: clip.m_LeftFootStartX,
-    rightFootStartX: clip.m_RightFootStartX,
-    averageSpeed: clip.m_AverageSpeed,
-    clip: {
-      data: {
-        streamedClip: m_StreamedClip,
-        denseClip: {
-          frameCount: m_DenseClip.m_FrameCount,
-          curveCount: m_DenseClip.m_CurveCount,
-          sampleRate: m_DenseClip.m_SampleRate,
-          beginTime: m_DenseClip.m_BeginTime,
-          sampleArray: m_DenseClip.m_SampleArray,
-        },
-        constantClip: m_ConstantClip,
-      },
-    },
-    startTime: clip.m_StartTime,
-    stopTime: clip.m_StopTime,
-    orientationOffsetY: clip.m_OrientationOffsetY,
-    level: clip.m_Level,
-    cycleOffset: clip.m_CycleOffset,
-    averageAngularSpeed: clip.m_AverageAngularSpeed,
-    indexArray: clip.m_IndexArray,
-    valueArrayDelta: clip.m_ValueArrayDelta.map((d) => ({ start: d.m_Start, stop: d.m_Stop })),
-    valueArrayReferencePose: clip.m_ValueArrayReferencePose,
-    mirror: clip.m_Mirror,
-    loopTime: clip.m_LoopTime,
-    loopBlend: clip.m_LoopBlend,
-    loopBlendOrientation: clip.m_LoopBlendOrientation,
-    loopBlendPositionY: clip.m_LoopBlendPositionY,
-    loopBlendPositionXZ: clip.m_LoopBlendPositionXZ,
-    startAtOrigin: clip.m_StartAtOrigin,
-    keepOriginalOrientation: clip.m_KeepOriginalOrientation,
-    keepOriginalPositionY: clip.m_KeepOriginalPositionY,
-    keepOriginalPositionXZ: clip.m_KeepOriginalPositionXZ,
-    heightFromFeet: clip.m_HeightFromFeet,
-  };
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
@@ -3321,14 +2547,7 @@ export interface GameObjectFields extends EditorExtensionFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toGameObjectFields(data: GameObject): GameObjectFields {
-  return defined({
-    ...editorExtension(data),
-    component: data.m_Component,
-    layer: data.m_Layer,
-    name: data.m_Name,
-    tag: data.m_Tag,
-    isActive: data.m_IsActive,
-  });
+  return renamed(data);
 }
 
 /** The friendly form of {@link Transform}. */
@@ -3353,15 +2572,7 @@ export interface TransformFields extends EditorExtensionFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toTransformFields(data: Transform): TransformFields {
-  return defined({
-    ...editorExtension(data),
-    gameObject: data.m_GameObject,
-    localRotation: data.m_LocalRotation,
-    localPosition: data.m_LocalPosition,
-    localScale: data.m_LocalScale,
-    children: data.m_Children,
-    father: data.m_Father,
-  });
+  return renamed(data);
 }
 
 /** The friendly form of {@link RectTransform}: the {@link TransformFields} and the anchors. */
@@ -3396,14 +2607,7 @@ export interface RectTransformFields extends TransformFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toRectTransformFields(data: RectTransform): RectTransformFields {
-  return defined({
-    ...toTransformFields(data),
-    anchorMin: data.m_AnchorMin,
-    anchorMax: data.m_AnchorMax,
-    anchoredPosition: data.m_AnchoredPosition,
-    sizeDelta: data.m_SizeDelta,
-    pivot: data.m_Pivot,
-  });
+  return renamed(data);
 }
 
 /** The friendly form of {@link MeshFilter}. */
@@ -3420,11 +2624,7 @@ export interface MeshFilterFields extends EditorExtensionFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toMeshFilterFields(data: MeshFilter): MeshFilterFields {
-  return defined({
-    ...editorExtension(data),
-    gameObject: data.m_GameObject,
-    mesh: data.m_Mesh,
-  });
+  return renamed(data);
 }
 
 /** The friendly form of {@link Renderer}: the fields every renderer starts with. */
@@ -3507,11 +2707,7 @@ export interface MeshRendererFields extends RendererFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toMeshRendererFields(data: MeshRenderer): MeshRendererFields {
-  return defined({
-    ...rendererFields(data),
-    additionalVertexStreams: data.m_AdditionalVertexStreams,
-    enlightenVertexStream: data.m_EnlightenVertexStream,
-  });
+  return renamed(data);
 }
 
 /** The friendly form of {@link SkinnedMeshRenderer}. */
@@ -3542,409 +2738,125 @@ export interface SkinnedMeshRendererFields extends RendererFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toSkinnedMeshRendererFields(data: SkinnedMeshRenderer): SkinnedMeshRendererFields {
-  return defined({
-    ...rendererFields(data),
-    quality: data.m_Quality,
-    updateWhenOffscreen: data.m_UpdateWhenOffscreen,
-    skinnedMotionVectors: data.m_SkinnedMotionVectors,
-    mesh: data.m_Mesh,
-    bones: data.m_Bones,
-    blendShapeWeights: data.m_BlendShapeWeights,
-    rootBone: data.m_RootBone,
-    aabb: { center: data.m_AABB.m_Center, extent: data.m_AABB.m_Extent },
-    dirtyAABB: data.m_DirtyAABB,
-  });
-}
-
-function rendererFields(data: Renderer): RendererFields {
-  return {
-    ...editorExtension(data),
-    gameObject: data.m_GameObject,
-    enabled: data.m_Enabled,
-    castShadows: data.m_CastShadows,
-    receiveShadows: data.m_ReceiveShadows,
-    dynamicOccludee: data.m_DynamicOccludee,
-    staticShadowCaster: data.m_StaticShadowCaster,
-    motionVectors: data.m_MotionVectors,
-    lightProbeUsage: data.m_LightProbeUsage,
-    reflectionProbeUsage: data.m_ReflectionProbeUsage,
-    rayTracingMode: data.m_RayTracingMode,
-    rayTraceProcedural: data.m_RayTraceProcedural,
-    rayTracingAccelStructBuildFlagsOverride: data.m_RayTracingAccelStructBuildFlagsOverride,
-    rayTracingAccelStructBuildFlags: data.m_RayTracingAccelStructBuildFlags,
-    smallMeshCulling: data.m_SmallMeshCulling,
-    forceMeshLod: data.m_ForceMeshLod,
-    meshLodSelectionBias: data.m_MeshLodSelectionBias,
-    renderingLayerMask: data.m_RenderingLayerMask,
-    rendererPriority: data.m_RendererPriority,
-    lightmapIndex: data.m_LightmapIndex,
-    lightmapIndexDynamic: data.m_LightmapIndexDynamic,
-    lightmapTilingOffset: data.m_LightmapTilingOffset,
-    lightmapTilingOffsetDynamic: data.m_LightmapTilingOffsetDynamic,
-    materials: data.m_Materials,
-    staticBatchInfo: data.m_StaticBatchInfo,
-    staticBatchRoot: data.m_StaticBatchRoot,
-    probeAnchor: data.m_ProbeAnchor,
-    lightProbeVolumeOverride: data.m_LightProbeVolumeOverride,
-    sortingLayerID: data.m_SortingLayerID,
-    sortingLayer: data.m_SortingLayer,
-    sortingOrder: data.m_SortingOrder,
-    maskInteraction: data.m_MaskInteraction,
-  };
+  return renamed(data);
 }
 
 // ---------------------------------------------------------------------------
 // Helpers
 
-/** Drop the keys whose value is `undefined`: a field a version does not have is absent. */
-function defined<T extends object>(fields: T): T {
-  for (const key of Object.keys(fields) as (keyof T)[]) {
-    if (fields[key] === undefined) delete fields[key];
+/**
+ * The names {@link friendlyKey}'s rule gets wrong, by Unity name; `null` drops
+ * the field. A name that means different things in different classes is left to
+ * their mappers.
+ */
+const RENAMES = {
+  m_TextureFormat: "format",
+  m_3D: "is3D",
+  m_RD: "renderData",
+  // VertexData's, which holds the bytes.
+  m_DataSize: "data",
+  "*spriteInstanceData": "spriteInstanceData",
+  // Unity's typo.
+  m_PixelAspecRatioNum: "pixelAspectRatioNum",
+  m_PixelAspecRatioDen: "pixelAspectRatioDen",
+  // The reader's `imageData` and `audioData` are these whenever they hold anything.
+  "image data": null,
+  m_AudioData: null,
+  // An `Animator`'s older name for `m_KeepAnimatorStateOnDisable`.
+  m_KeepAnimatorControllerStateOnDisable: "keepAnimatorStateOnDisable",
+  "(int&)m_LayerBlendingMode": "layerBlendingMode",
+  // Names that start with an abbreviation: the rule would give `uV`, `lOD`, ...
+  m_UV: "uv",
+  m_UVInfo: "uvInfo",
+  m_LOD: "lod",
+  m_UAVParams: "uavParams",
+  m_ID: "id",
+  m_TOS: "tos",
+  m_IKPass: "ikPass",
+  m_IKOnFeet: "ikOnFeet",
+  m_PPtrCurves: "pptrCurves",
+  m_AABB: "aabb",
+} as const satisfies Record<string, string | null>;
+
+/** What {@link friendlyKey} returns for the key `K`, `never` for a dropped one. */
+type FriendlyKey<K> = K extends keyof typeof RENAMES
+  ? Exclude<(typeof RENAMES)[K], null>
+  : K extends `m_${infer Name}`
+    ? Uncapitalize<Name>
+    : K extends string
+      ? Uncapitalize<K>
+      : never;
+
+/** Fields that are the file's `number` in a reader's result and a {@link TextureFormat} here. */
+type FormatKey = "m_TextureFormat" | "m_ForcedFallbackFormat";
+
+/**
+ * What {@link renamed} returns for a `T`. It is why the mappers need no casts:
+ * the compiler checks each reader's result, renamed, against its `Fields` type.
+ */
+type Friendly<T> = T extends string | number | bigint | boolean | undefined | ArrayBufferView | PPtr
+  ? T
+  : T extends readonly unknown[]
+    ? { [I in keyof T]: Friendly<T[I]> }
+    : {
+        [K in keyof T as FriendlyKey<K>]: K extends FormatKey ? TextureFormat : Friendly<T[K]>;
+      };
+
+/** {@link friendlyKey}'s results so far. */
+const friendlyKeys = new Map<string, string | null>(Object.entries(RENAMES));
+
+/** The rule: without `m_`, first letter in lower case, unless {@link RENAMES} says otherwise. */
+function friendlyKey(key: string): string | null {
+  let name = friendlyKeys.get(key);
+  if (name === undefined) {
+    const bare = key.startsWith("m_") ? key.slice(2) : key;
+    name = bare.charAt(0).toLowerCase() + bare.slice(1);
+    friendlyKeys.set(key, name);
   }
-  return fields;
+  return name;
 }
 
-function editorExtension(data: EditorExtension): EditorExtensionFields {
-  return {
-    objectHideFlags: data.m_ObjectHideFlags,
-    extensionPtr: data.m_ExtensionPtr,
-    prefabParentObject: data.m_PrefabParentObject,
-    correspondingSourceObject: data.m_CorrespondingSourceObject,
-    prefabInternal: data.m_PrefabInternal,
-    prefabInstance: data.m_PrefabInstance,
-    prefabAsset: data.m_PrefabAsset,
-  };
+/**
+ * A reader's result with the keys of every object in it renamed by
+ * {@link friendlyKey}, except inside a {@link PPtr}, which keeps Unity's. A
+ * field a version does not have (`undefined`) is absent. Whatever has nothing
+ * to rename is passed on as it is, not copied: bytes (R7), numbers, vectors.
+ */
+function renamed<T>(value: T): Friendly<T> {
+  return rename(value) as Friendly<T>;
 }
 
-function namedObject(data: NamedObject): NamedObjectFields {
-  return defined({ ...editorExtension(data), name: data.m_Name });
-}
-
-function texture(data: Texture): TextureFields {
-  return defined({
-    ...namedObject(data),
-    forcedFallbackFormat: data.m_ForcedFallbackFormat as TextureFormat | undefined,
-    downscaleFallback: data.m_DownscaleFallback,
-    isAlphaChannelOptional: data.m_IsAlphaChannelOptional,
-  });
-}
-
-function textureSettings(settings: GLTextureSettings): GLTextureSettingsFields {
-  return defined({
-    filterMode: settings.m_FilterMode,
-    aniso: settings.m_Aniso,
-    mipBias: settings.m_MipBias,
-    wrapMode: settings.m_WrapMode,
-    wrapU: settings.m_WrapU,
-    wrapV: settings.m_WrapV,
-    wrapW: settings.m_WrapW,
-  });
-}
-
-function streamedResource(resource: StreamedResource): StreamedResourceFields {
-  return { source: resource.m_Source, offset: resource.m_Offset, size: resource.m_Size };
-}
-
-function aabb(box: AABB): AABBFields {
-  return { center: box.m_Center, extent: box.m_Extent };
-}
-
-function subMesh(mesh: SubMesh): SubMeshFields {
-  return { ...mesh, localAABB: aabb(mesh.localAABB) };
-}
-
-function vertexData(data: VertexData): VertexDataFields {
-  return defined({
-    currentChannels: data.m_CurrentChannels,
-    vertexCount: data.m_VertexCount,
-    channels: data.m_Channels,
-    data: data.m_DataSize,
-  });
-}
-
-function packedFloats(vector: PackedFloatVector): PackedFloatVectorFields {
-  return {
-    numItems: vector.m_NumItems,
-    range: vector.m_Range,
-    start: vector.m_Start,
-    data: vector.m_Data,
-    bitSize: vector.m_BitSize,
-  };
-}
-
-function packedInts(vector: PackedIntVector): PackedIntVectorFields {
-  return { numItems: vector.m_NumItems, data: vector.m_Data, bitSize: vector.m_BitSize };
-}
-
-function compressedMesh(mesh: CompressedMesh): CompressedMeshFields {
-  return {
-    vertices: packedFloats(mesh.m_Vertices),
-    uv: packedFloats(mesh.m_UV),
-    normals: packedFloats(mesh.m_Normals),
-    tangents: packedFloats(mesh.m_Tangents),
-    weights: packedInts(mesh.m_Weights),
-    normalSigns: packedInts(mesh.m_NormalSigns),
-    tangentSigns: packedInts(mesh.m_TangentSigns),
-    floatColors: packedFloats(mesh.m_FloatColors),
-    boneIndices: packedInts(mesh.m_BoneIndices),
-    triangles: packedInts(mesh.m_Triangles),
-    uvInfo: mesh.m_UVInfo,
-  };
-}
-
-function meshLodInfo(info: MeshLodInfo): MeshLodInfoFields {
-  const curve = info.m_LodSelectionCurve;
-  return {
-    lodSelectionCurve: { lodSlope: curve.m_LodSlope, lodBias: curve.m_LodBias },
-    numLevels: info.m_NumLevels,
-    subMeshes: info.m_SubMeshes.map((subMesh) => ({
-      levels: subMesh.m_Levels.map((level) => ({
-        indexStart: level.m_IndexStart,
-        indexCount: level.m_IndexCount,
-      })),
-    })),
-  };
-}
-
-function spriteRenderData(rd: SpriteRenderData): SpriteRenderDataFields {
-  return defined({
-    texture: rd.texture,
-    alphaTexture: rd.alphaTexture,
-    secondaryTextures: rd.secondaryTextures,
-    subMeshes: rd.m_SubMeshes?.map(subMesh),
-    indexBuffer: rd.m_IndexBuffer,
-    vertexData: rd.m_VertexData && vertexData(rd.m_VertexData),
-    vertices: rd.vertices,
-    indices: rd.indices,
-    bindpose: rd.m_Bindpose,
-    sourceSkin: rd.m_SourceSkin,
-    blendShapes: rd.m_BlendShapes,
-    textureRect: rd.textureRect,
-    textureRectOffset: rd.textureRectOffset,
-    atlasRectOffset: rd.atlasRectOffset,
-    settingsRaw: rd.settingsRaw,
-    uvTransform: rd.uvTransform,
-    downscaleMultiplier: rd.downscaleMultiplier,
-  });
-}
-
-function spriteAtlasData(entry: SpriteAtlasData): SpriteAtlasDataFields {
-  const { "*spriteInstanceData": instance, ...rest } = entry;
-  return defined({ ...rest, spriteInstanceData: instance && spriteInstanceData(instance) });
-}
-
-function spriteInstanceData(data: SpriteInstanceData): SpriteInstanceDataFields {
-  return {
-    spriteName: data.spriteName,
-    rect: data.rect,
-    border: data.border,
-    pivot: data.pivot,
-    pixelsToUnits: data.pixelsToUnits,
-    indexFormat: data.m_IndexFormat,
-    subMeshes: data.m_SubMeshes.map(subMesh),
-    indexBuffer: data.m_IndexBuffer,
-    vertexData: vertexData(data.m_VertexData),
-    bindpose: data.m_Bindpose,
-    blendShapes: data.m_BlendShapes,
-    spriteBones: data.spriteBones,
-    physicsShape: data.physicsShape,
-  };
-}
-
-function serializedShader(shader: SerializedShader): SerializedShaderFields {
-  return defined({
-    propInfo: { props: shader.m_PropInfo.m_Props.map(serializedProperty) },
-    subShaders: shader.m_SubShaders.map((sub) => ({
-      passes: sub.m_Passes.map(serializedPass),
-      tags: sub.m_Tags,
-      lod: sub.m_LOD,
-    })),
-    keywordNames: shader.m_KeywordNames,
-    keywordFlags: shader.m_KeywordFlags,
-    name: shader.m_Name,
-    customEditorName: shader.m_CustomEditorName,
-    fallbackName: shader.m_FallbackName,
-    dependencies: shader.m_Dependencies,
-    customEditorForRenderPipelines: shader.m_CustomEditorForRenderPipelines,
-    disableNoSubshadersMessage: shader.m_DisableNoSubshadersMessage,
-  });
-}
-
-function serializedProperty(prop: SerializedProperty): SerializedPropertyFields {
-  return {
-    name: prop.m_Name,
-    description: prop.m_Description,
-    attributes: prop.m_Attributes,
-    type: prop.m_Type,
-    flags: prop.m_Flags,
-    "defValue[0]": prop["m_DefValue[0]"],
-    "defValue[1]": prop["m_DefValue[1]"],
-    "defValue[2]": prop["m_DefValue[2]"],
-    "defValue[3]": prop["m_DefValue[3]"],
-    defTexture: {
-      defaultName: prop.m_DefTexture.m_DefaultName,
-      texDim: prop.m_DefTexture.m_TexDim,
-    },
-  };
-}
-
-function serializedPass(pass: SerializedPass): SerializedPassFields {
-  return defined({
-    editorDataHash: pass.m_EditorDataHash,
-    platforms: pass.m_Platforms,
-    localKeywordMask: pass.m_LocalKeywordMask,
-    globalKeywordMask: pass.m_GlobalKeywordMask,
-    nameIndices: pass.m_NameIndices,
-    type: pass.m_Type,
-    state: shaderState(pass.m_State),
-    programMask: pass.m_ProgramMask,
-    progVertex: serializedProgram(pass.progVertex),
-    progFragment: serializedProgram(pass.progFragment),
-    progGeometry: serializedProgram(pass.progGeometry),
-    progHull: serializedProgram(pass.progHull),
-    progDomain: serializedProgram(pass.progDomain),
-    progRayTracing: pass.progRayTracing && serializedProgram(pass.progRayTracing),
-    hasInstancingVariant: pass.m_HasInstancingVariant,
-    hasProceduralInstancingVariant: pass.m_HasProceduralInstancingVariant,
-    useName: pass.m_UseName,
-    name: pass.m_Name,
-    textureName: pass.m_TextureName,
-    tags: pass.m_Tags,
-    serializedKeywordStateMask: pass.m_SerializedKeywordStateMask,
-  });
-}
-
-/** The render state, its three `m_` fields renamed in place, so the keys keep Unity's order. */
-function shaderState(state: SerializedShaderState): SerializedShaderStateFields {
-  const renames: Record<string, string> = { m_Name: "name", m_Tags: "tags", m_LOD: "lod" };
-  return Object.fromEntries(
-    Object.entries(state).map(([key, value]) => [renames[key] ?? key, value]),
-  ) as unknown as SerializedShaderStateFields;
-}
-
-function serializedProgram(program: SerializedProgram): SerializedProgramFields {
-  return defined({
-    subPrograms: program.m_SubPrograms.map(subProgram),
-    playerSubPrograms: program.m_PlayerSubPrograms?.map((variants) =>
-      variants.map((p) => ({
-        blobIndex: p.m_BlobIndex,
-        keywordIndices: p.m_KeywordIndices,
-        shaderRequirements: p.m_ShaderRequirements,
-        gpuProgramType: p.m_GpuProgramType,
-      })),
-    ),
-    parameterBlobIndices: program.m_ParameterBlobIndices,
-    commonParameters: program.m_CommonParameters && programParameters(program.m_CommonParameters),
-    serializedKeywordStateMask: program.m_SerializedKeywordStateMask,
-  });
-}
-
-function subProgram(sub: SerializedSubProgram): SerializedSubProgramFields {
-  // Before 2020.3.2 / 2021.1.1 the parameter lists are the sub-program's own
-  // fields, between `m_GpuProgramType` and `m_ShaderRequirements`.
-  const inline = sub.m_VectorParams ? programParameters(sub as ProgramParameters) : {};
-  return defined({
-    blobIndex: sub.m_BlobIndex,
-    channels: { channels: sub.m_Channels.m_Channels, sourceMap: sub.m_Channels.m_SourceMap },
-    globalKeywordIndices: sub.m_GlobalKeywordIndices,
-    localKeywordIndices: sub.m_LocalKeywordIndices,
-    keywordIndices: sub.m_KeywordIndices,
-    shaderHardwareTier: sub.m_ShaderHardwareTier,
-    gpuProgramType: sub.m_GpuProgramType,
-    ...inline,
-    parameters: sub.m_Parameters && programParameters(sub.m_Parameters),
-    shaderRequirements: sub.m_ShaderRequirements,
-  });
-}
-
-function programParameters(params: ProgramParameters): ProgramParametersFields {
-  return defined({
-    vectorParams: params.m_VectorParams.map(vectorParameter),
-    matrixParams: params.m_MatrixParams.map(matrixParameter),
-    textureParams: params.m_TextureParams.map((t) =>
-      defined({
-        nameIndex: t.m_NameIndex,
-        index: t.m_Index,
-        samplerIndex: t.m_SamplerIndex,
-        binding: t.m_Binding && binding(t.m_Binding),
-        samplerBinding: t.m_SamplerBinding && binding(t.m_SamplerBinding),
-        multiSampled: t.m_MultiSampled,
-        dim: t.m_Dim,
-      }),
-    ),
-    bufferParams: params.m_BufferParams.map(bufferBinding),
-    constantBuffers: params.m_ConstantBuffers.map((cb) =>
-      defined({
-        nameIndex: cb.m_NameIndex,
-        matrixParams: cb.m_MatrixParams.map(matrixParameter),
-        vectorParams: cb.m_VectorParams.map(vectorParameter),
-        structParams: cb.m_StructParams.map((sp) =>
-          defined({
-            nameIndex: sp.m_NameIndex,
-            index: sp.m_Index,
-            offsetInConstantBuffer: sp.m_OffsetInConstantBuffer,
-            arraySize: sp.m_ArraySize,
-            structSize: sp.m_StructSize,
-            vectorMembers: sp.m_VectorMembers.map(vectorParameter),
-            matrixMembers: sp.m_MatrixMembers.map(matrixParameter),
-          }),
-        ),
-        size: cb.m_Size,
-        isPartialCB: cb.m_IsPartialCB,
-      }),
-    ),
-    constantBufferBindings: params.m_ConstantBufferBindings.map(bufferBinding),
-    uavParams: params.m_UAVParams.map((u) =>
-      defined({
-        nameIndex: u.m_NameIndex,
-        index: u.m_Index,
-        originalIndex: u.m_OriginalIndex,
-        binding: u.m_Binding && binding(u.m_Binding),
-        originalBinding: u.m_OriginalBinding && binding(u.m_OriginalBinding),
-      }),
-    ),
-    samplers: params.m_Samplers.map((s) =>
-      defined({
-        sampler: s.sampler,
-        bindPoint: s.bindPoint,
-        binding: s.m_Binding && binding(s.m_Binding),
-      }),
-    ),
-  });
-}
-
-function vectorParameter(v: VectorParameter): VectorParameterFields {
-  return defined({
-    nameIndex: v.m_NameIndex,
-    index: v.m_Index,
-    offsetInConstantBuffer: v.m_OffsetInConstantBuffer,
-    arraySize: v.m_ArraySize,
-    type: v.m_Type,
-    dim: v.m_Dim,
-  });
-}
-
-function matrixParameter(m: MatrixParameter): MatrixParameterFields {
-  return defined({
-    nameIndex: m.m_NameIndex,
-    index: m.m_Index,
-    offsetInConstantBuffer: m.m_OffsetInConstantBuffer,
-    arraySize: m.m_ArraySize,
-    type: m.m_Type,
-    rowCount: m.m_RowCount,
-  });
-}
-
-function bufferBinding(b: BufferBinding): BufferBindingFields {
-  return defined({
-    nameIndex: b.m_NameIndex,
-    index: b.m_Index,
-    binding: b.m_Binding && binding(b.m_Binding),
-    arraySize: b.m_ArraySize,
-    resourceType: b.m_ResourceType,
-  });
-}
-
-function binding(b: Binding): BindingFields {
-  return { encodedData: b.m_EncodedData, slot: b.m_Slot };
+function rename(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || ArrayBuffer.isView(value)) return value;
+  if (Array.isArray(value)) {
+    let out = value;
+    for (let i = 0; i < value.length; i++) {
+      const item: unknown = value[i];
+      if (typeof item !== "object") continue;
+      const friendly = rename(item);
+      if (friendly === item) continue;
+      if (out === value) out = [...value];
+      out[i] = friendly;
+    }
+    return out;
+  }
+  if ("m_FileID" in value) return value;
+  const fields = value as Record<string, unknown>;
+  let out: Record<string, unknown> | undefined;
+  for (const key in fields) {
+    const field = fields[key];
+    const name = friendlyKey(key);
+    const friendly = typeof field === "object" ? rename(field) : field;
+    if (!out) {
+      if (name === key && Object.is(friendly, field) && field !== undefined) continue;
+      // The first change: copy the fields before it, which had none.
+      out = {};
+      for (const before in fields) {
+        if (before === key) break;
+        out[before] = fields[before];
+      }
+    }
+    if (name !== null && friendly !== undefined) out[name] = friendly;
+  }
+  return out ?? value;
 }
