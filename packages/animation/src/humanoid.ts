@@ -17,7 +17,7 @@
 
 import { UnsupportedError, type Avatar, type Axes, type Hand, type Human } from "unity-asset-reader";
 import type { FloatCurve } from "./converter.js";
-import { evaluate } from "./cubic.js";
+import { evaluator } from "./cubic.js";
 import { MUSCLE_COUNT, muscleIndex } from "./muscle.js";
 
 /** A quaternion as x, y, z, w. */
@@ -382,6 +382,10 @@ export interface HumanoidSamples {
   bones: { node: number; rotations: Quat[] }[];
 }
 
+/** A curve's value at ascending times ({@link evaluator}), or `absent` without a curve. */
+const valueAt = (curve: FloatCurve | undefined, absent: number): ((t: number) => number) =>
+  curve ? evaluator(curve.keyframes) : () => absent;
+
 /**
  * Sample a clip's humanoid curves as each human bone's local rotation
  * ({@link humanRotations}), in Unity space: the body's bones, then each
@@ -457,16 +461,11 @@ export function sampleHumanoid(
   for (const [hand] of fingerHands(human)) {
     for (const node of hand.m_HandBoneIndex) if (node >= 0) bones.push({ node, rotations: [] });
   }
-  const values = new Array<number>(MUSCLE_COUNT);
+  const muscleAt = Array.from({ length: MUSCLE_COUNT }, (_, m) => valueAt(muscles[m], 0));
+  const rootQAt = ROOT_Q.map((_, i) => valueAt(rootQ[i], i === 3 ? 1 : 0));
   for (const t of sorted) {
-    for (let m = 0; m < MUSCLE_COUNT; m++) {
-      const c = muscles[m];
-      values[m] = c ? evaluate(c.keyframes, t) : 0;
-    }
-    const q = ROOT_Q.map((_, i) => {
-      const c = rootQ[i];
-      return c ? evaluate(c.keyframes, t) : i === 3 ? 1 : 0;
-    }) as Quat;
+    const values = muscleAt.map((at) => at(t));
+    const q = rootQAt.map((at) => at(t)) as Quat;
     const rotations = humanRotations(avatar, { muscles: values, bodyRotation: q });
     for (const b of bones) {
       let r = rotations[b.node]!;

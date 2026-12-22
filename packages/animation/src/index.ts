@@ -105,13 +105,24 @@ function checkKeyTimes(curves: Curves, clip: string): void {
  *   upstream throws `NullReferenceException`
  */
 export function clipCurves(env: Env, clip: ObjectReader): ClipCurves {
+  return readClip(new Scene(env), clip).curves;
+}
+
+/**
+ * A clip's data and its curves ({@link clipCurves}), named from the objects of
+ * `scene`. The clip itself is not kept in `scene`: nothing else reads it, and
+ * the keys of a long one take much memory.
+ */
+function readClip(
+  scene: Scene,
+  clip: ObjectReader,
+): { data: AnimationClip; curves: ClipCurves } {
   if (clip.type !== CLASS.AnimationClip) {
     throw new TypeError(
       `object ${clip.pathId} is of class ${clip.type}, not an AnimationClip (74)`,
     );
   }
-  const scene = new Scene(env);
-  const data = scene.read<AnimationClip>(clip);
+  const data = clip.read<AnimationClip>();
   const converted = convertMuscleClip(
     data,
     findTOS(scene, clip, data),
@@ -152,7 +163,7 @@ export function clipCurves(env: Env, clip: ObjectReader): ClipCurves {
     events: data.m_Events,
   };
   checkKeyTimes(curves, data.m_Name);
-  return curves;
+  return { data, curves };
 }
 
 /** Options of {@link sceneToGltf}. */
@@ -249,10 +260,11 @@ export function sceneToGltf(
   root: ObjectReader,
   options: SceneToGltfOptions = {},
 ): Uint8Array {
+  // One scene for all, so that the objects the clips and the nodes share are read once.
+  const scene = new Scene(env);
   const clips = (options.clips ?? []).map((clip) => {
-    const curves = clipCurves(env, clip);
-    const { m_Name: name, m_SampleRate: sampleRate } = clip.read<AnimationClip>();
-    return { name, curves, sampleRate };
+    const { data, curves } = readClip(scene, clip);
+    return { name: data.m_Name, curves, sampleRate: data.m_SampleRate };
   });
-  return writeScene(env, root, clips);
+  return writeScene(scene, root, clips);
 }

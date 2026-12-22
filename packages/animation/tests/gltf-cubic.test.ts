@@ -7,6 +7,7 @@ import * as gltfValidator from "gltf-validator";
 import type { Animator, GameObject } from "unity-asset-reader";
 import type { Curves } from "../src/index.js";
 import { writeScene } from "../src/gltf.js";
+import { Scene } from "../src/tos.js";
 import { fixtureEnv } from "./helpers.js";
 import {
   eulerToQuaternion,
@@ -186,7 +187,7 @@ test("euler and stepped curves export to a validator-clean scene", async () => {
     ],
     pptr: [],
   };
-  const glb = writeScene(env, root, [{ name: "synthetic", curves }, { name: "synthetic", curves }]);
+  const glb = writeScene(new Scene(env), root, [{ name: "synthetic", curves }, { name: "synthetic", curves }]);
   const report = await gltfValidator.validateBytes(glb);
   assert.deepEqual(report.issues.messages.filter((m) => m.severity === 0), []);
   const length = new DataView(glb.buffer, glb.byteOffset).getUint32(12, true);

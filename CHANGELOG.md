@@ -805,6 +805,12 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
   AssetStudio does not know (`muscleName()` too).
 - Documented: the dense key times leave out `m_DenseClip.m_BeginTime`, as AssetStudio's `.anim`
   does (#378; #412 settles it).
+- **Long clips and many clips convert in linear time** (#380), with the same output bit for bit:
+  - a glTF channel or humanoid muscle is sampled in one pass over its keys: 20,000 keys take 24 ms
+    instead of 2.6 s;
+  - streamed curves find their binding and earlier key by index: 120 bones over 1800 frames take
+    0.8 s instead of 1.8 s, 4000 bones over 30 frames 0.4 s instead of 16 s;
+  - `sceneToGltf()` reads each object once for all its clips, not once per clip.
 
 ### 2.0.0 - 2026-11-26
 
