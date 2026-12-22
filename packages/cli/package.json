@@ -29,11 +29,16 @@
   ],
   "dependencies": {
     "unity-asset-reader": "^2.0.0",
+    "unity-asset-reader-animation": "^2.0.0",
     "unity-asset-reader-audio": "^2.0.0",
     "unity-asset-reader-mesh": "^2.0.0",
     "unity-asset-reader-node": "^2.0.0",
     "unity-asset-reader-shader": "^2.0.0",
+    "unity-asset-reader-spine": "^2.0.0",
     "unity-asset-reader-texture": "^2.0.0"
+  },
+  "devDependencies": {
+    "gltf-validator": "2.0.0-dev.3.10"
   },
   "repository": {
     "type": "git",

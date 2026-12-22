@@ -1099,8 +1099,18 @@ scene readers.
 A major version, because `extract` can now give a script another exit status and other file names:
 see the entries marked **Behavior change**.
 
-Needs `unity-asset-reader-node` 2.1.0 (`readPath()`).
+Needs `unity-asset-reader-node` 2.1.0 (`readPath()`), `unity-asset-reader` 2.1.0
+(`sceneRoots()`, `walk()`) and `unity-asset-reader-spine` 2.1.0 (`onError`, `namedPages`).
 
+- **`extract --scene`** (#401) writes each root GameObject as `Scene/<name>.glb`: its hierarchy, its
+  meshes and the clips its Animator or legacy Animation plays. A GameObject below it that plays clips
+  of its own gets a file too.
+- **`extract --spine`** (#401) writes each Spine skeleton to a folder, `Spine/<name>/`: the skeleton
+  data, the atlas texts and the pages, under the names the atlas gives them.
+- **`extract --type Font,VideoClip` writes the font and video files** (#401), `.ttf` or `.otf` and
+  the video's own extension. **Behavior change**: they were written as type tree JSON, which `dump`
+  still prints. What `extract` writes without `--type` is the same as before.
+- New dependencies (#401): `unity-asset-reader-animation` and `unity-asset-reader-spine`.
 - **`--skip-errors`** (#435) makes `ls`, `info`, `extract` and `dump` leave out a file that cannot be
   read, such as a `.zip` in the folder, and go on with the others. Each one is reported on standard
   error with its path and the error, and the exit status is then 1. Without the flag such a file

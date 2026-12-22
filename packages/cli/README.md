@@ -1,8 +1,8 @@
 # unity-asset-reader-cli
 
 Look inside Unity AssetBundles from your terminal, and pull their assets out as ordinary files:
-PNG images, WAV audio, OBJ or glTF models, text. No code to write, and no Unity, .NET or native
-tool to install.
+PNG images, WAV audio, OBJ or glTF models, animated scenes, Spine skeletons, fonts, videos, text.
+No code to write, and no Unity, .NET or native tool to install.
 
 ```bash
 npx unity-asset-reader-cli ls ui.bundle
@@ -113,6 +113,7 @@ Prints:
 ```bash
 npx unity-asset-reader-cli extract ui.bundle -o out/
 npx unity-asset-reader-cli extract ui.bundle -o out/ --type Texture2D,AudioClip
+npx unity-asset-reader-cli extract ui.bundle -o out/ --scene --spine
 npx unity-asset-reader-cli extract ui.bundle -o out/ --manifest out/manifest.json
 ```
 
@@ -125,12 +126,19 @@ Writes each asset to `out/<class>/<name>.<ext>`, and prints each file it wrote.
 | `AudioClip` | `.wav`; `.ogg` for Vorbis, with `--vorbis-headers` | `fsb5ToWav()`, `fsb5ToOgg()` of `unity-asset-reader-audio` |
 | `Mesh` | `.obj`, or `.glb` with `--mesh glb` | `meshToObj()`, `meshToGltf()` of `unity-asset-reader-mesh` |
 | `Shader` | `.txt` | `shaderToText()` of `unity-asset-reader-shader` |
+| `Font`, with `--type` | `.otf` when the font file starts with `OTTO`, `.ttf` otherwise; the bytes as stored | `unity-asset-reader` |
+| `VideoClip`, with `--type` | the video file as stored, with the extension it was imported with (`.bytes` without one) | `unity-asset-reader` |
 | any other class named with `--type` | `.json` | the object's type tree, as `dump` prints it |
 
-- Without `--type`, it writes the six classes with a converter: `Texture2D`, `Sprite`,
+- Without `--type`, `--scene` or `--spine`, it writes six classes: `Texture2D`, `Sprite`,
   `TextAsset`, `AudioClip`, `Mesh` and `Shader`.
-- `--type MonoBehaviour` (or any class) writes those objects as JSON. That needs the bundle's
-  type trees: a bundle built with `DisableWriteTypeTree` has none.
+- `--type Font,VideoClip` writes the font and video files. `dump` still prints such an object as
+  JSON.
+- `--type MonoBehaviour` (or any class without a converter) writes those objects as JSON. That
+  needs the bundle's type trees: a bundle built with `DisableWriteTypeTree` has none.
+- `--scene` and `--spine` write [scenes](#animated-scenes---scene) and
+  [Spine skeletons](#spine-skeletons---spine). With either, a class is written only when `--type`
+  names it: `--scene --type Mesh` writes scenes and meshes.
 - A mesh without UVs or normals still has faces such as `f 3/3/3` in its `.obj`, as AssetStudio
   writes them. Some OBJ readers refuse that; pass `--mesh glb` for those.
 
@@ -144,13 +152,14 @@ Writes each asset to `out/<class>/<name>.<ext>`, and prints each file it wrote.
 - Only assets that share all three, such as two builds of one bundle or two sprites of the same
   name in a Unity 6000.6 atlas, are numbered in the order they are read: the second one gets `_2`.
 - An asset without a name is named by its path id.
+- Scenes, and the folders of Spine skeletons, are told apart the same way.
 
 **When an asset cannot be written**, `extract` says so on standard error and goes on with the next
 one. The summary counts three cases:
 
 | Reported as | What it means | Exit status |
 |---|---|---|
-| `skipped` | There is nothing to write, or an option is missing: an empty texture (a dynamic font's, 0 x 0 pixels), a Vorbis clip without `--vorbis-headers`. | 0 |
+| `skipped` | There is nothing to write, or an option is missing: an empty texture (a dynamic font's, 0 x 0 pixels), a font without its font file, a GameObject with no mesh and no animation to write, a Vorbis clip without `--vorbis-headers`. | 0 |
 | `unsupported` | The packages do not convert it, by design: a Direct3D shader, an MPEG clip, a class without a converter in a bundle without type trees. | 0 |
 | `failed` | Anything else went wrong, such as corrupt data or a missing `.resS` file. | 1 |
 
@@ -158,6 +167,54 @@ one. The summary counts three cases:
 unsupported: Shader "UAR/ShaderFixture" (CAB-1dc8d26be8722a766953ce9d8a444e8c, path id 7231929552649350263): unsupported shader program type: DX11VertexSM40 (...)
 extract: 11 written, 1 skipped, 1 unsupported, 0 failed (out/)
 ```
+
+#### Animated scenes: `--scene`
+
+```bash
+npx unity-asset-reader-cli extract character.bundle -o out/ --scene
+```
+
+Writes each root GameObject, of scenes and prefabs alike, to `out/Scene/<name>.glb` (binary
+glTF 2.0): its hierarchy, its meshes with their skins and blend shapes, and the clips it plays as
+animations. That is `sceneToGltf()` of `unity-asset-reader-animation`, whose
+[README](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/animation/README.md)
+says what is converted. There are no materials or textures in the file.
+
+- The clips are those of the GameObject's own `Animator` (the ones its controller lists, and those
+  an override controller puts in their place) or legacy `Animation`.
+- A GameObject further down that plays clips of its own gets a file of its own too, with its
+  hierarchy and those clips. The root's file has it without them.
+- A clip that no loaded `Animator` or `Animation` plays is not written. When the controller or the
+  clips are in other bundles, pass the directory that holds them all.
+- **With an override controller, curves can be missing.** Those on nodes that no loaded `Avatar` names,
+  blend shapes included, are left out of the file without a message.
+- A GameObject with no mesh and no animation to write, such as a light, is reported as `skipped`.
+
+#### Spine skeletons: `--spine`
+
+```bash
+npx unity-asset-reader-cli extract heroes.bundle -o out/ --spine
+```
+
+```text
+Spine/hero_SkeletonData/hero.json
+Spine/hero_SkeletonData/hero.atlas.txt
+Spine/hero_SkeletonData/hero.png
+Spine/hero_SkeletonData/hero2.png
+```
+
+Writes each skeleton `spineSkeletons()` of `unity-asset-reader-spine` finds to a folder of its own,
+`out/Spine/<skeleton>/`, called after its `SkeletonDataAsset`:
+
+- the skeleton data as stored: `.json`, or `.skel.bytes` for Spine's binary export;
+- each atlas text as stored, `.txt`;
+- each page the atlas text names, under that name, so a Spine runtime finds it next to the atlas.
+  It is always PNG data.
+
+A skeleton whose atlas is in another bundle needs both: pass their directory. A page that none of
+the atlas's textures is called after, or whose file name another page of the skeleton has, is
+reported as `failed`. A skeleton in a bundle without type trees, or with on-demand textures, is
+`unsupported`.
 
 #### What was written: `--manifest`
 
@@ -179,6 +236,10 @@ ones it could not write included:
 ```
 
 - `output` is relative to the `-o` directory, and `""` when no file was written.
+- A scene's entry is its `GameObject`'s. A Spine skeleton has an entry per file, each that of the
+  `TextAsset` or `Texture2D` in it. One that could not be grouped has its `MonoBehaviour`'s.
+- When a damaged hierarchy leaves no roots to go by, `--scene` reports one failure, `scenes`, which
+  has no entry.
 - `status` is `written`, `skipped`, `unsupported` or `failed`.
 - The other fields are those of `ls --json`: the class, the container path (`""` without one), the
   path id as a decimal string, and the file inside the bundle that holds the asset, with its index.

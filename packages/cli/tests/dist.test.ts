@@ -17,7 +17,7 @@ test("the bin is dist/cli.mjs, a node script", () => {
 test("the packages it uses stay imports in dist/, never inlined (#71)", () => {
   const source = readFileSync(CLI, "utf8");
   const deps = Object.keys(manifest.dependencies);
-  assert.equal(deps.length, 6);
+  assert.equal(deps.length, 8);
   for (const dep of deps) assert.match(source, new RegExp(`from '${dep}';`), dep);
   // Only those and node builtins: nothing undeclared bundled in its place.
   const imported = [...source.matchAll(/^import .* from '([^']+)';$/gm)].map((m) => m[1]!);
