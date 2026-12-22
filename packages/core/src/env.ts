@@ -9,11 +9,23 @@ import {
   type ContainerIndex,
 } from "./asset.js";
 import { readBundleWithin } from "./bundle/BundleFile.js";
-import { detectContainer, detectFileType, type FileType } from "./bundle/detect.js";
+import {
+  detectContainer,
+  detectFileType,
+  isResourceFileName,
+  type FileType,
+} from "./bundle/detect.js";
 import { readWebFile } from "./bundle/WebFile.js";
 import { resolvePPtr, type PPtr, type PPtrResolution } from "./classes/PPtr.js";
 import { readLimitOption, type Budget } from "./codec/budget.js";
-import { CorruptError, ResourceNotFoundError, UnsupportedError } from "./errors.js";
+import {
+  CorruptError,
+  ResourceNotFoundError,
+  UnsupportedError,
+  failureReporter,
+  type Failure,
+  type OnError,
+} from "./errors.js";
 import { SerializedFileFormatVersion as V } from "./serialized/FormatVersion.js";
 import { ObjectReader, setResourceReader } from "./serialized/ObjectReader.js";
 import {
@@ -48,8 +60,9 @@ export const MAX_DEPTH = 16;
 const STRIPPED_VERSION = "0.0.0";
 
 /**
- * The types a file inside a container may be opened as: the ones Unity writes
- * a signature for. Everything else detection decides by a magic number.
+ * The types a file inside a container, or an input named like a resource file,
+ * may be opened as: the ones Unity writes a signature for. Everything else
+ * detection decides by a magic number.
  */
 const SIGNED_CONTAINERS: readonly FileType[] = [
   "UnityFS",
@@ -135,6 +148,28 @@ export interface LoadOptions {
    * unpacks to at most 2147483647 bytes.
    */
   maxDecompressedBytes?: number;
+  /**
+   * What to do with a file that cannot be read (#383): an input, or a file in
+   * one. `"throw"` by default. `"skip"` and a function leave it out, keep it
+   * in {@link Env.errors} and go on with the others, `where` holding its
+   * `file` and `container`.
+   *
+   * - An input or a nested container that cannot be fetched, inflated or
+   *   unpacked, or that unpacks to more than {@link maxDecompressedBytes}, is
+   *   not in {@link Env.files}. It is reported before the call returns, once
+   *   every input was tried, in input order.
+   * - A SerializedFile that does not parse stays in {@link Env.files}, its
+   *   objects missing from {@link Env.objects}. It is reported at the first
+   *   access that parses the SerializedFiles (`objects`, `errors`, `assets()`,
+   *   ...), so the function must not make one itself. What it throws comes out
+   *   of that access, and the next one parses and reports them all again.
+   *
+   * A bad argument throws in every mode. So does reading one object
+   * (`asset.data`, `obj.read()`), which is not in {@link Env.errors} either.
+   * {@link Env.get} and `asset.path` read every `AssetBundle` object, so one
+   * that cannot be read makes both throw for the assets of every file.
+   */
+  onError?: OnError;
 }
 
 /** One unpacked file, as {@link Env.files} yields it. */
@@ -190,6 +225,17 @@ export interface Env {
    */
   files: LoadedFile[];
   /**
+   * Every file left out under {@link LoadOptions.onError}: what could not be
+   * read or unpacked in input order, then the SerializedFiles that do not
+   * parse, in file order. Empty under `"throw"`.
+   *
+   * Parses the SerializedFiles as {@link objects} does, so the list is
+   * complete.
+   *
+   * @throws {UnsupportedError} / {CorruptError} as {@link objects} does
+   */
+  readonly errors: Failure[];
+  /**
    * Every object of every SerializedFile in {@link files}, in file order and,
    * within a file, in object table order.
    *
@@ -209,6 +255,10 @@ export interface Env {
    * {@link resolve} or of {@link readResource}, not by {@link load}, so a file
    * this library cannot parse never costs a caller who only unpacks. The
    * result is kept; a failed parse is not, and throws again on the next access.
+   *
+   * With {@link LoadOptions.onError} `"skip"` or a function, a SerializedFile
+   * that does not parse is in {@link errors} instead of throwing, here and in
+   * everything below that parses them.
    *
    * @throws {UnsupportedError} for a SerializedFile format version this library
    *   does not read, its message naming the containers the file was found
@@ -358,8 +408,8 @@ interface KeptFile {
 
 /** A file detection called a SerializedFile, kept by {@link load} unparsed. */
 interface SerializedCandidate {
-  /** The containers it was found under, outermost first, then its own path. */
-  source: string;
+  /** The containers it was found under, as {@link ingest} takes them. */
+  trail: string;
   /** Its own path. */
   path: string;
   data: Uint8Array;
@@ -379,11 +429,23 @@ interface Collected {
   byName: Map<string, KeptFile[]>;
   /** The last {@link ContainerId} handed out. */
   lastContainer: ContainerId;
+  /** The files left out so far; `undefined` when a failure throws. */
+  failures: Failure[] | undefined;
+}
+
+/** What `open()` knows about one input before {@link loadWithin} gets it. */
+export interface OpenedInput {
+  /** Holds what the input's gzip layers took. */
+  budget: Budget;
+  /** Why there are no bytes; the input itself is then ignored. */
+  failure?: Failure;
 }
 
 /** The parsed SerializedFiles of an env, indexed for {@link Env.resolve}. */
 interface EnvIndex {
   objects: ObjectReader[];
+  /** {@link Env.errors}. */
+  errors: Failure[];
   sourceOf: Map<ObjectReader, SerializedFileEntry>;
   /** Every entry by lower-cased name, in load order. */
   byName: Map<string, SerializedFileEntry[]>;
@@ -435,6 +497,12 @@ export function sourceOf(env: Env, object: ObjectReader): string | undefined {
  * {@link Env.resolve} or {@link Env.readResource} is first used, so unpacking
  * never fails over one; see there for what that parse throws.
  *
+ * One file that cannot be read fails the call, or that parse, unless
+ * {@link LoadOptions.onError} says to leave it out.
+ *
+ * An input named like a resource file (`.resS`, `.resource`) is opened only
+ * when Unity's own signature says it is a container, like a node.
+ *
  * Nothing is decompressed lazily and nothing is copied: the returned bytes are
  * views into the decompressed blocks.
  *
@@ -452,13 +520,14 @@ export function sourceOf(env: Env, object: ObjectReader): string | undefined {
  *   called `"input <index>"`, which is fine for a bundle but not for a loose
  *   file whose name is looked up (see {@link LoadInput.name}).
  * @param options a fallback editor version for files that record none, type
- *   trees for the MonoBehaviours of files built without them, and a limit on
- *   what one input may unpack to
+ *   trees for the MonoBehaviours of files built without them, a limit on what
+ *   one input may unpack to, and what to do with a file that cannot be read
  * @returns an {@link Env} whose `files` hold every unpacked file
  * @throws {TypeError} for an input that is neither bytes nor `{ name, data }`,
  *   a `unityVersion` that is not a string, `typeTrees` that are not an
- *   object of node arrays with string and integer fields, or a
- *   `maxDecompressedBytes` that is not a number
+ *   object of node arrays with string and integer fields, a
+ *   `maxDecompressedBytes` that is not a number, or an `onError` that is not
+ *   `"throw"`, `"skip"` or a function
  * @throws {RangeError} for a `unityVersion` that is not `major.minor.patch`
  *   with an optional build suffix and custom postfix, or whose major version
  *   is 0; for a `typeTrees` key that is neither `"<assembly>:<class>"` nor a
@@ -481,13 +550,12 @@ export function load(inputs: LoadSource | readonly LoadSource[], options: LoadOp
 /**
  * {@link load} for `open()`, which has already unpacked part of the inputs.
  *
- * @param budgets one per input, holding what its gzip layers took; without
- *   them every input starts at 0
+ * @param opened one per input; without them every input starts unpacking at 0
  */
 export function loadWithin(
   inputs: LoadSource | readonly LoadSource[],
   options: LoadOptions,
-  budgets?: readonly Budget[],
+  opened?: readonly OpenedInput[],
 ): Env {
   const { unityVersion, typeTrees } = options;
   if (unityVersion !== undefined) {
@@ -498,18 +566,29 @@ export function loadWithin(
   }
   const supplied = typeTrees === undefined ? undefined : readTypeTreesOption(typeTrees);
   const limit = readLimitOption(options.maxDecompressedBytes);
-  const out: Collected = { files: [], serialized: [], byName: new Map(), lastContainer: 0 };
+  const report = failureReporter(options.onError, "load");
+  const out: Collected = {
+    files: [],
+    serialized: [],
+    byName: new Map(),
+    lastContainer: 0,
+    failures: report && [],
+  };
   const list: readonly LoadSource[] = isList(inputs) ? inputs : [inputs];
   list.forEach((input, index) => {
     const { name, data } = toInput(input, index);
-    const budget = budgets?.[index] ?? { limit, used: 0 };
-    ingest(name, data, 0, false, "", undefined, 0, budget, out);
+    const { budget, failure } = opened?.[index] ?? { budget: { limit, used: 0 } };
+    if (failure) out.failures?.push(failure);
+    else ingest(name, data, 0, false, "", undefined, 0, budget, out);
   });
+  // Not from inside `ingest`, where a container would take what the caller's
+  // function throws for its own failure.
+  if (report) out.failures?.forEach((failure) => report(failure));
 
   let index: EnvIndex | undefined;
   const indexed = (): EnvIndex => {
     if (index) return index;
-    index = indexSerializedFiles(out.serialized, unityVersion);
+    index = indexSerializedFiles(out, unityVersion, report);
     // `obj.read()` reads a texture's `.resS` data through this env (#103).
     const readResource = env.readResource.bind(env);
     for (const object of index.objects) setResourceReader(object, readResource);
@@ -538,6 +617,9 @@ export function loadWithin(
 
   const env: Env = {
     files: out.files,
+    get errors() {
+      return indexed().errors;
+    },
     get objects() {
       return indexed().objects;
     },
@@ -679,7 +761,8 @@ function readRange({ path, data }: LoadedFile, { offset, size }: ResourceRef): U
  * `LoadAssetsFromMemory`) and index their objects.
  *
  * A file detection calls a SerializedFile but that does not parse as one
- * throws here (R9), where upstream logs the error and keeps it as a resource.
+ * throws here (R9), where upstream logs the error and keeps it as a resource;
+ * with `report` it is reported and left out of the index.
  * Detection only says "serialized" when the header's file size is exactly the
  * bytes at hand, so such a file is broken or of a format this library does not
  * read, not a resource that happened to look like one - and dropping its
@@ -687,9 +770,11 @@ function readRange({ path, data }: LoadedFile, { offset, size }: ResourceRef): U
  * bytes stay in `files` either way.
  */
 function indexSerializedFiles(
-  candidates: readonly SerializedCandidate[],
+  { serialized, failures = [] }: Collected,
   unityVersion: string | undefined,
+  report: ((failure: Failure) => void) | undefined,
 ): EnvIndex {
+  const errors = [...failures];
   const objects: ObjectReader[] = [];
   const sourceOf = new Map<ObjectReader, SerializedFileEntry>();
   // Upstream matches externals with `OrdinalIgnoreCase`; lower-casing agrees
@@ -698,12 +783,18 @@ function indexSerializedFiles(
   // Upstream keeps one file per name when loading (the first, or a bundle's
   // over a loose one) and drops the rest with their objects.
   const byName = new Map<string, SerializedFileEntry[]>();
-  for (const { source, path, data, revision, container } of candidates) {
+  for (const { trail, path, data, revision, container } of serialized) {
+    const source = `${trail}${path}`;
     let entry: SerializedFileEntry;
     try {
       entry = readEntry(path, data, revision, container, source, unityVersion);
     } catch (error) {
-      throw withSource(source, error);
+      const named = withSource(source, error);
+      if (!report) throw named;
+      const failure = fileFailure(trail, path, named);
+      errors.push(failure);
+      report(failure);
+      continue;
     }
     for (const object of entry.objects.values()) {
       objects.push(object);
@@ -714,7 +805,7 @@ function indexSerializedFiles(
     if (same) same.push(entry);
     else byName.set(key, [entry]);
   }
-  return { objects, sourceOf, byName };
+  return { objects, errors, sourceOf, byName };
 }
 
 /**
@@ -774,7 +865,9 @@ function readEntry(
 
 /**
  * Sniff one file and either keep it or open it, appending whatever comes out,
- * with every failure inside it named after this file.
+ * with every failure inside it named after this file. A failure is thrown, or
+ * kept in `out.failures` when there is such a list; a container fails before
+ * any file in it is kept, so only the file that failed is left out.
  *
  * @param trail the containers this file was found in, outermost first, each
  *   followed by `": "`; empty for an input
@@ -797,8 +890,20 @@ function ingest(
   try {
     openFile(name, data, depth, packed, trail, revision, container, budget, out);
   } catch (error) {
-    throw withSource(name, error);
+    if (!out.failures) throw withSource(name, error);
+    // The files around this one go on, so nothing outside adds their names.
+    out.failures.push(fileFailure(trail, name, withSource(`${trail}${name}`, error)));
   }
+}
+
+/**
+ * The {@link Failure} of a whole file.
+ *
+ * @param trail the containers it was found in, as for {@link ingest}
+ */
+export function fileFailure(trail: string, file: string, error: unknown): Failure {
+  const where = trail ? { file, container: trail.slice(0, -": ".length) } : { file };
+  return { where, error: error as Error };
 }
 
 /**
@@ -840,8 +945,10 @@ function openFile(
   // hit this - `LoadBundleFile` caches every node that is not a SerializedFile
   // as an opaque resource stream and never dispatches on the sniff - and stock
   // Unity gzips whole files for web delivery, never a node inside a bundle, so
-  // nothing real is left unopened.
-  if (type === "resource" || (packed && !SIGNED_CONTAINERS.includes(type))) {
+  // nothing real is left unopened. An input whose name says it is a resource
+  // file is as opaque (#383).
+  const opaque = packed || isResourceFileName(name);
+  if (type === "resource" || (opaque && !SIGNED_CONTAINERS.includes(type))) {
     keep(name, data, type, trail, revision, container, out);
     return;
   }
@@ -898,7 +1005,7 @@ function keep(
   out: Collected,
 ): void {
   if (type === "serialized") {
-    out.serialized.push({ source: `${trail}${name}`, path: name, data, revision, container });
+    out.serialized.push({ trail, path: name, data, revision, container });
   }
   const file = { path: name, data };
   out.files.push(file);

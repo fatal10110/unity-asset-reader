@@ -66,6 +66,9 @@ export interface DiffOptions {
    * An asset whose name cannot be read is matched by class, path id and
    * bundle alone. Where that finds no match, its counterpart in the other
    * build is listed as added or removed.
+   *
+   * So are all assets of a file that `load()` left out of one build under its
+   * own `onError`: check `Env.errors` of both builds.
    */
   onError?: OnError;
 }
@@ -157,8 +160,9 @@ class AssetFailure {
  *   for an object they compare. The message of these errors names the asset's
  *   file, class and path id. Under `onError: "skip"` or a function, they throw
  *   only for what is not one asset's own: a SerializedFile that does not
- *   parse, or an `AssetBundle` object that cannot be read, which leaves the
- *   container paths of the whole build unknown
+ *   parse (unless its env was loaded with `onError`), or an `AssetBundle`
+ *   object that cannot be read, which leaves the container paths of the whole
+ *   build unknown
  * @throws {TypeError} for an `onError` that is not `"throw"`, `"skip"` or a function
  */
 export function diff(oldEnv: Env, newEnv: Env, options: DiffOptions = {}): DiffEntry[] {

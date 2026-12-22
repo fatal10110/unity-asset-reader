@@ -111,6 +111,7 @@ The sections below cover each step in more detail.
   its name: a wrapped bundle's files carry their own names, a wrapped `.resS` the `.gz` one.
   `load()` refuses gzip with an `UnsupportedError` naming `open()` and `gunzip()`, because
   inflating is async and `load()` is not. `await gunzip(bytes)` unwraps one yourself.
+  A file named `.resS` or `.resource` is not unwrapped: its bytes may start like gzip by chance.
 - A file is named after the last segment of its URL's path (decoded, without the query) or its
   `File.name`.
 - A response that is not OK throws an `Error` naming the URL and the status.
@@ -225,7 +226,8 @@ for (const obj of env.objects) {
 - **`env.objects`** lists every object of every SerializedFile in `env.files`.
   - The files are parsed the first time you read `env.objects` (or call `env.resolve` /
     `env.readResource`), not by `load()`.
-  - So a file this library cannot parse does not stop you from unpacking.
+  - So a file this library cannot parse does not stop you from unpacking. To read the objects of
+    the other files too, pass `onError` (see [Errors](#errors)).
 - **`obj.read()`** reads an object with the class reader for its class, if there is one (see
   [Classes](#classes)). Otherwise it reads the object's type tree.
   - The result type is the union `ObjectData`.
@@ -301,6 +303,8 @@ for (const e of diff(load(oldFiles), load(newFiles))) {
 
   An `AssetBundle` object that cannot be read still throws: assets are matched by the container
   paths it lists.
+- **A file that `load()` left out** under its own `onError` is missing from that build, so its
+  assets are listed as added or removed. Check `env.errors` of both builds first.
 
 ### Limit what a file may unpack to
 
@@ -315,7 +319,8 @@ const env = await open(file, { maxDecompressedBytes: 256 * 1024 * 1024 });
 - The limit is per input, over everything unpacked from it: each gzip layer `open()` inflates and
   each bundle, compressed or stored, nested ones included. The default is 2147483647 bytes
   (2 GiB - 1).
-- An input over it throws an `UnsupportedError` with `kind` `"decompressed size"`. A size the file
+- An input over it throws an `UnsupportedError` with `kind` `"decompressed size"`, unless
+  [`onError`](#errors) says to leave it out. A size the file
   declares is checked before it is allocated; gzip declares none, so inflating stops at the first
   chunk past the limit.
 - There is no limit on several inputs together.
@@ -413,10 +418,32 @@ read and return the rest.
 | `"skip"` | Is left out |
 | a function | Is left out, and the function is called with `{ where, error }`: the `file`, `container`, `pathId` and `part` it is, as far as they are known, and the error `"throw"` would throw |
 
-In this package `decodeMesh` and [`diff`](#compare-two-builds) take it.
+In this package `load()`, `open()`, `decodeMesh` and [`diff`](#compare-two-builds) take it.
 
-`obj.read()` and `asset.data` throw for a mesh with one submesh of lines or points; `decodeMesh`
-still gives its vertices and its other submeshes:
+`load()` and `open()` leave out a file: an input, or a file inside one. Without it, one damaged
+file makes `env.objects`, `env.assets()` and `env.get()` throw for all of them. **`env.errors`**
+lists every file left out, whether you pass `"skip"` or a function:
+
+```js
+const env = load(files, { onError: "skip" });
+for (const asset of env.assets("Texture2D")) console.log(asset.name);
+for (const { where, error } of env.errors) {
+  console.warn(where.container ?? "", where.file, error.message);
+}
+```
+
+- A function is called during `load()` for a file that cannot be unpacked, and at the first access
+  that parses the SerializedFiles (`env.objects`, `env.errors`, `env.assets()`, ...) for one that
+  does not parse. Do not read those from inside the function.
+- A SerializedFile that does not parse is still in `env.files`. An input or a container that cannot
+  be unpacked is not.
+- For `open()`, a source that cannot be fetched or read is left out too.
+- It covers whole files only: `asset.data` and `obj.read()` throw as before, and `env.errors` does
+  not list what they throw. `env.get()` and `asset.path` read the `AssetBundle` object of every
+  file, so one that cannot be read makes both throw for all files.
+
+`decodeMesh` leaves out a submesh. `obj.read()` and `asset.data` throw for a mesh with one
+submesh of lines or points; `decodeMesh` still gives its vertices and its other submeshes:
 
 ```ts
 import { decodeMesh, load } from "unity-asset-reader";
@@ -643,10 +670,10 @@ bundled `index.d.ts`, so your editor shows it on hover.
 | `open(sources, options?)` | Fetch or read files (URL, `Request`, `Response`, `Blob` / `File`, bytes), unwrap gzip, then `load()` them. Returns a promise of the `Env` |
 | `OpenSource`, `OpenOptions` | What `open()` takes; options include `LoadOptions` and a `fetch` replacing the global one |
 | `ResponseLike`, `RequestLike`, `BlobLike`, `URLLike` | The parts of the WHATWG types `open()` uses, which `Response`, `Request`, `Blob`, `File` and `URL` fit |
-| `Env` | `files`, `objects`, `assets(...types)`, `get(path)`, `resolve(pptr, from)`, `readResource(ref, from)` |
+| `Env` | `files`, `errors` (the files left out, see [Errors](#errors)), `objects`, `assets(...types)`, `get(path)`, `resolve(pptr, from)`, `readResource(ref, from)` |
 | `LoadSource` | One input of `load()`: bytes, a `LoadInput`, or `{ data }` without a name (called `input <index>`) |
 | `LoadInput` | `{ name, data }`: one named file for `load()`; `data` is a `Uint8Array` or `ArrayBuffer` |
-| `LoadOptions` | `unityVersion`: fallback editor version for files that record none or have a stripped version; `typeTrees`: type trees for the MonoBehaviours of files built without them, by script ([details](#scripts-in-files-built-without-type-trees)); `maxDecompressedBytes`: the most one input may unpack to ([details](#limit-what-a-file-may-unpack-to)) |
+| `LoadOptions` | `unityVersion`: fallback editor version for files that record none or have a stripped version; `typeTrees`: type trees for the MonoBehaviours of files built without them, by script ([details](#scripts-in-files-built-without-type-trees)); `maxDecompressedBytes`: the most one input may unpack to ([details](#limit-what-a-file-may-unpack-to)); `onError`: what to do with a file that cannot be read ([details](#errors)) |
 | `LoadedFile` | `{ path, data }`: one unpacked file |
 | `ResourceRef` | `{ path, offset, size }`: a byte range of a resource file (a `StreamingInfo`) |
 | `PPtr` | `{ m_FileID, m_PathID }`: a pointer as a type tree holds it |
@@ -729,6 +756,7 @@ For tools that work below `load()`:
 | Export | What |
 |---|---|
 | `detectFileType(data)`, `FileType` | Sniff what a file is from its first bytes; never throws |
+| `isResourceFileName(name)` | Whether a name marks a resource file (`.resS`, `.resource`), whose bytes a magic number says nothing about. `load()` and `open()` keep such an input as it is, unless Unity's own signature is in it |
 | `detectContainer(data)`, `SupportedFileType` | The same, but throws `UnsupportedError` for what cannot be opened |
 | `readBundle(data)`, `BundleFile`, `BundleHeader`, `StorageBlock`, `StreamFile`, `NodeFlags` | Unpack one UnityFS / UnityWeb / UnityRaw bundle: its header, its data blocks (`blocks`, each with its codec in `flags & 0x3f`) and its files |
 | `readWebFile(data)`, `WebFile` | Unpack one `UnityWebData1.0` file |

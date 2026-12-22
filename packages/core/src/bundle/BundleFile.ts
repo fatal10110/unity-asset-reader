@@ -2,7 +2,6 @@
 // Ported from UnityPy/files/BundleFile.py (MIT, © K0lb3)
 
 import {
-  checkBudget,
   DEFAULT_MAX_DECOMPRESSED_BYTES,
   spend,
   type Budget,
@@ -491,8 +490,9 @@ function readBlocksInfoAndDirectory(
     blocksInfoBytes = reader.readBytes(header.compressedBlocksInfoSize);
   }
 
-  // Checked here, counted by `readBlocks`.
-  checkBudget(budget, header.uncompressedBlocksInfoSize);
+  // Counted even when what follows fails: with `onError` the input's other
+  // files are still unpacked, against the same budget.
+  spend(budget, header.uncompressedBlocksInfoSize);
   const info = new BinaryReader(
     decompress(
       header.flags & ArchiveFlags.CompressionTypeMask,
@@ -545,7 +545,8 @@ function readBlocksInfoAndDirectory(
  * The bundle counts against `budget` as its blocks or its blocks info,
  * whichever is larger: the blocks info is dropped once parsed, and adding it to
  * the blocks would refuse a bundle just below {@link MAX_BLOCKS_BYTES} under
- * the default limit.
+ * the default limit. {@link readBlocksInfoAndDirectory} has counted the blocks
+ * info, so only what the blocks take beyond it is added here.
  */
 function readBlocks(
   reader: BinaryReader,
@@ -568,7 +569,7 @@ function readBlocks(
       `above the ${MAX_BLOCKS_BYTES} byte buffer limit`,
     );
   }
-  spend(budget, Math.max(total, header.uncompressedBlocksInfoSize));
+  spend(budget, Math.max(0, total - header.uncompressedBlocksInfoSize));
 
   const blocksData = new Uint8Array(total);
   let written = 0;
