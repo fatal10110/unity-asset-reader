@@ -250,6 +250,23 @@ test("a SerializedFile that does not parse is reported when it is parsed, after 
   assert.deepEqual(diff(env, env), []);
 });
 
+test("an AssetBundle object that cannot be read is reported with its path on disk (#433)", () => {
+  const [own] = load(main).assets("AssetBundle");
+  const unreadable = Uint8Array.from(main.data);
+  unreadable.fill(0xff, own!.reader.byteStart, own!.reader.byteStart + 16);
+  const root = folder("assetbundle", { "a/bad.assets": unreadable, main: bundle });
+  const [path] = [...load(bundle).assets()].flatMap((a) => a.path ?? []);
+  assert.throws(() => loadPath(root).get(path!), CorruptError);
+
+  const { env, reported } = tolerant(root);
+  assert.equal(env.get(path!)?.path, path);
+  const where = { file: join(root, "a", "bad.assets"), pathId: own!.pathId };
+  assert.deepEqual(wheres(reported), [where]);
+  assert.deepEqual(env.errors, reported);
+  // Complete when it is the first thing read, too.
+  assert.deepEqual(wheres(loadPath(root, { onError: "skip" }).errors), [where]);
+});
+
 test("a failure inside a container keeps the place load() gives it", () => {
   const root = folder("container", { "sub/cut.bundle": bundle.subarray(0, 100), main: bundle });
   // A UnityWebData file holding the bundle cut short.
