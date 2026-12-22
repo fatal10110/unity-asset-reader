@@ -131,6 +131,46 @@ test("a resource file that starts like gzip is not inflated, as a sidecar or spl
   assert.deepEqual(env.errors, []);
 });
 
+test("an error names the file when its path occurs in the message by chance", (t) => {
+  const root = folder("chance", {
+    "big/size": new Uint8Array(),
+    "phrase/unsupported file size": new Uint8Array(),
+    "split/file.split0": new Uint8Array(),
+    "gzip/gzip": gzipLike,
+    "gap/split.split1": zip,
+    "corrupt/a": corrupt,
+  });
+  const cwd = process.cwd();
+  t.after(() => process.chdir(cwd));
+  /** What each way to load `name` from its own folder says, given it is one message. */
+  const message = (dir: string, name: string): string => {
+    process.chdir(join(root, dir));
+    const strict = thrown(() => loadPath(name)).message;
+    assert.equal(thrown(() => loadPath(".")).message, strict);
+    assert.deepEqual(loadPath(name, { onError: "skip" }).errors.map((f) => f.error.message), [strict]);
+    return strict;
+  };
+
+  const tooBig = "unsupported file size: 2306867200 (above the 2147483647 byte limit)";
+  for (const [dir, name] of [
+    ["big", "size"], ["phrase", "unsupported file size"], ["split", "file.split0"],
+  ] as const) {
+    const big = join(root, dir, name);
+    t.after(() => rmSync(big, { force: true }));
+    truncateSync(big, 2_306_867_200);
+    assert.equal(message(dir, name), `${name}: ${tooBig}`);
+  }
+  assert.match(message("gzip", "gzip"), /^gzip: gzip stream of 19 bytes failed to inflate/);
+  assert.equal(
+    message("gap", "split.split1"),
+    "split: split file is missing part .split0 (found .split1)",
+  );
+
+  // load() reports this one under `onError`, so only the strict message is ours.
+  process.chdir(join(root, "corrupt"));
+  assert.match(thrown(() => loadPath("a")).message, /^a: read of 4 bytes at offset /);
+});
+
 test("a file and a subfolder without read permission are left out", (t) => {
   const root = folder("permissions", {
     main: bundle,

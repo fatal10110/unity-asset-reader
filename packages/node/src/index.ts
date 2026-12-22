@@ -310,7 +310,7 @@ function readInputs(
   for (const [name, own] of parts) {
     // Upstream merges only when `<name>` is not there yet, and then loads
     // `<name>` instead of the parts either way.
-    if (!whole.has(name)) add(name, own.size, () => merge(root, name, own));
+    if (!whole.has(name)) add(name, own.size, () => merge(root, own));
   }
   return inputs.sort(byName);
 }
@@ -331,10 +331,21 @@ function attempt<T>(path: string, report: Report | undefined, read: () => T): T 
   }
 }
 
-/** `error` with `path` in its message: Node leaves it out when reading an open file fails. */
-function withPath(path: string, error: unknown): Error {
-  if (!(error instanceof Error)) return new Error(`${path}: ${String(error)}`);
-  if (!error.message.includes(path)) error.message = `${path}: ${error.message}`;
+/** The errors {@link withPath} returned: their messages name the file. */
+const named = new WeakSet<Error>();
+
+/**
+ * `cause` with `path` in front of its message, unless it names a file already:
+ * an error this returned before (a part of the split file `path`), or a file
+ * system error with its `path` set, which Node leaves out when reading an open
+ * file fails. The message itself does not tell: a short path can occur in any.
+ */
+function withPath(path: string, cause: unknown): Error {
+  const error = cause instanceof Error ? cause : new Error(String(cause));
+  if (!named.has(error) && (error as NodeJS.ErrnoException).path === undefined) {
+    error.message = `${path}: ${error.message}`;
+  }
+  named.add(error);
   return error;
 }
 
@@ -364,8 +375,8 @@ function readFile(path: string): Uint8Array {
  * before its `load()`, which refuses gzip, but sync (`node:zlib`). A resource
  * file's bytes are its own, whatever they start with.
  *
- * @param path the file, for error messages
- * @throws {CorruptError} when it does not inflate, naming the file
+ * @param path the file, whose name tells a resource file; the caller adds it to the errors
+ * @throws {CorruptError} when it does not inflate
  * @throws {UnsupportedError} past {@link MAX_GZIP_DEPTH} wrappers
  */
 function unwrapGzip(path: string, data: Uint8Array): Uint8Array {
@@ -373,15 +384,13 @@ function unwrapGzip(path: string, data: Uint8Array): Uint8Array {
   for (let depth = 1; detectFileType(data) === "gzip"; depth++) {
     if (depth > MAX_GZIP_DEPTH) {
       const limit = `above the ${MAX_GZIP_DEPTH} level limit`;
-      throw withPath(path, new UnsupportedError("container nesting", depth, limit));
+      throw new UnsupportedError("container nesting", depth, limit);
     }
     try {
       data = view(gunzipSync(data));
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : String(cause);
-      throw new CorruptError(
-        `${path}: gzip stream of ${data.length} bytes failed to inflate: ${reason}`,
-      );
+      throw new CorruptError(`gzip stream of ${data.length} bytes failed to inflate: ${reason}`);
     }
   }
   return data;
@@ -400,17 +409,16 @@ function unwrapGzip(path: string, data: Uint8Array): Uint8Array {
  * Read the parts straight into the result if split files that big show up.
  *
  * @param parts part number to `/`-separated path relative to `root`
- * @throws {CorruptError} naming the file and the first missing part
+ * @throws {CorruptError} naming the first missing part; the caller adds the file
  */
-function merge(root: string, name: string, parts: ReadonlyMap<number, string>): Uint8Array {
+function merge(root: string, parts: ReadonlyMap<number, string>): Uint8Array {
   const chunks: Uint8Array[] = [];
   for (let index = 0; index < parts.size; index++) {
     const part = parts.get(index);
     if (part === undefined) {
       const found = [...parts.keys()].sort((a, b) => a - b).map((i) => `.split${i}`);
       throw new CorruptError(
-        `${fromRoot(root, name)}: split file is missing part .split${index} ` +
-          `(found ${found.join(", ")})`,
+        `split file is missing part .split${index} (found ${found.join(", ")})`,
       );
     }
     chunks.push(readFile(fromRoot(root, part)));
