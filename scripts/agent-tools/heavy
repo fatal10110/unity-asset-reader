@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run a heavy command under a machine-wide lock, so parallel wave lanes take turns.
+"""Run a heavy command under a machine-wide lock, so parallel lanes take turns.
 
   heavy [--lock NAME] <command> [args...]
 
@@ -9,7 +9,7 @@ Locks (one holder each, across every worktree and run on this machine):
   unity   Unity editor batch builds on the Windows host
 
 Prints "### STOP" and refuses to run (exit 3) when the cwd or an argument lies in a lane
-worktree of a waves run that is stopping. Exits with the command's own code otherwise.
+worktree of a lanewright run that is stopping. Exits with the command's own code otherwise.
 """
 
 import fcntl
@@ -22,7 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import wave_mail  # noqa: E402
+import lane_stop  # noqa: E402
 
 NAME_RE = re.compile(r"[a-z][a-z0-9-]{0,31}")
 
@@ -36,11 +36,11 @@ def main(argv):
     if not argv or argv[0] in ("-h", "--help"):
         print(__doc__.strip())
         sys.exit(0 if argv else 2)
-    banner = wave_mail.stop_banner([os.getcwd()] + [a for a in argv if a.startswith("/")])
+    banner = lane_stop.stop_banner([os.getcwd()] + [a for a in argv if a.startswith("/")])
     if banner:
         print(banner)
         sys.exit(3)
-    d = Path(os.environ.get("WAVES_ROOT", wave_mail.DEFAULT_ROOT)) / ".locks"
+    d = lane_stop.WORKTREES / ".locks"
     d.mkdir(parents=True, exist_ok=True)
     with open(d / f"{lock}.lock", "a+") as f:
         try:

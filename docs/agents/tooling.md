@@ -1,7 +1,8 @@
 # Agent tooling
 
-The exact commands agents use to search this repo and the upstream references, and the tools a
-`waves` run is built on. [CLAUDE.md](../../CLAUDE.md) §5 has the one-table summary.
+The exact commands agents use to search this repo and the upstream references, and the tools the
+lanes of a [lanewright](lanewright.md) run use. [CLAUDE.md](../../CLAUDE.md) §5 has the one-table
+summary.
 
 - Use the smallest tool that answers the question, and bound its output.
 - Batch the lookups a step needs into one call. Every tool call of an agent re-sends its whole
@@ -46,9 +47,9 @@ python3 scripts/agent-tools/look.py ts:packages/core/src:UnsupportedError.constr
 ## Upstream references and the oracle environment
 
 AssetStudio and UnityPy are cloned outside the repository and only read (R2: no C# in the repo,
-never compiled to WASM). `implement-issue` clones them into `${TMPDIR:-/tmp}/uar-ref`; a `waves`
-run shares one set in `<ref>` = `<primary checkout>-ref`, a sibling directory of the checkout
-(`WAVES_REF` overrides it):
+never compiled to WASM). `implement-issue` clones them into `${TMPDIR:-/tmp}/uar-ref`; a
+lanewright run shares one set in `<ref>` = `unity-asset-reader-ref`, next to the primary checkout
+([how to create it](lanewright.md#preflight)):
 
 | Path | What |
 | --- | --- |
@@ -77,7 +78,7 @@ In a Claude Code cloud session, GitHub's GraphQL API answers HTTP 403. So `gh pr
 | `gh pr edit`, `gh pr comment` | `gh api -X PATCH repos/R/pulls/N -F body=@<file>`; `gh api repos/R/issues/N/comments -F body=@<file>` |
 | review threads, resolve (GraphQL in `fix-pr-comments`) | `gh api repos/R/pulls/N/ccr/review_threads`; `gh api -X POST repos/R/pulls/N/ccr/comments/<id>/resolve` |
 | `gh pr ready N` | `gh api -X POST repos/R/pulls/N/ccr/ready_for_review` |
-| `gh pr checks N` | `gh api repos/R/commits/<sha>/check-runs`, or `wave_mail.py ci-wait` |
+| `gh pr checks N` | `gh api repos/R/commits/<sha>/check-runs` |
 | `gh pr merge N --squash` | `gh api -X PUT repos/R/pulls/N/merge -f merge_method=squash -f sha=<verified head>` |
 
 `gh run view`, `list` and `rerun` are REST and work. Such a session's proxy also refuses deleting
@@ -85,35 +86,20 @@ branches and creating GitHub releases: leave those to the owner (RELEASING.md, s
 
 ## Lane tools (`scripts/agent-tools/`)
 
-Built for the [`waves`](../../.claude/skills/waves/SKILL.md) skill; usable on their own.
+Used by the lanes of a [lanewright](lanewright.md) run; `look.py` and `heavy` also work on their
+own.
 
-- `wave_mail.py` — file mailbox, lane state, helper and merge queues, barrier and STOP/DRAIN for
-  a waves run, plus:
-  - `worktree --run R --lane S --branch B [--review] [--remove]`: creates or reuses
-    `.claude/worktrees/wf-<slug>` on its branch from `origin/main` (or the detached
-    `review-<slug>` at `origin/<branch>`, reset to a clean tree each round), seeds the decoder
-    WASM, and prints head, dirty files and how far it is behind `main`.
-  - `pr-state --pr N`: `{state, merged, merge_sha, draft, head, mergeable_state, behind_by}`.
-  - `head-check --run R --lane S --approved SHA --head SHA`: `{"ok": true}` when the head is the
-    approved one plus only clean updates from `main` (each first-parent commit a merge whose second
-    parent is on `origin/main` and whose tree is exactly `git merge-tree --write-tree` of its
-    parents), else `{"ok": false, "reason"}`.
-  - `send ... --once`: sends nothing when the box's newest message is already of that kind (its
-    `--set` still applies).
-  - `ci-wait --run R --head SHA --wait 570`: waits until every check run on the head finished;
-    success needs the `changes`, `reader` and `decoder` checks (a job its path filter skipped
-    counts).
-  - `status --run R`: one `slug|status|stage|pr|round` line per lane. `validate <plan.json>`
-    checks a waves plan.
-- `heavy [--lock cpu|oracle|unity] <command>` — one holder per lock on this machine, so parallel
+- `heavy [--lock cpu|oracle|unity] <command>`: one holder per lock on this machine, so parallel
   lanes take turns: `cpu` (default) for `npm run verify` and builds, `oracle` for the golden
   scripts and the AssetStudio harness, `unity` for editor batch builds. Refuses to run (exit 3,
   `### STOP`) inside a lane worktree of a stopping run.
-- `look.py`, `tsdecl.mjs` — above.
+- `lane-setup.sh`: sets up a new lane worktree (the profile's `worktreeSetup`): `npm ci`, and a copy
+  of the shared decoder WASM build.
+- `lane_stop.py`: how `look.py` and `heavy` learn from lanewright that a run is stopping.
+- `look.py`, `tsdecl.mjs`: above.
 
 After changing any of them:
 
 ```bash
 python3 -m unittest discover -s scripts/agent-tools -p 'test_*.py'
-node .claude/skills/waves/waves_sim.mjs
 ```

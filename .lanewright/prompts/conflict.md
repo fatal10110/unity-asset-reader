@@ -1,0 +1,1 @@
+Another lane's CHANGELOG.md entry next to yours, and another lane's export next to yours in an index.ts, are mechanical: keep both. A conflict in a golden JSON is never merged by hand: take either side, then rerun the oracle command on the merged branch (CHECKS) and commit what it writes (semantic false unless the expected values of your own fixtures changed).

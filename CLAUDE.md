@@ -67,8 +67,8 @@ The full list with reasons is in the rules doc; these cannot be undone after the
 7. **Scope = the issue.** Smallest code that meets its Tasks and Acceptance. No speculative
    abstractions. Extra ideas become follow-up issues.
 8. **Git:** never push to `main`, never force-push a branch under review, never merge a PR
-   yourself. The one exception is a `waves` run: the user's invocation of that skill authorizes
-   its merge agent to merge PRs that passed its review loop.
+   yourself. The one exception is a lanewright run: the user's start of the run authorizes its merge
+   agent to merge PRs that passed its review loop.
 
 ## 4. Commands
 
@@ -94,7 +94,7 @@ The full list with reasons is in the rules doc; these cannot be undone after the
 | golden JSON | `jq` on the keys you need, never the whole file |
 | issues and PRs | `gh` (the only authority for issue state) |
 
-Exact commands, output caps and the lane tools (`wave_mail.py`, `heavy`):
+Exact commands, output caps and the lane tools (`heavy`, `lane-setup.sh`):
 [tooling.md](docs/agents/tooling.md).
 
 ## 6. Workflows
@@ -105,8 +105,10 @@ Use the project skills in `.claude/skills/` rather than improvising:
 - `review-implementation <PR>`: strict review against issue, rules and upstream; posts inline
   comments
 - `fix-pr-comments <PR>`: triage and fix review comments, open follow-up issues
-- `waves`: several issues at once, as waves of parallel PRs; each PR goes through
-  implement → review → fix → re-review → merge
+
+Several issues at once run on the lanewright plugin (`lanewright:plan`, then `lanewright:run`): one
+PR per lane, each through implement → review → fix → re-review → merge with the skills above. Read
+[lanewright.md](docs/agents/lanewright.md) first.
 
 Every change that reaches `main` goes through a review before merge, including small ones and
 merge-conflict resolutions.
@@ -132,7 +134,8 @@ Load only the one the task needs.
 | [CONTRIBUTING.md](CONTRIBUTING.md) | dev setup, branch and commit conventions, root package standards |
 | [RELEASING.md](RELEASING.md) | anything that changes a `version` or a `CHANGELOG.md` heading |
 | [fixtures/BUILDING.md](fixtures/BUILDING.md) | building a fixture bundle with Unity, regenerating goldens, the AssetStudio harness |
-| [tooling.md](docs/agents/tooling.md) | exact `look.py`, `wave_mail.py`, `heavy` commands; upstream clones; oracle environment |
+| [tooling.md](docs/agents/tooling.md) | exact `look.py` and `heavy` commands; upstream clones; oracle environment |
+| [lanewright.md](docs/agents/lanewright.md) | planning or running several issues in parallel, or changing `.lanewright/` |
 | [model-policy.md](docs/agents/model-policy.md) | choosing or changing agent models and effort |
 | Decoder [README](packages/decoder/README.md), [QUICK_START](packages/decoder/QUICK_START.md), [BUNDLER_GUIDE](packages/decoder/BUNDLER_GUIDE.md) | the decoder package's API and usage |
 | GitHub issues | what to build: `gh issue view <N>`. Epics: M0 #6 · M1 #10 · M2 #21 · M3 #28 · M4 #36 · M5 #42 · M6+ #46 |

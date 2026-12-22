@@ -7,8 +7,8 @@ rule has an ID so reviews can cite it.
 - **The plan wins on conflict.** If this file and the plan disagree, fix this file in the same
   PR.
 - **Who uses it:** humans, and the `.claude/skills/` workflows: `implement-issue`,
-  `review-implementation`, `fix-pr-comments`, and `waves`, which runs the other three for several
-  issues at once.
+  `review-implementation`, `fix-pr-comments`. A lanewright run
+  ([guide](agents/lanewright.md)) uses the three for several issues at once.
 - **How strict:** a hard rule (R1-R14) blocks merge; a design rule needs a reason in the PR when
   broken.
 
@@ -101,7 +101,7 @@ locally (`build:wasm`, needs Docker).
 - Commits: imperative subject ≤ 50 chars, optional `type:` prefix (`feat:`, `fix:`, `docs:`,
   `test:`, `chore:`), body explains why. One logical change per commit.
 - One issue per PR.
-  - The one exception is a `waves` lane the user approved with several issues in the run's plan
+  - The one exception is a lanewright lane the user approved with several issues in the run's plan
     (they would otherwise conflict or redo the same fixture build). Its PR closes each and says so
     under **Deviations**.
 - PR body contains:
@@ -117,7 +117,7 @@ locally (`build:wasm`, needs Docker).
   - Never change a version in a feature PR.
 - Never push to `main`, never force-push a branch under review, never merge your own PR from a
   skill.
-  - The one exception is `waves`: the user's invocation of it authorizes its merge agent to
+  - The one exception is a lanewright run: the user's start of it authorizes its merge agent to
     squash-merge a PR once its review agent found nothing left to fix on the reviewed head, and CI
     is green on the head it merges.
   - It may merge only the reviewed head, or that head plus only GitHub's own update-branch
