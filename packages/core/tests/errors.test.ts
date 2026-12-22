@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 
-import { CorruptError, UnsupportedError } from "../src/errors.js";
+import { CorruptError, ResourceNotFoundError, UnsupportedError } from "../src/errors.js";
 
 test("UnsupportedError names the kind and the offending value", () => {
   const error = new UnsupportedError("compression type", "LZHAM");
@@ -18,6 +18,25 @@ test("UnsupportedError keeps a numeric value readable", () => {
 test("UnsupportedError appends a hint when given one", () => {
   const error = new UnsupportedError("container", "UnityArchive", "no upstream implementation");
   assert.equal(error.message, "unsupported container: UnityArchive (no upstream implementation)");
+});
+
+test("ResourceNotFoundError without a message describes the resource file", () => {
+  assert.equal(
+    new ResourceNotFoundError("archive:/CAB-1/CAB-1.resS", "CAB-1.resS").message,
+    "resource file CAB-1.resS is not loaded (referenced as archive:/CAB-1/CAB-1.resS)",
+  );
+  assert.equal(
+    new ResourceNotFoundError("archive:/", "").message,
+    'resource path "archive:/" names no file: the data is inline in the object',
+  );
+});
+
+test("ResourceNotFoundError takes the message, and keeps path and fileName", () => {
+  const error = new ResourceNotFoundError("CAB-2", "CAB-2", "the texture is in CAB-2");
+  assert.equal(error.message, "the texture is in CAB-2");
+  assert.equal(error.path, "CAB-2");
+  assert.equal(error.fileName, "CAB-2");
+  assert.equal(String(error), "ResourceNotFoundError: the texture is in CAB-2");
 });
 
 test("the two error types are distinguishable after throw/catch (R9)", () => {

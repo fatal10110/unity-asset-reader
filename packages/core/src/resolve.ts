@@ -49,15 +49,16 @@ export function resolveOrThrow(
     }
     case "fileNotLoaded": {
       const { fileName } = resolution;
-      const error = new ResourceNotFoundError(fileName, fileName);
       const dependencies = declaredDependencies(env, from);
-      error.message =
+      throw new ResourceNotFoundError(
+        fileName,
+        fileName,
         `${what} (path id ${pptr.m_PathID}) is in ${fileName}, which is not loaded: ` +
-        "pass it to load() too" +
-        (dependencies.length > 0
-          ? ` (this bundle declares dependencies: ${dependencies.join(", ")})`
-          : "");
-      throw error;
+          "pass it to load() too" +
+          (dependencies.length > 0
+            ? ` (this bundle declares dependencies: ${dependencies.join(", ")})`
+            : ""),
+      );
     }
     case "null":
       throw new CorruptError(`${what} is a null pointer`);

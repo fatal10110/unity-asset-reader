@@ -6,8 +6,9 @@
  * Those are different classes rather than a flag, so a `catch` can branch on
  * them directly.
  *
- * A resource file that was not handed over is a third case, neither of those:
- * {@link ResourceNotFoundError}, which a caller can answer by loading it.
+ * A file that was not handed over, a resource file or a SerializedFile, is a
+ * third case, neither of those: {@link ResourceNotFoundError}, which a caller
+ * can answer by loading it.
  *
  * ponytail: no shared base class - three classes, and `instanceof` on each
  * covers every caller so far (a caller that catches the third answers it by
@@ -58,9 +59,10 @@ export class CorruptError extends Error {
 }
 
 /**
- * The resource file a reference names (`ResourceRef`, `.resS` / `.resource`) is
- * not among the loaded files. Pass it to `load()` alongside the file that
- * references it.
+ * A file that a loaded file refers to is not among the loaded files: the
+ * resource file a reference names (`ResourceRef`, `.resS` / `.resource`), or the
+ * SerializedFile a pointer leads into (`resolveOrThrow()`). Pass it to `load()`
+ * alongside the file that refers to it.
  *
  * Neither {@link UnsupportedError} nor {@link CorruptError}: the file may be
  * fine, it just was not handed over.
@@ -68,7 +70,7 @@ export class CorruptError extends Error {
 export class ResourceNotFoundError extends Error {
   override readonly name = "ResourceNotFoundError";
 
-  /** The path as the reference holds it. */
+  /** The path as the reference holds it; for a SerializedFile, its file name. */
   readonly path: string;
 
   /** The file name that was looked for: the last component of {@link path}. */
@@ -78,12 +80,16 @@ export class ResourceNotFoundError extends Error {
    * @param path the path as the reference holds it
    * @param fileName its last component; empty when the path names no file,
    *   which upstream readers take to mean the data is inline in the object
+   * @param message the error message, for a file that is not a resource file;
+   *   by default it says that the resource file is not loaded, or that the path
+   *   names no file
    */
-  constructor(path: string, fileName: string) {
+  constructor(path: string, fileName: string, message?: string) {
     super(
-      fileName
-        ? `resource file ${fileName} is not loaded (referenced as ${path})`
-        : `resource path "${path}" names no file: the data is inline in the object`,
+      message ??
+        (fileName
+          ? `resource file ${fileName} is not loaded (referenced as ${path})`
+          : `resource path "${path}" names no file: the data is inline in the object`),
     );
     this.path = path;
     this.fileName = fileName;
