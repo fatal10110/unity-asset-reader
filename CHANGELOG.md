@@ -101,6 +101,16 @@ versioning policy below explains when they ship in a minor version.
   - empty `children`, `targets`, `attributes` and `weights`.
 
   `addAccessor()` copies the data in bulk, 3 to 5 times as fast on a large array.
+- **`GltfWriter.toGlb()` throws an `UnsupportedError` for more invalid files** (#421):
+  - an attribute whose name glTF does not define and that does not start with `_`, or whose type or
+    component type glTF does not give it (`POSITION` of VEC2);
+  - an index past the vertices, a `JOINTS_n` value past the skin's joints;
+  - vertex attributes with `target: "ELEMENT_ARRAY_BUFFER"`, indices with `"ARRAY_BUFFER"`;
+  - a skin on a node whose mesh has no `JOINTS_0`, inverse bind matrices that are not MAT4 of
+    floats, a scene root that is another node's child.
+
+  Negative keyframe times and node rotations that are not unit quaternions are still written:
+  `sceneToGltf()` passes on the ones a Unity file holds.
 - **`diff(oldEnv, newEnv, { onError })`** (#381) can leave out an asset it cannot compare (its
   `.resS` was not loaded, its data is damaged) instead of failing the whole comparison. Pass a
   function to learn which assets were left out: an unchanged asset is in no entry either. Without
