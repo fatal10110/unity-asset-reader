@@ -749,6 +749,18 @@ First release. Peer: `unity-asset-reader@^1`.
 
 ## unity-asset-reader-spine
 
+### 2.1.0 - Unreleased
+
+- **`spineSkeletons(env, { onError })`** (#396): `"skip"` or a function leaves out a skeleton that
+  cannot be grouped, instead of failing the whole call. The function gets the error and the file
+  and path id of the `SkeletonDataAsset`. The default is still `"throw"`. The option's types come
+  from core 2.1.0.
+- **New: `SpineAtlas.namedPages`** (#396): the pages the atlas text names, in the text's order,
+  each with the texture of that name (without folder and extension, in any case). `pages` is
+  unchanged.
+  - The atlas text and the names of the page textures are now read during the call, so one that
+    cannot be read throws there and not when you first use it.
+
 ### 2.0.0 - 2026-11-26
 
 - **Breaking: peer** `unity-asset-reader@^2`. Core 2.0.0 is a breaking release, so the
