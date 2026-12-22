@@ -413,8 +413,10 @@ function cached(loadDecoder: () => Promise<void>): TextureSource {
  * for await (const { name, rgba, width, height } of images(env)) show(name, rgba, width, height);
  * @example
  * // The images that decode, and which ones do not:
- * const onError = ({ where, error }) => console.warn(where.file, where.pathId, error.message);
- * for await (const image of images(env, { onError })) show(image);
+ * const decoded = images(env, {
+ *   onError: ({ where, error }) => console.warn(where.file, where.pathId, error.message),
+ * });
+ * for await (const image of decoded) show(image);
  */
 export async function* images(
   env: Env,

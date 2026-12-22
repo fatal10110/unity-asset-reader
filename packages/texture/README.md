@@ -87,8 +87,10 @@ for await (const image of images(env)) {    // every Texture2D and Sprite, decod
 Pass `images` a function as `onError` to get the images that decode and learn which ones do not:
 
 ```ts
-const onError = ({ where, error }) => console.warn(where.file, where.pathId, error.message);
-for await (const image of images(env, { onError })) show(image);
+const decoded = images(env, {
+  onError: ({ where, error }) => console.warn(where.file, where.pathId, error.message),
+});
+for await (const image of decoded) show(image);
 ```
 
 - It is called once per image left out, with the error that `onError: "throw"` throws for it.
