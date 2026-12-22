@@ -12,7 +12,6 @@ import {
   readSerializedFile,
   UnsupportedError,
   type Env,
-  type LoadInput,
 } from "unity-asset-reader";
 
 /**
@@ -24,6 +23,19 @@ const SPLIT_PART = /^(.+)\.split(0|[1-9]\d*)$/;
 
 /** How many gzip wrappers one file may have, as core's `open()` and `load()` limit nesting. */
 const MAX_GZIP_DEPTH = 16;
+
+/** One file {@link readPath} read: an input of `load()` from `unity-asset-reader`. */
+export interface PathInput {
+  /**
+   * Its path relative to the directory given (for a file: its own directory),
+   * `/` between components; for a split file, the name its parts merge to.
+   */
+  name: string;
+  /** Its bytes: split parts merged, gzip unwrapped. */
+  data: Uint8Array;
+  /** How many `.splitN` parts it was merged from; 0 for a file that is not split. */
+  parts: number;
+}
 
 /**
  * Load a Unity file, or every file below a directory, from disk and unpack it
@@ -89,8 +101,22 @@ const MAX_GZIP_DEPTH = 16;
  * @throws {UnsupportedError} / {CorruptError} as `load()` does
  */
 export function loadPath(fileOrDir: string): Env {
+  return load(readPath(fileOrDir));
+}
+
+/**
+ * Read the files {@link loadPath} loads for a path, without loading them:
+ * `loadPath(path)` is `load(readPath(path))`. For a caller that also needs the
+ * input files themselves, which the env does not keep.
+ *
+ * @param fileOrDir a file or directory path, as {@link loadPath} takes it
+ * @returns the files in the order `loadPath()` passes them to `load()`:
+ *   sidecars and externals included, split parts merged, gzip unwrapped
+ * @throws as {@link loadPath} does, except for what `load()` throws
+ */
+export function readPath(fileOrDir: string): PathInput[] {
   const stats = statSync(fileOrDir);
-  if (stats.isDirectory()) return load(readInputs(fileOrDir, listFiles(fileOrDir)));
+  if (stats.isDirectory()) return readInputs(fileOrDir, listFiles(fileOrDir));
   if (!stats.isFile()) throw new Error(`${fileOrDir} is neither a file nor a directory`);
 
   const dir = dirname(fileOrDir);
@@ -104,11 +130,10 @@ export function loadPath(fileOrDir: string): Env {
   // Bundles resolve their nodes in core and do not add disk dependencies here.
   for (let at = 0; at < inputs.length; at++) {
     const input = inputs[at]!;
-    const data = input.data instanceof Uint8Array ? input.data : new Uint8Array(input.data);
-    if (detectFileType(data) !== "serialized") continue;
+    if (detectFileType(input.data) !== "serialized") continue;
     let externals;
     try {
-      externals = readSerializedFile(data).externals;
+      externals = readSerializedFile(input.data).externals;
     } catch (error) {
       if (error instanceof Error) error.message = `${join(dir, input.name)}: ${error.message}`;
       throw error;
@@ -132,12 +157,11 @@ export function loadPath(fileOrDir: string): Env {
       loaded.add(key);
     }
   }
-  inputs.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-  return load(inputs);
+  return inputs.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }
 
 /** Read one neighboring file with its sidecars, merging any split parts. */
-function readFileInputs(dir: string, names: readonly string[], target: string): LoadInput[] {
+function readFileInputs(dir: string, names: readonly string[], target: string): PathInput[] {
   const sidecars = [`${target}.resS`, `${stem(target)}.resource`].map((n) => n.toLowerCase());
   // Match names first, so an unrelated entry next to the file is never
   // touched; then keep the matches that are files or links to files, as
@@ -157,7 +181,7 @@ function readFileInputs(dir: string, names: readonly string[], target: string): 
  * @param names `/`-separated paths relative to `root`
  * @throws {CorruptError} when a split file's parts have a gap
  */
-function readInputs(root: string, names: readonly string[]): LoadInput[] {
+function readInputs(root: string, names: readonly string[]): PathInput[] {
   const whole = new Set<string>();
   const parts = new Map<string, Map<number, string>>();
   for (const name of names) {
@@ -172,15 +196,17 @@ function readInputs(root: string, names: readonly string[]): LoadInput[] {
     parts.set(merged, own);
   }
 
-  const inputs: LoadInput[] = [...whole].map((name) => ({
+  const inputs: PathInput[] = [...whole].map((name) => ({
     name,
     data: unwrapGzip(fromRoot(root, name), view(readFileSync(fromRoot(root, name)))),
+    parts: 0,
   }));
   for (const [name, own] of parts) {
     // Upstream merges only when `<name>` is not there yet, and then loads
     // `<name>` instead of the parts either way.
     if (whole.has(name)) continue;
-    inputs.push({ name, data: unwrapGzip(fromRoot(root, name), merge(root, name, own)) });
+    const data = unwrapGzip(fromRoot(root, name), merge(root, name, own));
+    inputs.push({ name, data, parts: own.size });
   }
   return inputs.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 }

@@ -552,6 +552,12 @@ First release. Peer: `unity-asset-reader@^1`; depends on `texture2ddecoder-wasm@
 
 ## unity-asset-reader-node
 
+### 2.1.0 - Unreleased
+
+- **New: `readPath(fileOrDir)`** returns the files `loadPath()` would load, as `PathInput[]` (name,
+  bytes with split parts merged and gzip unwrapped, number of split parts), without loading them
+  (#385). `loadPath(path)` is now `load(readPath(path))` and behaves as before.
+
 ### 2.0.0 - 2026-11-26
 
 - **Breaking: peer** `unity-asset-reader@^2`. Core 2.0.0 is a breaking release, so the
@@ -863,6 +869,22 @@ scene readers.
     Hips keep their skeleton position.
 
 ## unity-asset-reader-cli
+
+### 1.1.0 - Unreleased
+
+Needs `unity-asset-reader-node` 2.1.0 (`readPath()`).
+
+- **A closed pipe no longer crashes it** (#385): `ls ... | head -1` stops printing and exits
+  quietly, and `diff ... | head` still exits 1 only when the builds differ.
+- **`ls` shows a file index and `dump` takes it** (#385): the new last column `FileIndex`
+  (`fileIndex` in `--json`) tells files of the same name apart, and `dump --file-index <n>` picks
+  one where `--file` cannot.
+- **An unknown `--type` class is a usage error** (#385), exit status 2, in `ls` and `extract`. It
+  used to match nothing and exit 0.
+- **`info` lists the files that were really read** (#385): the whole file for a path to one split
+  part, and the sidecars and dependencies found next to a single file. It shows the bundle inside a
+  gzip-wrapped file, and counts the objects of two files of the same name separately.
+- **`--version` and `help`** (#385).
 
 ### 1.0.0 - 2026-11-26
 

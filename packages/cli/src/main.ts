@@ -1,10 +1,12 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import {
   BuildTarget,
+  ClassID,
+  classIdName,
   detectFileType,
   diff,
+  load,
   readBundle,
   readTypeTree,
   type BundleFile,
@@ -12,7 +14,7 @@ import {
   type Env,
   type ObjectReader,
 } from "unity-asset-reader";
-import { loadPath } from "unity-asset-reader-node";
+import { loadPath, readPath, type PathInput } from "unity-asset-reader-node";
 
 import { extract, readVorbisHeaders, type MeshFormat } from "./extract.js";
 import { describeError, jsonReplacer, UsageError } from "./util.js";
@@ -35,10 +37,12 @@ directory.
 
 Commands:
   ls <input>                   list the objects: type, name, container path,
-                               path id, size and file
-    --type <T,...>             only objects of these classes (Texture2D, ...)
+                               path id, size, file and file index
+    --type <T,...>             only objects of these classes (Texture2D, ...),
+                               spelled as ls prints them
     --json                     print a JSON array instead of a table
-  info <input>                 containers, Unity version, platform, files and
+  info <input>                 every input file read with its container, then the
+                               files unpacked, Unity version, platform and
                                object counts per class
   extract <input> -o <dir>     write the assets as files, into <dir>/<class>/
     --type <T,...>             only these classes (default: Texture2D, Sprite,
@@ -49,13 +53,17 @@ Commands:
                                Vorbis AudioClips as .ogg (skipped without it)
   dump <input> --path-id <n>   one object's type tree as JSON
     --file <name>              the file holding it, when several have that id
+    --file-index <n>           the same by file index, as ls shows it, when
+                               those files share a name too
   diff <old> <new>             the assets added, removed or modified between two
                                builds, one line each: change, class, container
                                path (or file/path id), size change, fields
     --json                     print a JSON array instead
+  help                         print this help
 
 Options:
   -h, --help                   print this help
+  --version                    print the version
 
 Exit status: 0 on success, 1 when an asset or the input failed, 2 on a usage error.
 diff exits 0 when the builds do not differ, 1 when they do, 2 on any error.
@@ -69,18 +77,20 @@ const OPTIONS = {
   "vorbis-headers": { type: "string" },
   "path-id": { type: "string" },
   file: { type: "string" },
+  "file-index": { type: "string" },
   help: { type: "boolean", short: "h" },
+  version: { type: "boolean" },
 } as const;
 
 type Command = "ls" | "info" | "extract" | "dump" | "diff";
 type Option = keyof typeof OPTIONS;
 
-/** The options each command takes, `--help` aside. */
+/** The options each command takes, `--help` and `--version` aside. */
 const COMMAND_OPTIONS: Record<Command, Option[]> = {
   ls: ["type", "json"],
   info: [],
   extract: ["type", "output", "mesh", "vorbis-headers"],
-  dump: ["path-id", "file"],
+  dump: ["path-id", "file", "file-index"],
   diff: ["json"],
 };
 
@@ -125,8 +135,12 @@ async function run(argv: string[], io: Io): Promise<number> {
     allowPositionals: true,
     strict: true,
   });
-  if (values.help) {
+  if (values.help || positionals[0] === "help") {
     io.out(USAGE);
+    return 0;
+  }
+  if (values.version) {
+    io.out(`${version()}\n`);
     return 0;
   }
   const [name, ...inputs] = positionals;
@@ -134,7 +148,7 @@ async function run(argv: string[], io: Io): Promise<number> {
   if (!Object.hasOwn(COMMAND_OPTIONS, name)) throw new UsageError(`unknown command "${name}"`);
   const command = name as Command;
   for (const option of Object.keys(values) as Option[]) {
-    if (option !== "help" && !COMMAND_OPTIONS[command].includes(option)) {
+    if (!COMMAND_OPTIONS[command].includes(option)) {
       throw new UsageError(`${command} does not take --${option}`);
     }
   }
@@ -160,6 +174,7 @@ async function run(argv: string[], io: Io): Promise<number> {
   let mesh: MeshFormat = "obj";
   let vorbisHeaders;
   let pathId: bigint | undefined;
+  let fileIndex: number | undefined;
   if (command === "extract") {
     if (values.output === undefined) throw new UsageError("extract needs -o <dir>");
     if (values.mesh !== undefined) {
@@ -177,11 +192,25 @@ async function run(argv: string[], io: Io): Promise<number> {
     if (raw === undefined) throw new UsageError("dump needs --path-id <n>");
     if (!/^-?\d+$/.test(raw)) throw new UsageError(`--path-id takes an integer, got "${raw}"`);
     pathId = BigInt(raw);
+    const index = values["file-index"];
+    if (index !== undefined) {
+      if (!/^\d+$/.test(index)) {
+        throw new UsageError(`--file-index takes a number from 0 up, got "${index}"`);
+      }
+      fileIndex = Number(index);
+    }
   }
 
   let env: Env;
+  let files: PathInput[] = [];
   try {
-    env = loadPath(input);
+    if (command === "info") {
+      // loadPath() in two steps: info reports on the input files as well.
+      files = readPath(input);
+      env = load(files);
+    } else {
+      env = loadPath(input);
+    }
   } catch (error) {
     io.err(`error: ${input}: ${describeError(error)}\n`);
     return 1;
@@ -191,11 +220,11 @@ async function run(argv: string[], io: Io): Promise<number> {
     case "ls":
       return ls(env, types, values.json === true, io);
     case "info":
-      return info(input, env, io);
+      return info(files, env, io);
     case "extract":
       return extract(env, { output: values.output!, types, mesh, vorbisHeaders }, io);
     case "dump":
-      return dump(env, pathId!, values.file, io);
+      return dump(env, pathId!, values.file, fileIndex, io);
   }
 }
 
@@ -205,11 +234,62 @@ function isParseArgsError(error: unknown): boolean {
   return typeof code === "string" && code.startsWith("ERR_PARSE_ARGS_");
 }
 
-/** The class names of a `--type` value, `Texture2D,Sprite`. */
+/** This package's version. Its package.json is one level up from dist/, as from src/. */
+function version(): string {
+  const manifest = readFileSync(new URL("../package.json", import.meta.url), "utf8");
+  return (JSON.parse(manifest) as { version: string }).version;
+}
+
+/**
+ * The class names of a `--type` value, `Texture2D,Sprite`.
+ *
+ * @throws {UsageError} for a name no object can have as its `typeName`
+ */
 function typeList(value: string): Set<string> {
   const names = value.split(",").map((name) => name.trim()).filter((name) => name !== "");
   if (names.length === 0) throw new UsageError("--type needs at least one class name");
+  const unknown = names.filter((name) => !isTypeName(name));
+  if (unknown.length > 0) {
+    const list = unknown.map((name) => `"${name}"`).join(", ");
+    throw new UsageError(
+      `--type: unknown class ${list}; names are spelled as ls prints them, such as Texture2D`,
+    );
+  }
   return new Set(names);
+}
+
+/** Whether an `Asset.typeName` can be `name`: a known class, or `class <id>` for any other id. */
+function isTypeName(name: string): boolean {
+  const unnamed = /^class (-?\d+)$/.exec(name);
+  if (unnamed) return classIdName(Number(unnamed[1])) === undefined;
+  // One id has two names in ClassID, and objects only ever get one of them.
+  if (!Object.hasOwn(ClassID, name)) return false;
+  return classIdName(ClassID[name as keyof typeof ClassID]) === name;
+}
+
+/**
+ * A function giving an object's file index: the place in `env.files`, from 0, of the file it was
+ * read from. Unlike `fileName` it is unique: two bundles can hold a file of the same name.
+ */
+function fileIndexer(env: Env): (obj: ObjectReader) => number {
+  // An object's bytes are a view into its file's (R7), `byteStart` from the
+  // file's start, so the start of that view tells the files apart.
+  const byStart = new Map<ArrayBufferLike, Map<number, number>>();
+  env.files.forEach(({ data }, index) => {
+    if (data.length === 0) return;
+    const starts = byStart.get(data.buffer) ?? new Map<number, number>();
+    starts.set(data.byteOffset, index);
+    byStart.set(data.buffer, starts);
+  });
+  return (obj) => {
+    const { position } = obj;
+    obj.position = 0;
+    const bytes = obj.readBytes(0);
+    obj.position = position;
+    const index = byStart.get(bytes.buffer)?.get(bytes.byteOffset - obj.byteStart);
+    if (index === undefined) throw new Error(`${where(obj)}: not in any loaded file`);
+    return index;
+  };
 }
 
 /** One row of `ls`. */
@@ -220,11 +300,14 @@ interface Row {
   pathId: string;
   size: number;
   file: string;
+  /** {@link fileIndexer}'s, for `dump --file-index`. */
+  fileIndex: number;
 }
 
 /** `ls`: one row per object, in `env.assets()` order. */
 function ls(env: Env, types: Set<string> | undefined, json: boolean, io: Io): number {
   const rows: Row[] = [];
+  const fileIndex = fileIndexer(env);
   let failed = 0;
   for (const asset of env.assets()) {
     if (types && !types.has(asset.typeName)) continue;
@@ -246,13 +329,22 @@ function ls(env: Env, types: Set<string> | undefined, json: boolean, io: Io): nu
       pathId: asset.pathId.toString(),
       size: asset.byteSize,
       file: asset.file,
+      fileIndex: fileIndex(asset.reader),
     });
   }
   if (json) {
     io.out(`${JSON.stringify(rows, null, 2)}\n`);
   } else {
-    const header = ["Type", "Name", "Path", "PathID", "Size", "File"];
-    const cells = rows.map((r) => [r.type, r.name, r.path, r.pathId, String(r.size), r.file]);
+    const header = ["Type", "Name", "Path", "PathID", "Size", "File", "FileIndex"];
+    const cells = rows.map((r) => [
+      r.type,
+      r.name,
+      r.path,
+      r.pathId,
+      String(r.size),
+      r.file,
+      String(r.fileIndex),
+    ]);
     io.out(table([header, ...cells]));
   }
   return failed > 0 ? 1 : 0;
@@ -358,90 +450,14 @@ function platformName(platform: number): string {
   return entry ? entry[0] : `platform ${platform}`;
 }
 
-/**
- * One part of a file Unity split for size, as `loadPath` reads them:
- * `<name>.split0`, `.split1`, ..., no leading zeros.
- */
-const SPLIT_PART = /^(.+)\.split(0|[1-9]\d*)$/;
-
-/** One input file as `loadPath` reads it: a file, or the parts of a split file merged. */
-interface InputFile {
-  /** The path, or for a split file the merged name next to its parts. */
-  path: string;
-  /** How many parts it was merged from; 0 for a file that is not split. */
-  parts: number;
-  /** Its bytes. */
-  data: Uint8Array;
-}
-
-/**
- * The files a path stands for, as `loadPath` scans them: the file, or every
- * file below it, with the parts of a split file merged in part order.
- */
-function inputFiles(input: string): InputFile[] {
-  const parts = new Map<string, Map<number, string>>();
-  const files: InputFile[] = [];
-  for (const path of inputPaths(input)) {
-    const split = SPLIT_PART.exec(basename(path));
-    if (!split) {
-      files.push({ path, parts: 0, data: readBytes(path) });
-      continue;
-    }
-    const merged = join(dirname(path), split[1]!);
-    const own = parts.get(merged) ?? new Map<number, string>();
-    own.set(Number(split[2]), path);
-    parts.set(merged, own);
-  }
-  for (const [path, own] of parts) {
-    // loadPath already refused a split file with a gap in its parts.
-    const ordered = [...own].sort((a, b) => a[0] - b[0]).map(([, part]) => readBytes(part));
-    const data = new Uint8Array(ordered.reduce((sum, part) => sum + part.length, 0));
-    let offset = 0;
-    for (const part of ordered) {
-      data.set(part, offset);
-      offset += part.length;
-    }
-    files.push({ path, parts: own.size, data });
-  }
-  return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-}
-
-/** A file's bytes, as a `Uint8Array`. */
-function readBytes(path: string): Uint8Array {
-  const buffer = readFileSync(path);
-  return new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.byteLength);
-}
-
-/** The paths a path stands for: the file, or every file below it. */
-function inputPaths(input: string): string[] {
-  if (!statSync(input).isDirectory()) return [input];
-  const files: string[] = [];
-  const walk = (dir: string): void => {
-    const entries = readdirSync(dir, { withFileTypes: true });
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-    for (const entry of entries) {
-      const path = join(dir, entry.name);
-      if (entry.isDirectory()) walk(path);
-      // A link to a file counts; a link to a directory is not followed.
-      else if (entry.isFile() || (entry.isSymbolicLink() && statSync(path).isFile())) {
-        files.push(path);
-      }
-    }
-  };
-  walk(input);
-  return files;
-}
-
 /** `info`: the inputs' containers, the unpacked files, the Unity versions and the class counts. */
-function info(input: string, env: Env, io: Io): number {
+function info(inputs: readonly PathInput[], env: Env, io: Io): number {
   const lines: string[] = ["Inputs:"];
-  const isDir = statSync(input).isDirectory();
-  for (const { path, parts, data } of inputFiles(input)) {
-    const name = isDir ? relative(input, path).split(sep).join("/") : basename(path);
+  for (const { name, parts, data } of inputs) {
     const type = detectFileType(data);
     let line = `  ${name}${parts > 0 ? ` (${parts} split parts)` : ""}: ${type}`;
     if (type === "UnityFS" || type === "UnityWeb" || type === "UnityRaw") {
-      // ponytail: reads each bundle a second time, for its header and blocks; a
+      // ponytail: unpacks each bundle a second time, for its header and blocks; a
       // header-only reader in core if a large input makes that matter.
       try {
         const bundle = readBundle(data);
@@ -455,15 +471,17 @@ function info(input: string, env: Env, io: Io): number {
     lines.push(line);
   }
 
-  const byFile = new Map<string, ObjectReader[]>();
+  const indexOf = fileIndexer(env);
+  const byFile = new Map<number, ObjectReader[]>();
   for (const obj of env.objects) {
-    const list = byFile.get(obj.fileName) ?? [];
+    const index = indexOf(obj);
+    const list = byFile.get(index) ?? [];
     list.push(obj);
-    byFile.set(obj.fileName, list);
+    byFile.set(index, list);
   }
   lines.push("Files:");
-  for (const file of env.files) {
-    const objects = byFile.get(file.path);
+  for (const [index, file] of env.files.entries()) {
+    const objects = byFile.get(index);
     let line = `  ${file.path}: ${detectFileType(file.data)}, ${file.data.length} bytes`;
     if (objects?.[0]) {
       const first = objects[0];
@@ -487,18 +505,35 @@ function info(input: string, env: Env, io: Io): number {
 }
 
 /** `dump`: the type tree of the object with that path id, as JSON. */
-function dump(env: Env, pathId: bigint, file: string | undefined, io: Io): number {
+function dump(
+  env: Env,
+  pathId: bigint,
+  file: string | undefined,
+  fileIndex: number | undefined,
+  io: Io,
+): number {
+  const indexOf = fileIndexer(env);
   const found = env.objects.filter(
-    (obj) => obj.pathId === pathId && (file === undefined || obj.fileName === file),
+    (obj) =>
+      obj.pathId === pathId &&
+      (file === undefined || obj.fileName === file) &&
+      (fileIndex === undefined || indexOf(obj) === fileIndex),
   );
-  const at = file === undefined ? "" : ` in ${file}`;
+  const at =
+    (file === undefined ? "" : ` in ${file}`) +
+    (fileIndex === undefined ? "" : ` at file index ${fileIndex}`);
   if (found.length === 0) {
     io.err(`error: no object with path id ${pathId}${at}\n`);
     return 1;
   }
   if (found.length > 1) {
-    const files = found.map((obj) => obj.fileName).join(", ");
-    throw new UsageError(`path id ${pathId} is in several files (${files}): pick one with --file`);
+    const files = found.map((obj) => `${obj.fileName} at file index ${indexOf(obj)}`).join(", ");
+    // --file only helps while the names differ.
+    const named = new Set(found.map((obj) => obj.fileName)).size === found.length;
+    throw new UsageError(
+      `path id ${pathId} is in several files (${files}): pick one with ` +
+        (named ? "--file or --file-index" : "--file-index"),
+    );
   }
   io.out(`${JSON.stringify(readTypeTree(found[0]!), jsonReplacer, 2)}\n`);
   return 0;
