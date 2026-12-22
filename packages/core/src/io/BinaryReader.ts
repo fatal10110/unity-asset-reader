@@ -11,6 +11,22 @@ import { CorruptError } from "../errors.js";
  */
 export type Endian = "big" | "little";
 
+/**
+ * Convert a 64-bit size or offset read from a file into a `number` (D9/R6).
+ * Internal: not exported from the package.
+ *
+ * @param value the size or offset
+ * @param what the field, for the error message
+ * @throws {CorruptError} when it is negative or 2^53 and above, which no real
+ *   file reaches and a `number` cannot hold exactly
+ */
+export function toSize(value: bigint, what: string): number {
+  if (value < 0n || value > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new CorruptError(`${what} ${value} is not a byte count below 2^53`);
+  }
+  return Number(value);
+}
+
 /** Upstream `ReadStringToNull`'s cap on a C string, in bytes. */
 const MAX_C_STRING = 32767;
 

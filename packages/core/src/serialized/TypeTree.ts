@@ -6,14 +6,12 @@
 
 import { CorruptError } from "../errors.js";
 import { BinaryReader } from "../io/BinaryReader.js";
+import { ClassID } from "./ClassID.js";
 import { commonString } from "./CommonString.js";
 import { SerializedFileFormatVersion as V } from "./FormatVersion.js";
 
 /** Size of a `Hash128` (script id, old type hash). */
 const HASH_SIZE = 16;
-
-/** Class id of `MonoBehaviour`, the one class whose types carry a script id. */
-const MONO_BEHAVIOUR = 114;
 
 /** High bit of a blob string offset: set means "index into the common strings". */
 const COMMON_STRING_FLAG = 0x80000000;
@@ -114,7 +112,7 @@ export function readSerializedType(
     const isScript =
       (isRefType && type.scriptTypeIndex >= 0) ||
       (format < V.RefactoredClassId && type.classId < 0) ||
-      (format >= V.RefactoredClassId && type.classId === MONO_BEHAVIOUR);
+      (format >= V.RefactoredClassId && type.classId === ClassID.MonoBehaviour);
     if (isScript) type.scriptId = reader.readBytes(HASH_SIZE);
     type.oldTypeHash = reader.readBytes(HASH_SIZE);
   }

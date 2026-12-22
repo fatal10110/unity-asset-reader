@@ -31,6 +31,7 @@ import {
 import { SerializedFileFormatVersion as V } from "./serialized/FormatVersion.js";
 import { ObjectReader, setResourceReader } from "./serialized/ObjectReader.js";
 import {
+  STRIPPED_VERSION,
   baseName,
   readSerializedFile,
   setUnityVersion,
@@ -50,16 +51,6 @@ import {
  * Upstream has no equivalent because it never recurses into a bundle node.
  */
 export const MAX_DEPTH = 16;
-
-/**
- * The editor version a build with `AssetBundleStripUnityVersion` writes, in
- * the SerializedFile and in the bundle header alike (upstream
- * `IsVersionStripped`).
- *
- * A copy of `SerializedFile.ts`'s private `STRIPPED_VERSION`: export that one
- * and drop this copy the next time that file changes (after #102).
- */
-const STRIPPED_VERSION = "0.0.0";
 
 /**
  * The types a file inside a container, or an input named like a resource file,

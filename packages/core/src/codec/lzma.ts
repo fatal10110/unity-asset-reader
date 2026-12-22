@@ -24,11 +24,14 @@ import { decompress } from "lzma1";
 
 import { CorruptError, UnsupportedError } from "../errors.js";
 
-/** 5 property bytes + the little-endian u64 uncompressed size. */
-const HEADER_SIZE = 13;
+/**
+ * Property bytes: the packed `lc`/`lp`/`pb` byte, then a u32 dictionary size.
+ * Internal, like {@link LZMA_HEADER_SIZE}: not exported from the package.
+ */
+export const LZMA_PROPS_SIZE = 5;
 
-/** Property bytes: the packed `lc`/`lp`/`pb` byte, then a u32 dictionary size. */
-const PROPS_SIZE = 5;
+/** The property bytes + the little-endian u64 uncompressed size. */
+export const LZMA_HEADER_SIZE = LZMA_PROPS_SIZE + 8;
 
 /**
  * Largest valid packed properties byte: `(pb 4 * 5 + lp 4) * 9 + lc 8`. Above
@@ -84,9 +87,9 @@ export function lzmaDecompress(
   if (!Number.isSafeInteger(uncompressedSize) || uncompressedSize < 0) {
     throw new CorruptError(`LZMA uncompressed size ${uncompressedSize} is not a byte count`);
   }
-  if (props5.length !== PROPS_SIZE) {
+  if (props5.length !== LZMA_PROPS_SIZE) {
     throw new CorruptError(
-      `LZMA properties are ${props5.length} bytes, expected ${PROPS_SIZE}`,
+      `LZMA properties are ${props5.length} bytes, expected ${LZMA_PROPS_SIZE}`,
     );
   }
 
@@ -119,7 +122,7 @@ export function lzmaDecompress(
   // lzma1 takes one contiguous `.lzma` container, so the bit stream is copied
   // once behind a synthesized 13-byte header. That copy is the reason R7 says
   // subarray on the read path - there is nowhere else to spend it here.
-  const container = new Uint8Array(HEADER_SIZE + data.length);
+  const container = new Uint8Array(LZMA_HEADER_SIZE + data.length);
   container.set(props5);
   const header = new DataView(container.buffer);
   // lzma1 allocates the dictionary as declared, up to 2 GiB for a stream of a
@@ -127,8 +130,8 @@ export function lzmaDecompress(
   // dictionary of the output's size decodes the same bytes (#374).
   const needed = Math.max(uncompressedSize, MIN_DICTIONARY_SIZE);
   header.setUint32(1, Math.min(dictionarySize, needed), true);
-  header.setBigUint64(PROPS_SIZE, BigInt(uncompressedSize), true);
-  container.set(data, HEADER_SIZE);
+  header.setBigUint64(LZMA_PROPS_SIZE, BigInt(uncompressedSize), true);
+  container.set(data, LZMA_HEADER_SIZE);
 
   let out: Uint8Array;
   try {
