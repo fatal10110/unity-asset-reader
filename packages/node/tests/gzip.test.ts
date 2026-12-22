@@ -135,6 +135,11 @@ test("the gzip layers count together, and with the bundle inside them", () => {
   assert.ok(low > 0);
   assert.equal(loads(twice, layers + low), true);
   assert.equal(loads(twice, layers + low - 1), false);
+  // With `onError`, `load()` gets the limit too.
+  const errors = (maxDecompressedBytes: number) =>
+    loadPath(twice, { maxDecompressedBytes, onError: "skip" }).errors;
+  assert.deepEqual(errors(layers + low), []);
+  assert.deepEqual(errors(layers + low - 1).map((f) => f.where), [{ file: twice }]);
 
   // The two steps count the same way.
   const inputs = readPath(twice, { maxDecompressedBytes: layers });
