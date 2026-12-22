@@ -842,6 +842,9 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
   - streamed curves find their binding and earlier key by index: 120 bones over 1800 frames take
     0.8 s instead of 1.8 s, 4000 bones over 30 frames 0.4 s instead of 16 s;
   - `sceneToGltf()` reads each object once for all its clips, not once per clip.
+- **`sceneToGltf()` exports a renderer that lists a bone twice** (#420): entries with equal bind
+  poses share one joint, as glTF allows a joint once per skin. Different bind poses throw an
+  `UnsupportedError` naming the bone.
 
 ### 2.0.0 - 2026-11-26
 

@@ -195,9 +195,10 @@ export interface SceneToGltfOptions {
  *   normal is not unit length), `TEXCOORD_0`, a primitive per submesh with
  *   triangles. No materials, tangents, colours or other UV channels.
  * - Skins: a SkinnedMeshRenderer with `m_Bones` gets a skin whose joints are
- *   the bones' nodes, in `m_Bones` order (the order of the vertices' bone
- *   indices), and whose inverse bind matrices are the mesh's `m_BindPose`;
- *   `JOINTS_0` and `WEIGHTS_0` from the mesh's bone weights. A renderer
+ *   the bones' nodes, in `m_Bones` order, and whose inverse bind matrices are
+ *   the mesh's `m_BindPose`; `JOINTS_0` and `WEIGHTS_0` from the mesh's bone
+ *   weights. A bone listed twice with equal bind poses is one joint, and a
+ *   vertex weighted to both gets the sum of the weights. A renderer
  *   without bones writes its mesh unskinned when the mesh has no bind poses;
  *   with bind poses (upstream finds the bones by `m_BoneNameHashes`, an
  *   optimized rig) it throws `UnsupportedError`.
@@ -241,10 +242,11 @@ export interface SceneToGltfOptions {
  * @throws {TypeError} when `root` is neither, or a clip is not an AnimationClip
  * @throws {UnsupportedError} when the root's Animator has an optimized
  *   hierarchy (`m_HasTransformHierarchy` false), a skin's bones are not one
- *   per bind pose or not nodes of the hierarchy, a skinned renderer has bind
- *   poses but no `m_Bones`, a skinned mesh lacks bone weights, a mesh
- *   has no positions or triangles or a layout glTF cannot take, or a humanoid
- *   clip is over 65536 samples long
+ *   per bind pose or not nodes of the hierarchy, a bone is listed twice with
+ *   different bind poses, a skinned renderer has bind poses but no
+ *   `m_Bones`, a skinned mesh lacks bone weights, a mesh has no positions or
+ *   triangles or a layout glTF cannot take, or a humanoid clip is over 65536
+ *   samples long
  * @throws {CorruptError} when a mesh's indices, bone indices or blend shapes
  *   point past its data, or the hierarchy or the root's ancestors have a cycle
  *   or the hierarchy is over 1024 levels deep

@@ -185,7 +185,10 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
     if (!meshObj) return;
     const mesh = scene.read<MeshData>(meshObj);
     const node = nodes[index]!;
-    let joints: number[] | undefined;
+    // The skin's joints, the first bone each is, and the joint of every bone.
+    const joints: number[] = [];
+    const firstBones: number[] = [];
+    let jointOf: number[] = [];
     if (smr && smr.m_Bones.length === 0 && mesh.m_BindPose.length > 0) {
       // Bone type 2 of ConvertMeshRenderer: the bones by m_BoneNameHashes, an optimized rig.
       throw new UnsupportedError(
@@ -203,28 +206,45 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
           `Mesh "${mesh.m_Name}": a glTF skin needs one bind pose per bone`,
         );
       }
-      joints = smr.m_Bones.map((bone, i) => {
+      jointOf = smr.m_Bones.map((bone, i) => {
         const transform = scene.tryGet(bone, skinned!, CLASS.Transform);
-        const joint = transform && byTransform.get(transform);
-        if (joint === undefined) {
+        const target = transform && byTransform.get(transform);
+        if (target === undefined) {
           throw new UnsupportedError(
             "SkinnedMeshRenderer bone",
             `bone ${i} (path id ${bone.m_PathID})`,
             "a glTF joint must be a node of the exported hierarchy",
           );
         }
+        // glTF lists a node once per skin, with one matrix; FBX, which upstream
+        // writes, takes a repeated bone as it is.
+        const joint = joints.indexOf(target);
+        if (joint < 0) {
+          firstBones.push(i);
+          return joints.push(target) - 1;
+        }
+        const first = firstBones[joint]!;
+        if (!samePose(mesh.m_BindPose[i]!, mesh.m_BindPose[first]!)) {
+          throw new UnsupportedError(
+            "SkinnedMeshRenderer bone",
+            `bone ${i} (path id ${bone.m_PathID})`,
+            `Transform "${nodes[target]!.name}" is bone ${first} too, with another bind pose; ` +
+              "a glTF joint has only one",
+          );
+        }
         return joint;
       });
     }
-    const written = writeMesh(gltf, mesh, joints?.length ?? 0);
+    const written = writeMesh(gltf, mesh, jointOf);
     meshes.set(index, written);
     node.mesh = written.index;
-    if (joints) {
+    if (joints.length > 0) {
       // convert * bindpose * convert, convert = Scale(-1, 1, 1) (ModelConverter.cs:483):
       // the elements of row 0 or column 0, not both, negated. glTF is column-major;
       // Unity's eRC are written row by row.
       const matrices = new Float32Array(joints.length * 16);
-      mesh.m_BindPose.forEach((m, i) => {
+      firstBones.forEach((bone, i) => {
+        const m = mesh.m_BindPose[bone]!;
         for (let c = 0; c < 4; c++) {
           for (let r = 0; r < 4; r++) {
             const value = m[`e${r}${c}` as keyof typeof m];
@@ -403,6 +423,11 @@ function humanoidChannels(
   });
 }
 
+/** Whether two bind poses are equal, element by element. */
+function samePose(a: MeshData["m_BindPose"][number], b: typeof a): boolean {
+  return (Object.keys(a) as (keyof typeof a)[]).every((key) => a[key] === b[key]);
+}
+
 /** A vector curve's keys split into one curve per component, each converted by `parts`. */
 function split<T>(keys: CurveKey<T>[], parts: (v: T) => number[]): ScalarKey[][] {
   const converted = keys.map((k) => ({
@@ -424,10 +449,11 @@ function split<T>(keys: CurveKey<T>[], parts: (v: T) => number[]): ScalarKey[][]
 /**
  * One mesh as a glTF mesh, converted as meshToGltf converts it: x of positions
  * and normals negated, the winding reversed, UV v as `1 - v`; `JOINTS_0` and
- * `WEIGHTS_0` when it is skinned to `bones` joints; a morph target per blend
- * shape channel, its last (full weight) frame.
+ * `WEIGHTS_0` when it is skinned, `jointOf` the skin's joint of each bone (empty
+ * when it is not); a morph target per blend shape channel, its last (full
+ * weight) frame.
  */
-function writeMesh(gltf: GltfWriter, mesh: MeshData, bones: number): WrittenMesh {
+function writeMesh(gltf: GltfWriter, mesh: MeshData, jointOf: number[]): WrittenMesh {
   const name = mesh.m_Name;
   const count = mesh.vertexCount;
   const stride = (values: Float32Array | undefined, allowed: number[], what: string) => {
@@ -486,7 +512,7 @@ function writeMesh(gltf: GltfWriter, mesh: MeshData, bones: number): WrittenMesh
     }
     attributes.TEXCOORD_0 = gltf.addAccessor({ data: uv, type: "VEC2", target: "ARRAY_BUFFER" });
   }
-  if (bones > 0) {
+  if (jointOf.length > 0) {
     if (!mesh.skin || mesh.skin.length !== count) {
       throw new UnsupportedError(
         "skinned mesh",
@@ -499,13 +525,20 @@ function writeMesh(gltf: GltfWriter, mesh: MeshData, bones: number): WrittenMesh
     mesh.skin.forEach((influence, v) => {
       for (let k = 0; k < 4; k++) {
         const bone = influence.boneIndex[k]!;
-        if (bone >= bones) {
+        const joint = jointOf[bone];
+        if (joint === undefined) {
           throw new CorruptError(
-            `Mesh "${name}" vertex ${v}: bone index ${bone} is past the ${bones} bones`,
+            `Mesh "${name}" vertex ${v}: bone index ${bone} is not one of the ${jointOf.length} bones`,
           );
         }
-        joints[v * 4 + k] = bone;
-        weights[v * 4 + k] = influence.weight[k]!;
+        const weight = influence.weight[k]!;
+        // glTF lets a vertex use a joint once: the weights of bones that share one add up.
+        let at = v * 4 + k;
+        for (let used = v * 4; used < at && weight !== 0; used++) {
+          if (weights[used] !== 0 && joints[used] === joint) at = used;
+        }
+        joints[at] = joint;
+        weights[at]! += weight;
       }
     });
     attributes.JOINTS_0 = gltf.addAccessor({ data: joints, type: "VEC4", target: "ARRAY_BUFFER" });
