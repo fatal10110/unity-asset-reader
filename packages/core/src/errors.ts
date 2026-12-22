@@ -89,3 +89,66 @@ export class ResourceNotFoundError extends Error {
     this.fileName = fileName;
   }
 }
+
+/** Where a {@link Failure} is: which item an API left out. */
+export interface FailureWhere {
+  /**
+   * The file: a bundle node's path (`"CAB-<hash>"`) or a loose file's name, as
+   * `Asset.file` has it, or the path on disk of a file that could not be
+   * opened. Absent when it is not known.
+   */
+  file?: string;
+  /**
+   * The containers the file came out of, outermost first and joined by `": "`
+   * as error messages have them (`"a.bundle"`, `"game.data: data.unity3d"`).
+   * Absent for a loose file, or when the API does not know them.
+   */
+  container?: string;
+  /** The object's path id. Absent when the item is a whole file. */
+  pathId?: bigint;
+  /**
+   * The part of the object, when the item is less than an object: what it is
+   * (`"submesh"`) and its index in the object's own list of them.
+   */
+  part?: { kind: string; index: number };
+}
+
+/** One item an API left out of its result, as {@link OnError} reports it. */
+export interface Failure {
+  where: FailureWhere;
+  /** The error the API throws for this item under `onError: "throw"`. */
+  error: Error;
+}
+
+/**
+ * What an API that reads many items does with one that fails (its `onError`
+ * option):
+ *
+ * - `"throw"`, always the default: throw the item's error;
+ * - `"skip"`: leave the item out and go on;
+ * - a function: leave the item out, call the function with the
+ *   {@link Failure}, and go on. It is called synchronously; what it throws
+ *   ends the call that ran it.
+ *
+ * A failure that is not one item's own throws whatever `onError` is.
+ */
+export type OnError = "throw" | "skip" | ((failure: Failure) => void);
+
+/**
+ * What to call with each failure under `onError`, or `undefined` when a
+ * failure throws. Internal: not exported from the package.
+ *
+ * @param api the function the option was given to, for the message
+ * @throws {TypeError} for a value that is no {@link OnError}
+ */
+export function failureReporter(
+  onError: OnError | undefined,
+  api: string,
+): ((failure: Failure) => void) | undefined {
+  if (onError === undefined || onError === "throw") return undefined;
+  if (onError === "skip") return () => {};
+  if (typeof onError === "function") return onError;
+  throw new TypeError(
+    `${api}: onError must be "throw", "skip" or a function, got ${String(onError)}`,
+  );
+}

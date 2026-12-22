@@ -11,10 +11,16 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { golden, loadFixture, type GoldenNode } from "../../../fixtures/helpers.js";
+import { decodeMesh } from "../src/classes/decodeMesh.js";
 import { readMesh, type Mesh, type MeshData } from "../src/classes/Mesh.js";
 import { atLeast } from "../src/classes/version.js";
 import { load, type Env } from "../src/env.js";
-import { CorruptError, ResourceNotFoundError, UnsupportedError } from "../src/errors.js";
+import {
+  CorruptError,
+  ResourceNotFoundError,
+  UnsupportedError,
+  type Failure,
+} from "../src/errors.js";
 import { BuildTarget } from "../src/serialized/BuildTarget.js";
 import { ClassID } from "../src/serialized/ClassID.js";
 import { ObjectReader } from "../src/serialized/ObjectReader.js";
@@ -775,6 +781,92 @@ test("indices: lines and points throw UnsupportedError, as upstream", () => {
   }
 });
 
+/** Four vertices, and submeshes of a triangle, a line, and a triangle from index 5 on. */
+const WITH_LINE: MeshInput = {
+  vertexCount: 4,
+  channels: [[0, 0, 0, 3]],
+  vertexData: bytesOf(...Array.from({ length: 12 }, (_, i): [string, number] => ["f32", i])),
+  indexBuffer: bytesOf(...[0, 1, 2, 0, 1, 2, 1, 3].map((i): [string, number] => ["u16", i])),
+  subMeshes: [
+    { firstByte: 0, indexCount: 3, topology: 0 },
+    { firstByte: 6, indexCount: 2, topology: 3 },
+    { firstByte: 10, indexCount: 3, topology: 0 },
+  ],
+};
+
+/** `decodeMesh` with a callback: the mesh and what was reported. */
+function decodeReported(input: MeshInput): { mesh: MeshData; failures: Failure[] } {
+  const failures: Failure[] = [];
+  const mesh = decodeMesh(handBuilt(input).reader, { onError: (f) => failures.push(f) });
+  return { mesh, failures };
+}
+
+test("decodeMesh: a line submesh among triangle ones throws by default", () => {
+  const { reader } = handBuilt(WITH_LINE);
+  const lines = (err: unknown): boolean =>
+    err instanceof UnsupportedError && err.kind === "mesh topology" && err.found === 3;
+  assert.throws(() => reader.read(), lines);
+  assert.throws(() => decodeMesh(reader), lines);
+  assert.throws(() => decodeMesh(reader, { onError: "throw" }), lines);
+});
+
+test("decodeMesh: with onError the line submesh is left out and reported", () => {
+  const { mesh, failures } = decodeReported(WITH_LINE);
+  assert.equal(mesh.vertexCount, 4);
+  assert.deepStrictEqual(mesh.vertices, Float32Array.from({ length: 12 }, (_, i) => i));
+  // Aligned with m_SubMeshes: the line's place is there, empty.
+  assert.equal(mesh.m_SubMeshes.length, 3);
+  assert.deepStrictEqual(mesh.indices, [
+    Uint32Array.of(0, 1, 2),
+    new Uint32Array(0),
+    Uint32Array.of(2, 1, 3),
+  ]);
+  assert.equal(failures.length, 1);
+  const { where, error } = failures[0]!;
+  const { reader } = handBuilt(WITH_LINE);
+  assert.deepStrictEqual(where, { pathId: reader.pathId, part: { kind: "submesh", index: 1 } });
+  // The very error the strict mode throws.
+  assert.throws(() => reader.read(), error);
+  assert.ok(error instanceof UnsupportedError);
+  assert.deepStrictEqual(decodeMesh(reader, { onError: "skip" }), mesh);
+});
+
+test("decodeMesh: a submesh with bad indices is left out too, reported in submesh order", () => {
+  const [triangle, line, last] = WITH_LINE.subMeshes!;
+  const input: MeshInput = {
+    ...WITH_LINE,
+    // An index past the vertices, a line, indices past the buffer, a good one.
+    subMeshes: [{ ...triangle!, baseVertex: 2 }, line!, { ...last!, firstByte: 12 }, last!],
+  };
+  assert.throws(() => handBuilt(input).reader.read(), UnsupportedError);
+  const { mesh, failures } = decodeReported(input);
+  assert.deepStrictEqual(mesh.indices.map((part) => part.length), [0, 0, 0, 3]);
+  assert.deepStrictEqual(
+    failures.map(({ where, error }) => [where.part?.index, error.constructor]),
+    [
+      [0, CorruptError],
+      [1, UnsupportedError],
+      [2, CorruptError],
+    ],
+  );
+  for (const i of [0, 2]) {
+    const { reader } = handBuilt({ ...input, subMeshes: [input.subMeshes![i]!] });
+    assert.throws(() => decodeMesh(reader), CorruptError);
+  }
+});
+
+test("decodeMesh: what is not one submesh's failure throws in every mode", () => {
+  const noVertices = handBuilt({ ...WITH_LINE, vertexData: new Uint8Array(4) }).reader;
+  assert.throws(() => decodeMesh(noVertices, { onError: "skip" }), CorruptError);
+  const { reader } = handBuilt(WITH_LINE);
+  const stop = new Error("stop");
+  const onError = (): void => {
+    throw stop;
+  };
+  assert.throws(() => decodeMesh(reader, { onError }), stop);
+  assert.throws(() => decodeMesh(reader, { onError: "ignore" as "skip" }), TypeError);
+});
+
 test("indices: a submesh past the index buffer throws CorruptError", () => {
   for (const subMesh of [
     { firstByte: 2, indexCount: 3, topology: 0 },
@@ -1105,6 +1197,12 @@ test("hostile counts: submeshes that each read the whole index buffer", () => {
       `topology ${topology}, baseVertex ${baseVertex}`,
     );
   }
+  // A limit over the whole mesh, not one submesh's own failure: `onError` does not skip it.
+  const { reader } = handBuilt(mesh(2000, 0, 0));
+  const onError = (): void => assert.fail("reported");
+  for (const mode of ["skip", onError] as const) {
+    assert.throws(() => decodeMesh(reader, { onError: mode }), CorruptError);
+  }
   // Submeshes may share a range.
   assert.equal(handBuilt(mesh(10, 0, 1)).reader.read<MeshData>().indices.length, 10);
 });
@@ -1208,6 +1306,26 @@ test("m_StreamData: the vertex data is read from the .resS it names", () => {
   assert.equal(mesh.m_VertexData.m_DataSize.length, 0);
   assert.deepStrictEqual(mesh.vertices, Float32Array.of(0, 0, 0, 0, 1, 0, 1, 0, 0));
   assert.deepStrictEqual(mesh.indices, [Uint32Array.of(0, 1, 2)]);
+  assert.deepStrictEqual(decodeMesh(meshOf(env), { onError: "skip" }), mesh);
+});
+
+test("decodeMesh: a mesh from load() is reported with its file", () => {
+  const { cab, resS } = streamedFixture();
+  const obj = meshOf(
+    load([
+      { name: cab.path, data: cab.data },
+      { name: "CAB-mesh.resS", data: resS },
+    ]),
+  );
+  // The one submesh's topology: after the name, the count, firstByte and indexCount.
+  cab.data[obj.byteStart + 8 + 4 + 8] = 5;
+  const failures: Failure[] = [];
+  const mesh = decodeMesh(obj, { onError: (f) => failures.push(f) });
+  assert.equal(mesh.vertices?.length, 9);
+  assert.deepStrictEqual(
+    failures.map((f) => f.where),
+    [{ file: cab.path, pathId: obj.pathId, part: { kind: "submesh", index: 0 } }],
+  );
 });
 
 test("m_StreamData: a .resS not loaded throws ResourceNotFoundError, unless no vertices", () => {

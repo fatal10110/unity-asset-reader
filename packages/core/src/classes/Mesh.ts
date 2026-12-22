@@ -2,7 +2,12 @@
 // Ported from AssetStudio/Classes/AnimationClip.cs (MIT, © Perfare / RazTools / Razviar)
 // Ported from AssetStudio/Math/Vector3.cs (MIT, © Perfare / RazTools / Razviar)
 
-import { CorruptError, ResourceNotFoundError, UnsupportedError } from "../errors.js";
+import {
+  CorruptError,
+  ResourceNotFoundError,
+  UnsupportedError,
+  type Failure,
+} from "../errors.js";
 import type { ObjectReader, Vector3 } from "../serialized/ObjectReader.js";
 import { baseName, type UnityVersion } from "../serialized/SerializedFile.js";
 import { readCount } from "../serialized/TypeTree.js";
@@ -200,7 +205,8 @@ export interface MeshData extends Mesh {
    * indices each, with strips and quads turned into triangle lists (strips
    * without their degenerate triangles). Each index is offset by its
    * submesh's `baseVertex`, so it points into `vertices` as it is; upstream's
-   * (AssetStudio's and UnityPy's) are not.
+   * (AssetStudio's and UnityPy's) are not. A submesh `decodeMesh` left out is
+   * empty here.
    */
   indices: Uint32Array[];
 }
@@ -400,6 +406,8 @@ function readBool(reader: ObjectReader): boolean {
  * @param reader the object's reader
  * @param resources how to read resource files for it; `undefined` for a reader
  *   not built by `load()`
+ * @param report called for each submesh that cannot be decoded, which is then
+ *   left empty in `indices`; without it, the first one throws
  * @throws {ResourceNotFoundError} when the vertex data is in a resource file
  *   that is not loaded, or there are no `resources` to look in
  * @throws {UnsupportedError} for a channel in a vertex format Unity does not
@@ -417,6 +425,7 @@ function readBool(reader: ObjectReader): boolean {
 export function readMeshData(
   reader: ObjectReader,
   resources: ResourceReader | undefined,
+  report?: (failure: Failure) => void,
 ): MeshData {
   const mesh = readMesh(reader);
   let vertexBytes = mesh.m_VertexData.m_DataSize;
@@ -430,7 +439,15 @@ export function readMeshData(
   const decoded = new Decoder(mesh, reader);
   decoded.readVertexStreams(vertexBytes);
   decoded.decompress();
-  const indices = decoded.triangles();
+  const failed = new Map<number, Error>();
+  const indices = decoded.triangles(report && failed);
+  if (report) {
+    const file = reader.fileName ? { file: reader.fileName } : {};
+    for (const index of [...failed.keys()].sort((a, b) => a - b)) {
+      const where = { ...file, pathId: reader.pathId, part: { kind: "submesh", index } };
+      report({ where, error: failed.get(index)! });
+    }
+  }
   const { vertexCount, vertices, normals, tangents, colors, uv, skin } = decoded;
   // Keys in a fixed order, the attributes a mesh lacks left out.
   return {
@@ -891,22 +908,39 @@ class Decoder {
    * quads split along their first diagonal. Unlike upstream's, each index is
    * offset by its submesh's `baseVertex`, and must point at a vertex.
    *
+   * @param failed takes the error of each submesh that cannot be decoded, by
+   *   index, and the submesh is empty in the result; without it, the first
+   *   such error is thrown
    * @throws {CorruptError} for an index past the mesh's vertices, a submesh
    * past the index buffer, and submeshes that together read more than
    * `MAX_SHARED_INDICES` indices beyond the buffer's length.
    */
-  triangles(): Uint32Array[] {
+  triangles(failed?: Map<number, Error>): Uint32Array[] {
     const subMeshes = this.mesh.m_SubMeshes;
+    const attempt = <T>(i: number, read: () => T, left: T): T => {
+      if (failed?.has(i)) return left;
+      try {
+        return read();
+      } catch (error) {
+        if (!failed) throw error;
+        failed.set(i, error as Error);
+        return left;
+      }
+    };
     // Before any triangle is made: the sum can be far above what the file holds.
     let total = 0;
-    subMeshes.forEach((subMesh, i) => (total += this.indexRange(subMesh, i).reads));
+    subMeshes.forEach((subMesh, i) => {
+      total += attempt(i, () => this.indexRange(subMesh, i).reads, 0);
+    });
     if (total > this.indexBuffer.length + MAX_SHARED_INDICES) {
       throw new CorruptError(
         `${this.owner}: ${subMeshes.length} submeshes read ${total} indices from an index buffer ` +
           `of ${this.indexBuffer.length}`,
       );
     }
-    return subMeshes.map((subMesh, i) => this.offsetTriangles(subMesh, i));
+    return subMeshes.map((subMesh, i) =>
+      attempt(i, () => this.offsetTriangles(subMesh, i), new Uint32Array(0)),
+    );
   }
 
   /**

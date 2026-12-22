@@ -95,14 +95,16 @@ export function meshToObj(mesh: MeshData): string {
   // `indexCount` of a strip (to the triangles kept) and of quads (to
   // `indexCount / 2 * 3`); `MeshData` keeps Unity's, so it is redone here. A
   // triangle list whose count is not a multiple of 3 leaves its last
-  // triangle to the next submesh, as upstream's does.
+  // triangle to the next submesh, as upstream's does. A submesh `decodeMesh`
+  // left out has no triangles (upstream has no such mesh), so it takes none.
   const indices = flatten(mesh.indices);
   let sum = 0;
   mesh.m_SubMeshes.forEach((subMesh, i) => {
     out.push(`g ${name}_${i}${EOL}`);
     const { indexCount, topology } = subMesh;
+    const decoded = mesh.indices[i]?.length ?? 0;
     let taken = indexCount;
-    if (topology === GfxPrimitiveType.TriangleStrip) taken = mesh.indices[i]?.length ?? 0;
+    if (topology === GfxPrimitiveType.TriangleStrip || decoded === 0) taken = decoded;
     else if (topology === GfxPrimitiveType.Quads) taken = Math.floor(indexCount / 2) * 3;
     const end = sum + Math.floor(taken / 3);
     if (end * 3 > indices.length) {

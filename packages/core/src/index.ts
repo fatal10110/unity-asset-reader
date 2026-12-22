@@ -39,6 +39,7 @@ export type {
 } from "./open.js";
 export type { Asset, AssetDataMap, AssetType, KnownAssetType } from "./asset.js";
 export { CorruptError, ResourceNotFoundError, UnsupportedError } from "./errors.js";
+export type { Failure, FailureWhere, OnError } from "./errors.js";
 export { BinaryReader, type Endian } from "./io/BinaryReader.js";
 export { BuildTarget } from "./serialized/BuildTarget.js";
 export { SerializedFileFormatVersion } from "./serialized/FormatVersion.js";
@@ -308,6 +309,8 @@ export type {
   Vector4,
   VertexData,
 } from "./classes/Sprite.js";
+export { decodeMesh } from "./classes/decodeMesh.js";
+export type { DecodeMeshOptions } from "./classes/decodeMesh.js";
 export { GfxPrimitiveType, readMesh } from "./classes/Mesh.js";
 export type {
   CompressedMesh,

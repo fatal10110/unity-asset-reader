@@ -40,6 +40,13 @@ versioning policy below explains when they ship in a minor version.
 
 ### 2.1.0 - Unreleased
 
+- **`decodeMesh(reader, { onError })`** (#399) reads a `Mesh` as `obj.read()` does, but can leave
+  out a submesh it cannot decode (lines, points, indices out of range) instead of failing the
+  whole mesh. The submesh left out is empty in `indices`, which stays aligned with `m_SubMeshes`.
+  `obj.read()` and `asset.data` still throw.
+- **`OnError`, `Failure`, `FailureWhere`** (#399): the types of the `onError` option every API with
+  partial results takes: `"throw"` (the default), `"skip"`, or a function called with
+  `{ where, error }` for each item left out.
 - **`load()` and `open()` take `maxDecompressedBytes`** (#374), the most bytes one input may unpack
   to, over all its gzip layers and nested bundles. Pass a low one for files you do not trust. An
   input over it throws an `UnsupportedError` (`kind` `"decompressed size"`) before the bytes are
@@ -611,6 +618,12 @@ First release. Peer: `unity-asset-reader@^1`.
   parts and picks up `.resS`/`.resource` sidecars.
 
 ## unity-asset-reader-mesh
+
+### 2.0.1 - Unreleased
+
+- **`meshToObj()` writes a mesh with a submesh left out** by core's `decodeMesh` (#399): that
+  submesh is an empty `g` group and the others keep their own faces. The output for every other
+  mesh is unchanged.
 
 ### 2.0.0 - 2026-11-26
 
