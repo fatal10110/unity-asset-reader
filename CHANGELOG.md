@@ -695,6 +695,17 @@ First release. Peer: `unity-asset-reader@^1`.
 
 ## unity-asset-reader-shader
 
+### 2.0.1 - Unreleased
+
+- **A damaged Vulkan program no longer hangs, exhausts memory or throws a `RangeError`** (#377).
+  Its text is a `// disassembly error ...` line, as for any program that cannot be disassembled,
+  without a large allocation, for:
+  - a stage whose SMOL-V header gives a decoded size over 8 times its encoded bytes, more than any
+    stage decodes to;
+  - types nested more than 1024 deep;
+  - instructions that print more than 1,048,576 characters plus 64 per byte of the stage's SPIR-V,
+    such as structs that each hold the one before twice.
+
 ### 2.0.0 - 2026-11-26
 
 - **Breaking: peer** `unity-asset-reader@^2`. Core 2.0.0 is a breaking release, so the

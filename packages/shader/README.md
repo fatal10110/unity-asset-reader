@@ -145,6 +145,10 @@ The parameters of `m_PlayerSubPrograms` variants are not written (see
 - `UnsupportedError`: the cases in [Limitations](#limitations).
 - `CorruptError` when a platform's part of the blob does not decompress to its size, or a
   program's entry or bytes run past it.
+- A Vulkan program that cannot be disassembled throws nothing: its text is a
+  `// disassembly error <message>` line, as in AssetStudio. That includes one that would expand
+  beyond any real program: a decoded size over 8 times the encoded bytes, types nested more than
+  1024 deep, or more than 1,048,576 characters plus 64 per byte of SPIR-V.
 - Anything `obj.read()` throws for the shader, before `shaderToText` is called.
 
 ## How it is tested

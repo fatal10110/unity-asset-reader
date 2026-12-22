@@ -20,7 +20,13 @@ import {
   type Shader,
 } from "unity-asset-reader";
 import { decodeUtf8, DisassemblyError, StreamReader } from "./net.js";
-import { decodedBufferSize, decodeSmolv, decodeSmolvV1 } from "./smolv.js";
+import {
+  decodedBufferSize,
+  decodeSmolv,
+  decodeSmolvV1,
+  HEADER_SIZE,
+  MAX_EXPANSION,
+} from "./smolv.js";
 import { disassemble } from "./spirv.js";
 
 /** AssetStudio's `ShaderCompilerPlatform`, the values of `Shader.platforms`. */
@@ -511,7 +517,9 @@ function snippetText(reader: StreamReader, offset: number, size: number): string
  * @returns the SPIR-V module
  * @throws {DisassemblyError} with AssetStudio's message where the stage does
  *   not decode: "Invalid SMOL-V shader header" for a stream shorter than a
- *   header, "Unable to decode SMOL-V shader" for a failed decode
+ *   header, "Unable to decode SMOL-V shader" for a failed decode, or for a
+ *   decoded size more than `MAX_EXPANSION` times the stage's bytes, to which
+ *   no stage decodes
  */
 export function stageWords(code: Uint8Array, offset: number, size: number): Uint8Array {
   if (offset < 0) {
@@ -523,6 +531,12 @@ export function stageWords(code: Uint8Array, offset: number, size: number): Uint
   const decodedSize = decodedBufferSize(reader);
   if (decodedSize === 0) throw new DisassemblyError("Invalid SMOL-V shader header");
   if (decodedSize < 0) throw new DisassemblyError("Arithmetic operation resulted in an overflow.");
+  // Before the output is allocated: `size` may run past the code, and upstream
+  // reads the whole header whatever `size` is.
+  const encodedSize = Math.max(HEADER_SIZE, Math.min(size, code.length - offset));
+  if (decodedSize > MAX_EXPANSION * encodedSize) {
+    throw new DisassemblyError("Unable to decode SMOL-V shader");
+  }
   // A header is there (decodedSize is not 0): byte 7 is the encoding version.
   if (code[offset + 7] !== 0) {
     const words = decodeSmolvV1(code.subarray(offset, offset + size));

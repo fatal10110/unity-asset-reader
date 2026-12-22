@@ -17,7 +17,16 @@ import { DisassemblyError, StreamReader } from "./net.js";
 const SPIRV_MAGIC = 0x07230203;
 
 /** Six `uint` header words: magic, version, generator, bound, schema, decoded size. */
-const HEADER_SIZE = 24;
+export const HEADER_SIZE = 24;
+
+/**
+ * The most bytes of SPIR-V a byte of SMOL-V decodes to, in either encoding
+ * version. The densest encoding is version 1's run of member decorations: two
+ * bytes, the member and its decoration, for an instruction of four words. A
+ * varint gives one word for a byte or more, a swizzle at most nine words for
+ * six bytes, and the header 20 bytes for 24.
+ */
+export const MAX_EXPANSION = 8;
 
 /** .NET's message when a fixed-size `MemoryStream` is written past its end. */
 const NOT_EXPANDABLE = "Memory stream is not expandable.";
@@ -162,7 +171,7 @@ class FixedWriter {
  *   decode to exactly `decodedSize` bytes
  * @throws {DisassemblyError} where upstream's reads or writes throw: a header
  *   or swizzle byte past the end of the stream, a decoded word past the end
- *   of `output`
+ *   of `output`, an instruction that starts at or past the end of the stream
  */
 export function decodeSmolv(input: StreamReader, inputSize: number, output: Uint8Array): boolean {
   if (input.length < HEADER_SIZE) return false;
@@ -180,6 +189,9 @@ export function decodeSmolv(input: StreamReader, inputSize: number, output: Uint
   let prevResult = 0;
   let prevDecorate = 0;
   while (input.position < inputEnd) {
+    // The module's size runs past the stream. Upstream goes on, every varint a
+    // 0, and so writes one made-up OpDecorate after another until this throws.
+    if (input.position >= input.length) throw new DisassemblyError(NOT_EXPANDABLE);
     const [length, decoded] = readLengthOp(input);
     let op = decoded;
     const wasSwizzle = op === Op.VectorShuffleCompact;

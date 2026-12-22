@@ -13,7 +13,9 @@
 // (enum names, anonymous types, `List<T>`) is formatted as .NET 8 does.
 // Every exception the C# throws on a bad module is thrown here as a
 // DisassemblyError with the message .NET 8 gives it, as AssetStudio writes
-// that message into the text.
+// that message into the text. The limits on nested types and on the text's
+// length are this port's own (#377): upstream overflows its stack or runs out
+// of memory there.
 
 import { formatSingle } from "unity-asset-reader";
 
@@ -114,51 +116,111 @@ function cast(t: SpvType | null, to: string, ...kinds: SpvType["kind"][]): SpvTy
   );
 }
 
+/**
+ * The most characters the instructions of a module may print: a fixed part,
+ * and a multiple of the module's bytes. A type is written out in full wherever
+ * it is used, so a few hundred bytes of nested structs can print gigabytes.
+ */
+// ponytail: the fixtures' stages print 5 characters a byte at most; raise it if a real one is refused.
+const textLimit = (moduleBytes: number): number => 1024 * 1024 + 64 * moduleBytes;
+
+/** How many types may nest, pointers and arrays included. */
+// ponytail: four times the 255 nested structs SPIRV-Tools' validator allows (max_struct_depth), as
+// pointers and arrays count here too; a deeper type needs typeText without recursion.
+const MAX_TYPE_DEPTH = 1024;
+
+/** Upstream's `StringBuilder`, a line at a time, with a limit on what it takes in all. */
+class LineBuilder {
+  private line = "";
+  private used = 0;
+
+  /** @param limit the most characters all lines together may have */
+  constructor(private readonly limit: number) {}
+
+  append(text: string): void {
+    this.used += text.length;
+    if (this.used > this.limit) {
+      throw new DisassemblyError(
+        `The module's instructions print more than ${this.limit} characters, ` +
+          "the limit for its size.",
+      );
+    }
+    this.line += text;
+  }
+
+  /** The line so far; the next one starts empty. */
+  take(): string {
+    const line = this.line;
+    this.line = "";
+    return line;
+  }
+}
+
 /** `Type.ToString(StringBuilder)`; a `null` type fails as C# does. */
-function typeText(t: SpvType | null): string {
+function typeText(t: SpvType | null, out: LineBuilder, depth = 1): void {
   if (t === null) throw new DisassemblyError(NULL_REFERENCE);
+  if (depth > MAX_TYPE_DEPTH) {
+    throw new DisassemblyError(`A type nests more than ${MAX_TYPE_DEPTH} types deep.`);
+  }
   switch (t.kind) {
     case "void":
     case "bool":
     case "sampler":
-      return t.kind;
+      out.append(t.kind);
+      break;
     case "opaque":
     case "function":
     case "runtimeArray":
-      return "";
+      break;
     case "int":
-      return `${t.signed ? "i" : "u"}${t.width}`;
+      out.append(`${t.signed ? "i" : "u"}${t.width}`);
+      break;
     case "float":
-      return `f${t.width}`;
+      out.append(`f${t.width}`);
+      break;
     case "vector":
-      return `${typeText(t.component)}_${t.count}`;
+      typeText(t.component, out, depth + 1);
+      out.append(`_${t.count}`);
+      break;
     case "matrix": {
       // StringBuilder.Append(object): nothing for null, else the column's
       // ToString(), an interpolation that writes a null component as nothing.
-      const column = t.column?.kind === "vector" ? t.column : null;
-      const text = column
-        ? `${column.component ? typeText(column.component) : ""}_${column.count}`
-        : "";
-      return `${text}x${t.count}`;
+      if (t.column?.kind === "vector") {
+        if (t.column.component) typeText(t.column.component, out, depth + 2);
+        out.append(`_${t.column.count}`);
+      }
+      out.append(`x${t.count}`);
+      break;
     }
     case "image": {
       const access = ["read_only ", "write_only ", "read_write "][t.access] ?? "";
       const dim = ["1D", "2D", "3D", "Cube"][t.dim] ?? "";
-      return `${access}Texture${dim}${t.multisampled ? "MS" : ""}${t.arrayed ? "Array" : ""}`;
+      out.append(`${access}Texture${dim}${t.multisampled ? "MS" : ""}${t.arrayed ? "Array" : ""}`);
+      break;
     }
     case "sampledImage":
-      return `${typeText(t.image)}Sampled`;
+      typeText(t.image, out, depth + 1);
+      out.append("Sampled");
+      break;
     case "array":
-      return `${typeText(t.element)}[${t.count}]`;
-    case "struct": {
-      const members = t.members.map((m, i) => {
+      typeText(t.element, out, depth + 1);
+      out.append(`[${t.count}]`);
+      break;
+    case "struct":
+      out.append("struct {");
+      t.members.forEach((m, i) => {
+        if (i > 0) out.append(" ");
+        typeText(m, out, depth + 1);
         const name = t.names[i]!;
-        return typeText(m) + (name ? ` ${name}` : "") + ";";
+        out.append((name ? ` ${name}` : "") + ";");
       });
-      return `struct {${members.join(" ")}}`;
-    }
+      out.append("}");
+      break;
     case "pointer":
-      return `${enumToString(ENUMS.StorageClass!, t.storage)} ${t.type ? typeText(t.type) : ""}*`;
+      out.append(`${enumToString(ENUMS.StorageClass!, t.storage)} `);
+      if (t.type) typeText(t.type, out, depth + 1);
+      out.append("*");
+      break;
   }
 }
 
@@ -228,7 +290,7 @@ interface Parsed {
   codes: readonly OperandCode[];
   operands: { value: Value; code: OperandCode }[];
   resultType: SpvType | null;
-  /** From `OpName`. */
+  /** From `OpName`; null for a name of whitespace only, which upstream does not print. */
   debugName: string | null;
   /** A constant's value (`OpConstant`, `OpSpecConstant`). */
   value: Value;
@@ -495,7 +557,9 @@ function resolve(instructions: Parsed[]): void {
       t.names[member] = name;
     } else if (p.name === "OpName") {
       const target = get(word(p.words, 1));
-      target.debugName = operand(p, 1).value as string;
+      const name = operand(p, 1).value as string;
+      // Checked here, once: a long name may be used by every instruction.
+      target.debugName = isNullOrWhiteSpace(name) ? null : name;
     }
   }
   for (const p of instructions) {
@@ -721,9 +785,9 @@ const WHITESPACE = new Set([
   0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000,
 ]);
 
-/** `!string.IsNullOrWhiteSpace(name)`. */
-const hasName = (name: string | null): name is string =>
-  name !== null && [...name].some((c) => !WHITESPACE.has(c.charCodeAt(0)));
+/** `string.IsNullOrWhiteSpace(name)`. */
+const isNullOrWhiteSpace = (name: string): boolean =>
+  [...name].every((c) => WHITESPACE.has(c.charCodeAt(0)));
 
 /** `PrintOperandValue`, with names and types shown. */
 function operandText(value: Value): string {
@@ -734,8 +798,7 @@ function operandText(value: Value): string {
   if (value instanceof Text) return value.text;
   if (value instanceof FloatConstant) return formatSingle(value.value);
   if (value instanceof Ref) {
-    const name = value.target?.debugName ?? null;
-    return hasName(name) ? name : `%${value.id}`;
+    return value.target?.debugName ?? `%${value.id}`;
   }
   if (value instanceof BitEnumValue) {
     return value.bits
@@ -761,24 +824,24 @@ function operandText(value: Value): string {
 }
 
 /** `PrintInstruction`. */
-function instructionText(p: Parsed): string {
+function instructionText(p: Parsed, out: LineBuilder): string {
   if (p.operands.length === 0) return p.name;
-  let out = "";
   let current = 0;
   if (p.codes[current] === "T") {
-    out += typeText(p.resultType) + " ";
+    typeText(p.resultType, out);
+    out.append(" ");
     ++current;
   }
   if (current < p.operands.length && p.codes[current] === "R") {
-    out += hasName(p.debugName) ? p.debugName : operandText(p.operands[current]!.value);
-    out += " = ";
+    out.append(p.debugName ?? operandText(p.operands[current]!.value));
+    out.append(" = ");
     ++current;
   }
-  out += p.name + " ";
+  out.append(p.name + " ");
   for (; current < p.operands.length; ++current) {
-    out += operandText(p.operands[current]!.value) + " ";
+    out.append(operandText(p.operands[current]!.value) + " ");
   }
-  return out;
+  return out.take();
 }
 
 /**
@@ -788,16 +851,19 @@ function instructionText(p: Parsed): string {
  * (at most 50 characters in).
  *
  * @param bytes the module
- * @throws {DisassemblyError} wherever upstream throws, with .NET's message
+ * @throws {DisassemblyError} wherever upstream throws, with .NET's message;
+ *   and, where upstream has no limit, for a type nested more than 1024 deep or
+ *   instructions that print over 1,048,576 characters plus 64 per module byte
  */
 export function disassemble(bytes: Uint8Array): string {
   const module = readModule(bytes);
+  const builder = new LineBuilder(textLimit(bytes.length));
   // AppendLine on Windows, where AssetStudio runs: "\r\n".
   const nl = "\r\n";
   const lines = [
     `; SPIR-V${nl}; Version: ${module.version}${nl}; Generator: ${module.generator}${nl}` +
       `; Bound: ${module.bound}${nl}; Schema: ${module.schema}${nl}`,
-    ...module.instructions.map(instructionText),
+    ...module.instructions.map((p) => instructionText(p, builder)),
   ];
   let longest = 0;
   for (const line of lines) {
