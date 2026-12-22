@@ -225,7 +225,10 @@ or any browser `unity-asset-reader` runs in.
   output is tested against AssetStudio's own `.shader` files, and Unity 6 shaders, several
   keyword variants per stage included, against its converter's text, extended for Unity 6 variants.
 - [CSspv](https://github.com/Anteru/csspv) (BSD-2-Clause, © 2017 Matthäus G. Chajdas): the SPIR-V
-  disassembler is hand-ported from it, as AssetStudio vendors it in `AssetStudio.Utility/CSspv/`.
+  disassembler is hand-ported from it, as AssetStudio vendors it in `AssetStudio.Utility/CSspv/`,
+  except its tables of SPIR-V instructions and operands (`src/grammar.ts`), which
+  [`scripts/make-spirv-grammar.py`](https://github.com/fatal10110/unity-asset-reader/blob/main/scripts/make-spirv-grammar.py)
+  generates from CSspv's own generated grammar. They are the only generated part of this package.
 - [smol-v](https://github.com/aras-p/smol-v) (MIT or public domain, © 2016-2018 Aras Pranckevicius): the
   SMOL-V format AssetStudio's decoder reads; the decoder of its newer encoding (Unity 2020.3 and
   later) is hand-ported from smol-v's `source/smolv.cpp`, which is also the oracle of its goldens.

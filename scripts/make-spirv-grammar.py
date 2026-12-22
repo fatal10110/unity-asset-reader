@@ -20,6 +20,9 @@ ascending value order; the script checks).
 Usage:
   python3 scripts/make-spirv-grammar.py --source <assetstudio clone>          # write
   python3 scripts/make-spirv-grammar.py --source <assetstudio clone> --check  # compare
+
+scripts/tests/spirv-grammar.test.mjs (`npm run test:scripts`) runs the comparison where there is
+a clone.
 """
 import argparse
 import pathlib
