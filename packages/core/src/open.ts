@@ -107,8 +107,10 @@ declare const fetch: ((input: string | RequestLike) => Promise<ResponseLike>) | 
  * @param options a `fetch` of your own and {@link LoadOptions} passed to `load()`
  * @returns the `Env` that `load()` returns for the files
  * @throws {Error} when a response is not OK (its status outside 200-299),
- *   naming the URL and the status; and a `fetch` `TypeError`, its message
- *   prefixed with the URL (other fetch errors are rethrown untouched)
+ *   naming the URL and the status; and a `TypeError` from `fetch` or from
+ *   reading the response's body (a dropped connection), its message prefixed
+ *   with the URL and the original as `cause` (aborts, timeouts and other errors
+ *   are rethrown untouched)
  * @throws {TypeError} when a source is none of the above, or a URL is given
  *   and there is neither `options.fetch` nor a global `fetch`; both whatever
  *   `options.onError` is, as for any bad argument `load()` refuses. `onError`
@@ -254,23 +256,30 @@ async function fetched(
   try {
     response = await fetchFn(input);
   } catch (error) {
-    // Wrap only a `TypeError`: a DOMException (`AbortError`, `TimeoutError`)
-    // has a getter-only `message`, so assigning to it throws in strict mode
-    // and silently does nothing in sloppy mode. Aborts, timeouts and callers'
-    // own error classes are rethrown untouched.
-    if (error instanceof TypeError) {
-      const wrapped = new TypeError(`${href}: ${error.message}`);
-      Object.defineProperty(wrapped, "cause", {
-        value: error,
-        enumerable: false,
-        writable: true,
-        configurable: true,
-      });
-      throw wrapped;
-    }
-    throw error;
+    throw namingUrl(error, href);
   }
   return fromResponse(response, url, href);
+}
+
+/**
+ * What to throw for an `error` of `fetch` or of reading a body: a `TypeError`
+ * that names the URL, with the original as `cause`, or `error` itself.
+ */
+function namingUrl(error: unknown, href: string): unknown {
+  // Wrap only a `TypeError`: a DOMException (`AbortError`, `TimeoutError`)
+  // has a getter-only `message`, so assigning to it throws in strict mode
+  // and silently does nothing in sloppy mode. Aborts, timeouts and callers'
+  // own error classes are rethrown untouched. A `Response` made by hand has no
+  // URL to name.
+  if (!(error instanceof TypeError) || !href) return error;
+  const wrapped = new TypeError(`${href}: ${error.message}`);
+  Object.defineProperty(wrapped, "cause", {
+    value: error,
+    enumerable: false,
+    writable: true,
+    configurable: true,
+  });
+  return wrapped;
 }
 
 /**
@@ -279,13 +288,20 @@ async function fetched(
  * @param url where the file's name comes from
  * @param href what an error names; the response's own `url` by default
  * @throws {Error} when the response is not OK
+ * @throws what reading the body throws, a `TypeError` naming `href`
  */
 async function fromResponse(response: ResponseLike, url: string, href = url): Promise<LoadSource> {
   if (!response.ok) {
     const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ""}`;
     throw new Error(`${href || "response"}: HTTP ${status}`);
   }
-  return named(fileName(url), new Uint8Array(await response.arrayBuffer()));
+  let body: ArrayBuffer;
+  try {
+    body = await response.arrayBuffer();
+  } catch (error) {
+    throw namingUrl(error, href);
+  }
+  return named(fileName(url), new Uint8Array(body));
 }
 
 /** `{ name, data }`, leaving an empty or missing name to `load()`'s default. */
