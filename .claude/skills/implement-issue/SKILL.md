@@ -100,7 +100,7 @@ Closes #<N>
 | <bullet, verbatim> | `tests/<file>.test.ts` › "<test name>" |
 
 ## Verification
-build ✅ · test ✅ (<n> passed) · check:browser ✅ · no-C# guard ✅
+build ✅ · test ✅ (<n> passed) · check:browser ✅ · check:types ✅ · no-C# guard ✅
 
 ## Reference
 Ported from: <AssetStudio files>. Differences from upstream: <none | list>

@@ -73,7 +73,7 @@ The full list with reasons is in the rules doc; these cannot be undone after the
 ## 4. Commands
 
 - All, from the repo root: `npm ci && npm run verify` (build every package, test,
-  `check:browser`, no-C# guard; about a minute).
+  `check:browser`, `check:types`, no-C# guard; about a minute).
 - One package: `npm run build -w unity-asset-reader`, `npm test -w unity-asset-reader-texture`.
   One file: `npx tsx --test <file>`.
 - Decoder WASM (`build:wasm` needs Docker; only when C++ or bindings changed):
