@@ -50,6 +50,16 @@ const MAX_PROPS_BYTE = 224;
 const LZMA1_MAX_PROPS_BYTE = 0x7f;
 
 /**
+ * Largest dictionary size accepted. `lzma1` reads the field as a signed 32-bit
+ * number, so from 0x80000000 up it is negative there and every match fails as
+ * "corrupted input".
+ */
+const MAX_DICTIONARY_SIZE = 0x7fffffff;
+
+/** Smallest dictionary LZMA decoders use, whatever the properties say. */
+const MIN_DICTIONARY_SIZE = 4096;
+
+/**
  * Decompress one LZMA1 bit stream into exactly `uncompressedSize` bytes.
  *
  * @param props5 the 5 LZMA property bytes, as they sit in the bundle
@@ -60,7 +70,8 @@ const LZMA1_MAX_PROPS_BYTE = 0x7f;
  *   stream is malformed or truncated, or it does not expand to exactly
  *   `uncompressedSize` bytes
  * @throws {UnsupportedError} when the properties are legal but use a packed
- *   byte `lzma1` decodes incorrectly (0x80 and up)
+ *   byte `lzma1` decodes incorrectly (0x80 and up), or a dictionary size above
+ *   0x7fffffff
  */
 export function lzmaDecompress(
   props5: Uint8Array,
@@ -96,12 +107,27 @@ export function lzmaDecompress(
     );
   }
 
+  const dictionarySize = new DataView(props5.buffer, props5.byteOffset).getUint32(1, true);
+  if (dictionarySize > MAX_DICTIONARY_SIZE) {
+    throw new UnsupportedError(
+      "LZMA dictionary size",
+      dictionarySize,
+      `above the ${MAX_DICTIONARY_SIZE} byte limit of the bundled decoder`,
+    );
+  }
+
   // lzma1 takes one contiguous `.lzma` container, so the bit stream is copied
   // once behind a synthesized 13-byte header. That copy is the reason R7 says
   // subarray on the read path - there is nowhere else to spend it here.
   const container = new Uint8Array(HEADER_SIZE + data.length);
   container.set(props5);
-  new DataView(container.buffer).setBigUint64(PROPS_SIZE, BigInt(uncompressedSize), true);
+  const header = new DataView(container.buffer);
+  // lzma1 allocates the dictionary as declared, up to 2 GiB for a stream of a
+  // few bytes. A match cannot reach back further than the output is long, so a
+  // dictionary of the output's size decodes the same bytes (#374).
+  const needed = Math.max(uncompressedSize, MIN_DICTIONARY_SIZE);
+  header.setUint32(1, Math.min(dictionarySize, needed), true);
+  header.setBigUint64(PROPS_SIZE, BigInt(uncompressedSize), true);
   container.set(data, HEADER_SIZE);
 
   let out: Uint8Array;

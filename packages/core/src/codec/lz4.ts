@@ -12,6 +12,27 @@ const MIN_MATCH = 4;
 const NIBBLE_MAX = 0xf;
 
 /**
+ * Most output bytes one input byte can stand for: a length continuation byte
+ * adds up to 255. A literal is 1 byte for 1, and a token with its two offset
+ * bytes yields at most 19.
+ */
+const MAX_EXPANSION = 255;
+
+/**
+ * Refuse a declared output size no LZ4 block of `compressedSize` bytes can
+ * expand to, before anything of that size is allocated (#374).
+ *
+ * @throws {CorruptError} naming both sizes
+ */
+export function checkLz4Size(compressedSize: number, uncompressedSize: number): void {
+  if (uncompressedSize > compressedSize * MAX_EXPANSION) {
+    throw new CorruptError(
+      `LZ4 block of ${compressedSize} bytes cannot expand to ${uncompressedSize} bytes`,
+    );
+  }
+}
+
+/**
  * Decompress one LZ4 block into a buffer of exactly `uncompressedSize` bytes.
  *
  * This is the raw block format, not the LZ4 frame format: there is no magic
@@ -24,7 +45,8 @@ const NIBBLE_MAX = 0xf;
  * @param uncompressedSize size the block is expected to expand to, from the caller's header
  * @returns a new `Uint8Array` of exactly `uncompressedSize` bytes
  * @throws {CorruptError} when the block is truncated, references data before
- * the start of the output, or does not expand to `uncompressedSize`
+ * the start of the output, or does not expand to `uncompressedSize`; a size
+ * above 255 times the block is refused before it is allocated
  */
 export function decompressLz4(src: Uint8Array, uncompressedSize: number): Uint8Array {
   // A size out of this range comes from a corrupt header, so it has to leave as
@@ -35,6 +57,7 @@ export function decompressLz4(src: Uint8Array, uncompressedSize: number): Uint8A
   if (!Number.isSafeInteger(uncompressedSize) || uncompressedSize < 0) {
     throw new CorruptError(`LZ4 uncompressed size ${uncompressedSize} is not a byte count`);
   }
+  checkLz4Size(src.length, uncompressedSize);
 
   const dst = new Uint8Array(uncompressedSize);
   let srcPos = 0;
