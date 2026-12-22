@@ -71,6 +71,9 @@ versioning policy below explains when they ship in a minor version.
   - An `AssetBundle` object that cannot be read is left out too (#433), instead of making
     `env.get()` and `asset.path` throw for the assets of every file. They work without the paths it
     lists, and `env.errors` lists the object with its `pathId`.
+- **`GltfWriter` writes textures and materials** (#402): `addTexture()` embeds a PNG file and
+  `addMaterial()` takes a `GltfMaterial`, which a `GltfPrimitive`'s `material` refers to. Both are
+  [internal exports](packages/core/README.md#internal-exports), for the feature packages.
 - **A `.resS` or `.resource` input that starts like a gzip or zip file loads** (#383). `load()` and
   `open()` refused it because of two or four bytes that are asset data. So `open()` no longer
   unwraps gzip from a file with such a name; one named `.resS.gz` still is unwrapped.
