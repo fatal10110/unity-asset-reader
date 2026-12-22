@@ -17,7 +17,7 @@ import {
 } from "./bundle/detect.js";
 import { readWebFile } from "./bundle/WebFile.js";
 import { resolvePPtr, type PPtr, type PPtrResolution } from "./classes/PPtr.js";
-import { readLimitOption, type Budget } from "./codec/budget.js";
+import { readLimitOption, spend, type Budget } from "./codec/budget.js";
 import {
   CorruptError,
   ResourceNotFoundError,
@@ -86,6 +86,12 @@ export interface LoadInput {
   name: string;
   /** Whole file bytes. */
   data: Uint8Array | ArrayBuffer;
+  /**
+   * How many bytes the caller already unpacked to get {@link data}, 0 by
+   * default: the size of every gzip layer it inflated, `data` itself included.
+   * They count against {@link LoadOptions.maxDecompressedBytes} (#428).
+   */
+  unpackedBytes?: number;
 }
 
 /**
@@ -98,7 +104,7 @@ export type LoadSource =
   | Uint8Array
   | ArrayBuffer
   | LoadInput
-  | { name?: string; data: Uint8Array | ArrayBuffer };
+  | { name?: string; data: Uint8Array | ArrayBuffer; unpackedBytes?: number };
 
 /** Options of {@link load}, also accepted by `open()`. */
 export interface LoadOptions {
@@ -141,8 +147,9 @@ export interface LoadOptions {
    *
    * Counted per input, over everything unpacked from it: every gzip layer
    * `open()` inflates, and every bundle, nested ones included, compressed or
-   * stored. There is no limit on several inputs together. A size a file
-   * declares is checked before it is allocated.
+   * stored. What the caller unpacked itself counts when it says so
+   * ({@link LoadInput.unpackedBytes}). There is no limit on several inputs
+   * together. A size a file declares is checked before it is allocated.
    *
    * A higher limit lets nested containers add up to more; one bundle still
    * unpacks to at most 2147483647 bytes.
@@ -576,8 +583,8 @@ export function loadWithin(
   };
   const list: readonly LoadSource[] = isList(inputs) ? inputs : [inputs];
   list.forEach((input, index) => {
-    const { name, data } = toInput(input, index);
-    const { budget, failure } = opened?.[index] ?? { budget: { limit, used: 0 } };
+    const { name, data, unpackedBytes } = toInput(input, index);
+    const { budget, failure } = opened?.[index] ?? { budget: { limit, used: unpackedBytes } };
     if (failure) out.failures?.push(failure);
     else ingest(name, data, 0, false, "", undefined, 0, budget, out);
   });
@@ -663,21 +670,34 @@ function isList(inputs: LoadSource | readonly LoadSource[]): inputs is readonly 
 }
 
 /**
- * One input as a name and a `Uint8Array`, the name defaulting to
- * `"input <index>"`.
+ * One input as a name, a `Uint8Array` and the bytes unpacked to get it, the
+ * name defaulting to `"input <index>"`.
  *
- * @throws {TypeError} when it is neither bytes nor `{ name, data }`
+ * @throws {TypeError} when it is neither bytes nor `{ name, data }`, or its
+ *   `unpackedBytes` is not a number
+ * @throws {RangeError} when its `unpackedBytes` is not a whole number of bytes
+ *   from 0 to 2^53 - 1
  */
-export function toInput(input: LoadSource, index: number): { name: string; data: Uint8Array } {
+export function toInput(
+  input: LoadSource,
+  index: number,
+): { name: string; data: Uint8Array; unpackedBytes: number } {
   // A `Uint8Array` or `ArrayBuffer` has no `data`; `{ name, data }` does.
   const named = typeof input === "object" && input !== null && "data" in input;
   const name = (named ? input.name : undefined) ?? `input ${index}`;
   const data: unknown = named ? input.data : input;
-  if (data instanceof Uint8Array) return { name, data };
+  const unpackedBytes = (named ? input.unpackedBytes : undefined) ?? 0;
+  if (typeof unpackedBytes !== "number") {
+    throw new TypeError(`${name}: unpackedBytes must be a number`);
+  }
+  if (!Number.isSafeInteger(unpackedBytes) || unpackedBytes < 0) {
+    throw new RangeError(`${name}: unpackedBytes ${unpackedBytes} is not a byte count`);
+  }
+  if (data instanceof Uint8Array) return { name, data, unpackedBytes };
   // The tag, not `instanceof`: an ArrayBuffer from another realm (a Node `vm`
   // context, an iframe) is one too.
   if (Object.prototype.toString.call(data) === "[object ArrayBuffer]") {
-    return { name, data: new Uint8Array(data as ArrayBuffer) };
+    return { name, data: new Uint8Array(data as ArrayBuffer), unpackedBytes };
   }
   throw new TypeError(`${name}: expected a Uint8Array, an ArrayBuffer or { name, data }`);
 }
@@ -930,6 +950,9 @@ function openFile(
   if (depth > MAX_DEPTH) {
     throw new UnsupportedError("container nesting", depth, `above the ${MAX_DEPTH} level limit`);
   }
+  // Only what the caller unpacked can be over already; a file nothing unpacks
+  // further would otherwise pass.
+  spend(budget, 0);
 
   const type = detectFileType(data);
 

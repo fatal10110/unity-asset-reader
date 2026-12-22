@@ -142,7 +142,8 @@ export async function open(
       if (!tolerant || (noFetch && isFetched(source))) throw error;
       return leaveOut(sourceName(source, index), error);
     }
-    const { name, data } = toInput(input, index);
+    const { name, data, unpackedBytes } = toInput(input, index);
+    opened[index]!.budget.used = unpackedBytes;
     try {
       return { name, data: await unwrapGzip(name, data, opened[index]!.budget) };
     } catch (error) {

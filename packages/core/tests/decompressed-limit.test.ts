@@ -161,6 +161,40 @@ test("the LZMA level of a legacy UnityWeb bundle is held to the limit", () => {
   );
 });
 
+test("what the caller unpacked counts, in load() and in open()", async () => {
+  const limit = 1000;
+  const options = { maxDecompressedBytes: limit };
+  // A file nothing unpacks further: it fits exactly, then is one byte over.
+  const leaf = { name: "a.resS", data: new Uint8Array(8) };
+  assert.equal(load({ ...leaf, unpackedBytes: limit }, options).files.length, 1);
+  assert.throws(
+    () => load({ ...leaf, unpackedBytes: limit + 1 }, options),
+    over(limit, limit + 1, "a.resS: "),
+  );
+
+  // A bundle, then a gzip layer, on top of it.
+  const packed = {
+    name: "b",
+    data: bundle([{ data: new Uint8Array(100) }], { node: "a.resS" }),
+    unpackedBytes: limit,
+  };
+  const isOver = (error: unknown) =>
+    error instanceof UnsupportedError && error.kind === "decompressed size";
+  assert.equal(load(packed).files.length, 1);
+  assert.throws(() => load(packed, options), isOver);
+  await assert.rejects(open(packed, options), isOver);
+  const wrapped = { name: "c", data: gzipped(leaf.data), unpackedBytes: limit };
+  await assert.rejects(open(wrapped, options), over(limit, limit + 8, "c: "));
+});
+
+test("an unpackedBytes that is no byte count is refused in every mode", async () => {
+  for (const [value, type] of [["1", TypeError], [-1, RangeError], [1.5, RangeError]] as const) {
+    const input = { name: "a", data: new Uint8Array(1), unpackedBytes: value as number };
+    assert.throws(() => load(input, { onError: "skip" }), type);
+    await assert.rejects(open(input, { onError: "skip" }), type);
+  }
+});
+
 test("a file that is not unpacked does not count", () => {
   const data = new Uint8Array(1000);
   assert.equal(load({ name: "a.resS", data }, { maxDecompressedBytes: 0 }).files.length, 1);
