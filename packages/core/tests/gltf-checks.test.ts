@@ -53,12 +53,22 @@ function valid(): Doc {
   const vertex = { target: "ARRAY_BUFFER" } as const;
   return {
     accessors: [
-      { data: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), type: "VEC3", bounds: true, ...vertex },
+      {
+        data: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+        type: "VEC3",
+        bounds: true,
+        ...vertex,
+      },
       { data: new Uint16Array([0, 1, 2]), type: "SCALAR", target: "ELEMENT_ARRAY_BUFFER" },
       { data: new Uint8Array(12).fill(255), type: "VEC4", normalized: true, ...vertex },
       { data: new Uint8Array([0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0]), type: "VEC4", ...vertex },
       { data: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0]), type: "VEC4", ...vertex },
-      { data: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), type: "VEC3", bounds: true, ...vertex },
+      {
+        data: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
+        type: "VEC3",
+        bounds: true,
+        ...vertex,
+      },
       { data: new Float32Array([0, 0.5, 1]), type: "SCALAR", bounds: true },
       { data: new Float32Array([0, 0, 0, 0, 1, 0, 0, 2, 0]), type: "VEC3" },
       { data: new Float32Array([0, 1, 0]), type: "SCALAR" },
@@ -377,16 +387,14 @@ const CASES: [what: string, spoil: (doc: Doc) => void, code: string, message: Re
     "MESH_PRIMITIVE_ATTRIBUTES_ACCESSOR_INVALID_FORMAT",
     /primitive 0 target 0 TANGENT: VEC4 of component type 5126 \(TANGENT is VEC3 of FLOAT\)/,
   ],
-  ...["COLOUR_0", "TEXCOORD", "TEXCOORD_01", "position"].map(
-    (key): (typeof CASES)[number] => [
-      `the attribute ${key} (#421)`,
-      (d) => {
-        d.meshes.push({ primitives: [{ attributes: { POSITION, [key]: COLOR } }] });
-      },
-      "MESH_PRIMITIVE_INVALID_ATTRIBUTE",
-      new RegExp(`mesh 1 primitive 0 ${key}: unknown semantic \\(.* starts with _\\)`),
-    ],
-  ),
+  ...["COLOUR_0", "TEXCOORD", "TEXCOORD_01", "position"].map((key): (typeof CASES)[number] => [
+    `the attribute ${key} (#421)`,
+    (d) => {
+      d.meshes.push({ primitives: [{ attributes: { POSITION, [key]: COLOR } }] });
+    },
+    "MESH_PRIMITIVE_INVALID_ATTRIBUTE",
+    new RegExp(`mesh 1 primitive 0 ${key}: unknown semantic \\(.* starts with _\\)`),
+  ]),
   [
     "a morph target's JOINTS_0 (#421)",
     (d) => (d.meshes[0]!.primitives[0]!.targets![0]!.JOINTS_0 = JOINTS),
@@ -403,7 +411,9 @@ const CASES: [what: string, spoil: (doc: Doc) => void, code: string, message: Re
     "indices with the target of vertex attributes (#421)",
     (d) => {
       d.accessors[INDICES] = {
-        data: new Uint32Array([0, 1, 2]), type: "SCALAR", target: "ARRAY_BUFFER",
+        data: new Uint32Array([0, 1, 2]),
+        type: "SCALAR",
+        target: "ARRAY_BUFFER",
       };
     },
     "BUFFER_VIEW_TARGET_OVERRIDE",
@@ -429,11 +439,14 @@ for (const [what, spoil, code, message] of CASES) {
     assert.ok(codes.includes(code), `the validator found ${codes.join(", ") || "nothing"}`);
 
     const gltf = writer(doc);
-    assert.throws(() => gltf.toGlb(), (error: unknown) => {
-      assert.ok(error instanceof UnsupportedError);
-      assert.match(error.message, message);
-      return true;
-    });
+    assert.throws(
+      () => gltf.toGlb(),
+      (error: unknown) => {
+        assert.ok(error instanceof UnsupportedError);
+        assert.match(error.message, message);
+        return true;
+      },
+    );
   });
 }
 
@@ -471,7 +484,10 @@ test("every attribute format glTF allows is written, and custom attributes of an
   doc.meshes.push({ primitives: [base] });
   doc.scene.push(doc.nodes.push({ mesh: 1 }) - 1);
   const { messages } = await validate(writer(doc).toGlb());
-  assert.deepEqual(messages.filter((m) => m.severity === 0), []);
+  assert.deepEqual(
+    messages.filter((m) => m.severity === 0),
+    [],
+  );
 });
 
 test("negative key times and rounded rotations are written, as toGlb()'s JSDoc says (#421)", async () => {
@@ -479,8 +495,8 @@ test("negative key times and rounded rotations are written, as toGlb()'s JSDoc s
   doc.accessors[TIMES]!.data = new Float32Array([-0.25, 0.5, 1]);
   doc.nodes[2]!.rotation = [0, 0, 0, 1 + 2 ** -23]; // a unit quaternion after float32 rounding
   const { messages } = await validate(writer(doc).toGlb());
-  assert.deepEqual(new Set(messages.filter((m) => m.severity === 0).map((m) => m.code)), new Set([
-    "ACCESSOR_ANIMATION_INPUT_NEGATIVE",
-    "VALUE_NOT_IN_RANGE",
-  ]));
+  assert.deepEqual(
+    new Set(messages.filter((m) => m.severity === 0).map((m) => m.code)),
+    new Set(["ACCESSOR_ANIMATION_INPUT_NEGATIVE", "VALUE_NOT_IN_RANGE"]),
+  );
 });

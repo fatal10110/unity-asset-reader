@@ -87,113 +87,110 @@ test("the export goldens hold AssetStudio's ExportSprite PNGs", () => {
   assert.equal(exported.length, 124);
   assert.equal(splitAlpha.length, 17);
   for (const s of splitAlpha) assert.equal(s.fixture, "editor/2019.4.41f2/split-alpha/sprites");
-  assert.deepEqual(variant.map((s) => [s.fixture, s.entry.input.name, s.entry.variantAtlas]), [
-    ["editor/2019.4.41f2/variant/sprites", "r_a", "half"],
-    ["editor/2019.4.41f2/variant/sprites", "r_b", "half"],
-  ]);
+  assert.deepEqual(
+    variant.map((s) => [s.fixture, s.entry.input.name, s.entry.variantAtlas]),
+    [
+      ["editor/2019.4.41f2/variant/sprites", "r_a", "half"],
+      ["editor/2019.4.41f2/variant/sprites", "r_b", "half"],
+    ],
+  );
   assert.equal(plain.length, 124 - 17 - 2);
 });
 
-test(
-  "decodeSprite with tightMesh of every fixture Sprite AssetStudio exports is its PNG",
-  { skip },
-  async () => {
-    const decodedTextures = new Map();
-    for (const s of plain) {
-      const { env, obj } = sprite(s);
-      // The verdicts below are for these alone: no alpha texture, no variant atlas.
-      const source = locateSprite(obj, env);
-      assert.equal(source.alphaTexture, undefined, where(s));
-      assert.notEqual(source.atlas?.m_IsVariant, true, where(s));
-      const out = await decodeSprite(obj, env, { tightMesh: true, decodedTextures });
-      assert.equal(out.width, s.entry.png!.width, where(s));
-      assert.equal(out.height, s.entry.png!.height, where(s));
-      assert.equal(sha256(out.data), s.entry.png!.rgbaSha256, where(s));
+test("decodeSprite with tightMesh of every fixture Sprite AssetStudio exports is its PNG", {
+  skip,
+}, async () => {
+  const decodedTextures = new Map();
+  for (const s of plain) {
+    const { env, obj } = sprite(s);
+    // The verdicts below are for these alone: no alpha texture, no variant atlas.
+    const source = locateSprite(obj, env);
+    assert.equal(source.alphaTexture, undefined, where(s));
+    assert.notEqual(source.atlas?.m_IsVariant, true, where(s));
+    const out = await decodeSprite(obj, env, { tightMesh: true, decodedTextures });
+    assert.equal(out.width, s.entry.png!.width, where(s));
+    assert.equal(out.height, s.entry.png!.height, where(s));
+    assert.equal(sha256(out.data), s.entry.png!.rgbaSha256, where(s));
+  }
+});
+
+test("a split-alpha Sprite's PNG is cutSprite of its base texture; decodeSprite merges the alpha", {
+  skip,
+}, async () => {
+  const alphaDiffers = new Set<string>();
+  for (const s of splitAlpha) {
+    const { env, obj } = sprite(s);
+    // The verdict the script records next to the golden: GetImage() never
+    // reads the alpha texture, decodeSprite merges it (#152).
+    const verdict = /never reads its alpha texture.*merges.*\(#152\)/;
+    assert.match(s.entry.verdict ?? "", verdict, where(s));
+    const source = locateSprite(obj, env);
+    assert.ok(source.alphaTexture, where(s));
+    assert.equal(source.alphaTexture.read<Texture2DData>().m_Name, s.entry.alphaTexture);
+    const base = await decodeTexture2D(source.texture.read<Texture2DData>());
+    const cut = cutSprite(base, source.sprite, source.rect, source.version, true);
+    assert.equal(cut.width, s.entry.png!.width, where(s));
+    assert.equal(cut.height, s.entry.png!.height, where(s));
+    assert.equal(sha256(cut.data), s.entry.png!.rgbaSha256, where(s));
+
+    // decodeSprite: the golden's red, green and blue with the alpha texture's
+    // red as alpha (the same cut of it, unmasked). Outside the mask both are
+    // cleared; inside, a Tight sprite's mask also clears a pixel whose alpha
+    // is 0 altogether, as upstream's does.
+    const alpha = await decodeTexture2D(source.alphaTexture.read<Texture2DData>());
+    const alphaCut = cutSprite(alpha, source.sprite, source.rect, source.version, false);
+    const merged = await decodeSprite(obj, env, { tightMesh: true });
+    assert.equal(merged.data.length, cut.data.length, where(s));
+    const tight = ((source.rect.settingsRaw >> 1) & 1) === 0;
+    for (let i = 0; i < cut.data.length; i += 4) {
+      const at = `${where(s)} pixel ${i / 4}`;
+      const a = cut.data[i + 3] === 0 ? 0 : alphaCut.data[i]!;
+      const cleared = cut.data[i + 3] === 0 || (tight && a === 0);
+      const rgb = cleared ? [0, 0, 0] : cut.data.subarray(i, i + 3);
+      assert.deepEqual([...merged.data.subarray(i, i + 4)], [...rgb, a], at);
+      if (a !== cut.data[i + 3]) alphaDiffers.add(s.entry.input.name);
     }
-  },
-);
+  }
+  // The verdict is not vacuous: the alpha texture changes the golden's pixels.
+  assert.ok(alphaDiffers.size > 0);
+});
 
-test(
-  "a split-alpha Sprite's PNG is cutSprite of its base texture; decodeSprite merges the alpha",
-  { skip },
-  async () => {
-    const alphaDiffers = new Set<string>();
-    for (const s of splitAlpha) {
-      const { env, obj } = sprite(s);
-      // The verdict the script records next to the golden: GetImage() never
-      // reads the alpha texture, decodeSprite merges it (#152).
-      const verdict = /never reads its alpha texture.*merges.*\(#152\)/;
-      assert.match(s.entry.verdict ?? "", verdict, where(s));
-      const source = locateSprite(obj, env);
-      assert.ok(source.alphaTexture, where(s));
-      assert.equal(source.alphaTexture.read<Texture2DData>().m_Name, s.entry.alphaTexture);
-      const base = await decodeTexture2D(source.texture.read<Texture2DData>());
-      const cut = cutSprite(base, source.sprite, source.rect, source.version, true);
-      assert.equal(cut.width, s.entry.png!.width, where(s));
-      assert.equal(cut.height, s.entry.png!.height, where(s));
-      assert.equal(sha256(cut.data), s.entry.png!.rgbaSha256, where(s));
+test("a variant-atlas Sprite's PNG is cut from its master atlas; decodeSprite cuts the variant", {
+  skip,
+}, async () => {
+  for (const s of variant) {
+    const { env, obj } = sprite(s);
+    // The verdict the script records next to the golden: AssetsManager moves
+    // the sprite to the master atlas, decodeSprite follows its own pointer (#153).
+    assert.match(s.entry.verdict ?? "", /master atlas.*cuts the variant.*\(#153\)/, where(s));
+    const own = locateSprite(obj, env);
+    assert.equal(own.atlas?.m_IsVariant, true, where(s));
+    assert.equal(own.atlas.m_Name, s.entry.variantAtlas, where(s));
+    const out = await decodeSprite(obj, env, { tightMesh: true });
+    assert.notEqual(sha256(out.data), s.entry.png!.rgbaSha256, where(s));
 
-      // decodeSprite: the golden's red, green and blue with the alpha texture's
-      // red as alpha (the same cut of it, unmasked). Outside the mask both are
-      // cleared; inside, a Tight sprite's mask also clears a pixel whose alpha
-      // is 0 altogether, as upstream's does.
-      const alpha = await decodeTexture2D(source.alphaTexture.read<Texture2DData>());
-      const alphaCut = cutSprite(alpha, source.sprite, source.rect, source.version, false);
-      const merged = await decodeSprite(obj, env, { tightMesh: true });
-      assert.equal(merged.data.length, cut.data.length, where(s));
-      const tight = ((source.rect.settingsRaw >> 1) & 1) === 0;
-      for (let i = 0; i < cut.data.length; i += 4) {
-        const at = `${where(s)} pixel ${i / 4}`;
-        const a = cut.data[i + 3] === 0 ? 0 : alphaCut.data[i]!;
-        const cleared = cut.data[i + 3] === 0 || (tight && a === 0);
-        const rgb = cleared ? [0, 0, 0] : cut.data.subarray(i, i + 3);
-        assert.deepEqual([...merged.data.subarray(i, i + 4)], [...rgb, a], at);
-        if (a !== cut.data[i + 3]) alphaDiffers.add(s.entry.input.name);
-      }
-    }
-    // The verdict is not vacuous: the alpha texture changes the golden's pixels.
-    assert.ok(alphaDiffers.size > 0);
-  },
-);
-
-test(
-  "a variant-atlas Sprite's PNG is cut from its master atlas; decodeSprite cuts the variant",
-  { skip },
-  async () => {
-    for (const s of variant) {
-      const { env, obj } = sprite(s);
-      // The verdict the script records next to the golden: AssetsManager moves
-      // the sprite to the master atlas, decodeSprite follows its own pointer (#153).
-      assert.match(s.entry.verdict ?? "", /master atlas.*cuts the variant.*\(#153\)/, where(s));
-      const own = locateSprite(obj, env);
-      assert.equal(own.atlas?.m_IsVariant, true, where(s));
-      assert.equal(own.atlas.m_Name, s.entry.variantAtlas, where(s));
-      const out = await decodeSprite(obj, env, { tightMesh: true });
-      assert.notEqual(sha256(out.data), s.entry.png!.rgbaSha256, where(s));
-
-      // The master atlas packing the sprite, and its entry under the sprite's key.
-      const [guid, id] = obj.read<Sprite>().m_RenderDataKey!;
-      const masters = env.objects
-        .filter((o) => o.type === ClassID.SpriteAtlas)
-        .map((o) => o.read<SpriteAtlas>())
-        .filter((a) => !a.m_IsVariant && a.m_PackedSprites!.some((p) => p.m_PathID === obj.pathId));
-      assert.equal(masters.length, 1, where(s));
-      const entry = masters[0]!.m_RenderDataMap.find(
-        ([[g, i]]) => i === id && JSON.stringify(g) === JSON.stringify(guid),
-      )?.[1];
-      assert.ok(entry, where(s));
-      const texture = env.objects.find(
-        (o) => o.type === ClassID.Texture2D && o.pathId === entry.texture.m_PathID,
-      );
-      assert.ok(texture, where(s));
-      const image = await decodeTexture2D(texture.read<Texture2DData>());
-      const cut = cutSprite(image, own.sprite, entry, own.version, true);
-      assert.equal(cut.width, s.entry.png!.width, where(s));
-      assert.equal(cut.height, s.entry.png!.height, where(s));
-      assert.equal(sha256(cut.data), s.entry.png!.rgbaSha256, where(s));
-    }
-  },
-);
+    // The master atlas packing the sprite, and its entry under the sprite's key.
+    const [guid, id] = obj.read<Sprite>().m_RenderDataKey!;
+    const masters = env.objects
+      .filter((o) => o.type === ClassID.SpriteAtlas)
+      .map((o) => o.read<SpriteAtlas>())
+      .filter((a) => !a.m_IsVariant && a.m_PackedSprites!.some((p) => p.m_PathID === obj.pathId));
+    assert.equal(masters.length, 1, where(s));
+    const entry = masters[0]!.m_RenderDataMap.find(
+      ([[g, i]]) => i === id && JSON.stringify(g) === JSON.stringify(guid),
+    )?.[1];
+    assert.ok(entry, where(s));
+    const texture = env.objects.find(
+      (o) => o.type === ClassID.Texture2D && o.pathId === entry.texture.m_PathID,
+    );
+    assert.ok(texture, where(s));
+    const image = await decodeTexture2D(texture.read<Texture2DData>());
+    const cut = cutSprite(image, own.sprite, entry, own.version, true);
+    assert.equal(cut.width, s.entry.png!.width, where(s));
+    assert.equal(cut.height, s.entry.png!.height, where(s));
+    assert.equal(sha256(cut.data), s.entry.png!.rgbaSha256, where(s));
+  }
+});
 
 test("every fixture Sprite without an AssetStudio PNG has a known reason", () => {
   const reasons = new Map<string, number>();

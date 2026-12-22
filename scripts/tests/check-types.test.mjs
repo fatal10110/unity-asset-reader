@@ -68,14 +68,20 @@ test("an ESM consumer loads .d.mts files only", () => {
   const { errors, files } = consume("mts");
   assert.deepEqual(errors, []);
   for (const dir of LIBRARIES) assert.ok(files.includes(`${dir}/dist/index.d.mts`), dir);
-  assert.deepEqual(files.filter((file) => !file.endsWith(".d.mts")), []);
+  assert.deepEqual(
+    files.filter((file) => !file.endsWith(".d.mts")),
+    [],
+  );
 });
 
 test("a CommonJS consumer loads no .d.mts file", () => {
   const { errors, files } = consume("cts");
   assert.deepEqual(errors, []);
   for (const dir of LIBRARIES) assert.ok(files.includes(`${dir}/dist/index.d.cts`), dir);
-  assert.deepEqual(files.filter((file) => file.endsWith(".d.mts")), []);
+  assert.deepEqual(
+    files.filter((file) => file.endsWith(".d.mts")),
+    [],
+  );
 });
 
 test("the checker refuses one index.d.ts for both import and require", () => {

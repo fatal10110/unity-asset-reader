@@ -92,7 +92,9 @@ for (const pkg of ["core", "texture", "node", "mesh", "audio", "spine", "shader"
 
   test(`${pkg}: declared dependencies survive as imports in dist/ (#71)`, () => {
     const external = declaredDependencies(join(root, "package.json"));
-    const used = importedPackages(join(root, "src")).filter((s) => external.some((re) => re.test(s)));
+    const used = importedPackages(join(root, "src")).filter((s) =>
+      external.some((re) => re.test(s)),
+    );
     if (IMPORTS_DECLARED.has(pkg)) {
       assert.ok(used.length > 0, `${pkg} imports no declared dep; this row is vacuous otherwise`);
     } else {
@@ -103,8 +105,16 @@ for (const pkg of ["core", "texture", "node", "mesh", "audio", "spine", "shader"
     const esm = readFileSync(join(root, "dist/index.mjs"), "utf8");
     const cjs = readFileSync(join(root, "dist/index.cjs"), "utf8");
     for (const spec of used) {
-      assert.match(esm, new RegExp(`from\\s*["']${spec}["']`), `${spec} inlined into dist/index.mjs`);
-      assert.match(cjs, new RegExp(`require\\(["']${spec}["']\\)`), `${spec} inlined into dist/index.cjs`);
+      assert.match(
+        esm,
+        new RegExp(`from\\s*["']${spec}["']`),
+        `${spec} inlined into dist/index.mjs`,
+      );
+      assert.match(
+        cjs,
+        new RegExp(`require\\(["']${spec}["']\\)`),
+        `${spec} inlined into dist/index.cjs`,
+      );
     }
   });
 }

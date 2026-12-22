@@ -89,7 +89,10 @@ const required = {
   node: require("unity-asset-reader-node"),
 };
 
-for (const [how, packages] of [["import", imported], ["require", required]]) {
+for (const [how, packages] of [
+  ["import", imported],
+  ["require", required],
+]) {
   const decoded = await check(how, packages, decode);
   const what = decode ? `initTexture() and ${decoded} decodes` : "decode skipped, no WASM";
   console.log(`node ${process.version}, ${how}: load, loadPath, ${what}: ok`);

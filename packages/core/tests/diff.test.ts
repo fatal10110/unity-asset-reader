@@ -93,7 +93,11 @@ test("unchanged assets are left out, even when their data moved within the .resS
   const after = v2();
   const entries = diff(before, after);
   for (const name of ["same.png", "note.txt", "moved.png"]) {
-    assert.equal(entries.find((e) => e.path === DIRS + name), undefined, name);
+    assert.equal(
+      entries.find((e) => e.path === DIRS + name),
+      undefined,
+      name,
+    );
   }
   // The case is real: v2's added texture comes first in the .resS, so the
   // same texture's StreamingInfo offset (in its object bytes) differs.
@@ -109,7 +113,10 @@ test("a texture moved into a renamed bundle matches by its container path", () =
   const before = v1();
   const after = v2();
   const entries = diff(before, after);
-  assert.equal(entries.find((e) => e.path === `${DIRS}moved.png`), undefined);
+  assert.equal(
+    entries.find((e) => e.path === `${DIRS}moved.png`),
+    undefined,
+  );
   // Another CAB, so its file and its StreamingInfo path differ.
   assert.notEqual(before.get(`${DIRS}moved.png`)!.file, after.get(`${DIRS}moved.png`)!.file);
 });

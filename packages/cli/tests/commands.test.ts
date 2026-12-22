@@ -34,7 +34,10 @@ test("ls --json lists every object as env.assets() gives it", () => {
     fileIndex: env.files.findIndex((file) => file.path === asset.file),
   }));
   assert.ok(expected.length > 20);
-  assert.ok(expected.some((row) => row.path !== ""), "no container path to compare");
+  assert.ok(
+    expected.some((row) => row.path !== ""),
+    "no container path to compare",
+  );
   assert.deepEqual(JSON.parse(run.stdout), expected);
 });
 
@@ -67,7 +70,10 @@ test("info: each input's container and compression, the files, versions and clas
   );
   const env = loadPath(LZ4_DIR);
   for (const file of env.files) {
-    assert.ok(lines.some((line) => line.startsWith(`  ${file.path}: `)), file.path);
+    assert.ok(
+      lines.some((line) => line.startsWith(`  ${file.path}: `)),
+      file.path,
+    );
   }
   assert.ok(lines.includes("Unity version: 2020.3.30f1"), run.stdout);
   assert.ok(lines.includes("Platform: StandaloneWindows64"), run.stdout);

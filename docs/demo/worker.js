@@ -151,10 +151,16 @@ function mediaFile(asset, bytes) {
   const base = asset.name || `${asset.typeName}-${asset.pathId}`;
   switch (asset.type) {
     case "AudioClip":
-      return { name: `${base}.${magic === "FSB5" ? "fsb" : "bin"}`, mime: "application/octet-stream" };
+      return {
+        name: `${base}.${magic === "FSB5" ? "fsb" : "bin"}`,
+        mime: "application/octet-stream",
+      };
     case "VideoClip": {
       const ext = /\.([a-z0-9]+)$/i.exec(asset.data.originalPath ?? "")?.[1]?.toLowerCase();
-      return { name: `${base}.${ext ?? "bin"}`, mime: ext ? `video/${ext}` : "application/octet-stream" };
+      return {
+        name: `${base}.${ext ?? "bin"}`,
+        mime: ext ? `video/${ext}` : "application/octet-stream",
+      };
     }
     case "Font":
       return magic === "OTTO"
@@ -166,7 +172,12 @@ function mediaFile(asset, bytes) {
 }
 
 /** The byte field of each class whose details offer a download of the raw bytes. */
-const MEDIA = { AudioClip: "audioData", VideoClip: "videoData", Font: "fontData", MovieTexture: "movieData" };
+const MEDIA = {
+  AudioClip: "audioData",
+  VideoClip: "videoData",
+  Font: "fontData",
+  MovieTexture: "movieData",
+};
 
 /** A copy that owns its buffer, so it can be transferred without dragging the rest along. */
 function own(bytes) {
@@ -313,9 +324,10 @@ const handlers = {
     for (const a of env.assets("Texture2D", "Sprite", "SpriteAtlas")) {
       const key = assetKey(a.file, a.pathId);
       if (a.type !== "SpriteAtlas") order.set(key, order.size);
-      else for (const p of attempt(() => lib.packedSprites?.(a)).value ?? []) {
-        order.set(`${key} ${p.name}`, order.size);
-      }
+      else
+        for (const p of attempt(() => lib.packedSprites?.(a)).value ?? []) {
+          order.set(`${key} ${p.name}`, order.size);
+        }
     }
     const total = order.size;
     let decoded = 0;

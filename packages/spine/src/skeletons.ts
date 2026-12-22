@@ -139,9 +139,7 @@ export function spineSkeletons(env: Env, options: SpineOptions = {}): SpineSkele
  *
  * @throws {TypeError} for a value that is no `OnError`
  */
-function failureReporter(
-  onError: OnError | undefined,
-): Exclude<OnError, string> | undefined {
+function failureReporter(onError: OnError | undefined): Exclude<OnError, string> | undefined {
   if (onError === undefined || onError === "throw") return undefined;
   if (onError === "skip") return () => {};
   if (typeof onError === "function") return onError;
@@ -258,7 +256,10 @@ declare const TextDecoder: { new (): { decode(input: Uint8Array): string } };
  * lines may come first, and since 4.0 so may a header of `key: value` lines.
  */
 function pageNames(text: Uint8Array): string[] {
-  const lines = new TextDecoder().decode(text).split(/\r\n|\r|\n/).map((line) => line.trim());
+  const lines = new TextDecoder()
+    .decode(text)
+    .split(/\r\n|\r|\n/)
+    .map((line) => line.trim());
   let i = 0;
   while (lines[i] === "") i++;
   while (lines[i]?.includes(":")) i++;

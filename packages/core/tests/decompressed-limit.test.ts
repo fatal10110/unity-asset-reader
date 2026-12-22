@@ -38,26 +38,31 @@ function bundle(blocks: Block[], { node = "", infoSize = 0 } = {}): Uint8Array {
   const start = [...cstr("UnityFS"), ...u32(6), ...cstr("5.x.x"), ...cstr("2022.3.0f1")];
   const size = start.length + 20 + info.length + total;
   const head = [
-    ...start, ...u64(size), ...u32(info.length), ...u32(infoSize || info.length), ...u32(0x40),
+    ...start,
+    ...u64(size),
+    ...u32(info.length),
+    ...u32(infoSize || info.length),
+    ...u32(0x40),
   ];
-  return new Uint8Array(Buffer.concat([
-    Uint8Array.from([...head, ...info]),
-    ...blocks.map(({ data }) => data),
-  ]));
+  return new Uint8Array(
+    Buffer.concat([Uint8Array.from([...head, ...info]), ...blocks.map(({ data }) => data)]),
+  );
 }
 
 /** Matches the error of an input over `limit`, reaching `found` bytes. */
-const over = (limit: number, found: number, trail = "") => (error: unknown) => {
-  assert.ok(error instanceof UnsupportedError, String(error));
-  assert.equal(error.kind, "decompressed size");
-  assert.equal(error.found, found);
-  assert.equal(
-    error.message,
-    `${trail}unsupported decompressed size: ${found} ` +
-      `(above the ${limit} byte limit of maxDecompressedBytes)`,
-  );
-  return true;
-};
+const over =
+  (limit: number, found: number, trail = "") =>
+  (error: unknown) => {
+    assert.ok(error instanceof UnsupportedError, String(error));
+    assert.equal(error.kind, "decompressed size");
+    assert.equal(error.found, found);
+    assert.equal(
+      error.message,
+      `${trail}unsupported decompressed size: ${found} ` +
+        `(above the ${limit} byte limit of maxDecompressedBytes)`,
+    );
+    return true;
+  };
 
 /** Run `run`, returning the size of the largest `new Uint8Array(<size>)` in it. */
 function largestAllocation(run: () => void): number {
@@ -188,7 +193,11 @@ test("what the caller unpacked counts, in load() and in open()", async () => {
 });
 
 test("an unpackedBytes that is no byte count is refused in every mode", async () => {
-  for (const [value, type] of [["1", TypeError], [-1, RangeError], [1.5, RangeError]] as const) {
+  for (const [value, type] of [
+    ["1", TypeError],
+    [-1, RangeError],
+    [1.5, RangeError],
+  ] as const) {
     const input = { name: "a", data: new Uint8Array(1), unpackedBytes: value as number };
     assert.throws(() => load(input, { onError: "skip" }), type);
     await assert.rejects(open(input, { onError: "skip" }), type);
@@ -224,7 +233,10 @@ test("fixtures load the same with the default limit and with it passed", async (
   for (const name of ["lzma.bundle", "lz4.bundle", "gzip-lz4.bundle.gz", "unityweb-lzma.bundle"]) {
     const input = { name, data: loadFixture(name) };
     const { files } = await open(input);
-    assert.deepEqual(files.map((f) => f.path), Object.keys(golden(name).files));
+    assert.deepEqual(
+      files.map((f) => f.path),
+      Object.keys(golden(name).files),
+    );
     assert.deepEqual((await open(input, { maxDecompressedBytes: 0x7fffffff })).files, files);
   }
 });
@@ -232,7 +244,11 @@ test("fixtures load the same with the default limit and with it passed", async (
 test("a maxDecompressedBytes that is no byte count is refused, by open() before it fetches", async () => {
   const fetch = () => assert.fail("fetched");
   for (const [value, type] of [
-    ["1", TypeError], [null, TypeError], [-1, RangeError], [1.5, RangeError], [NaN, RangeError],
+    ["1", TypeError],
+    [null, TypeError],
+    [-1, RangeError],
+    [1.5, RangeError],
+    [NaN, RangeError],
     [Infinity, RangeError],
   ] as const) {
     const options = { maxDecompressedBytes: value as number };

@@ -2,11 +2,7 @@
 // Ported from AssetStudio/Math/XForm.cs (MIT, © Perfare / RazTools / Razviar)
 // Ported from AssetStudio/EndianBinaryReader.cs (MIT, © Perfare / RazTools / Razviar)
 
-import {
-  readObjectData,
-  type ObjectData,
-  type ResourceReader,
-} from "../classes/registry.js";
+import { readObjectData, type ObjectData, type ResourceReader } from "../classes/registry.js";
 import { CorruptError } from "../errors.js";
 import { BinaryReader } from "../io/BinaryReader.js";
 import type { BuildTarget } from "./BuildTarget.js";

@@ -47,7 +47,7 @@ function assertRows(bgra: Uint8Array | null, width: number, row: readonly Rgba[]
       assert.deepStrictEqual(
         Array.from(bgra.subarray(i, i + 4)),
         [b, g, r, a],
-        `pixel (${x}, ${y})`
+        `pixel (${x}, ${y})`,
       );
     }
   }
@@ -119,7 +119,7 @@ describe("BC3 colour half: 4-colour mode regardless of c0/c1 order (#137)", () =
       assert.deepStrictEqual(
         Array.from(bgra.subarray(i * 4, i * 4 + 4)),
         [132, 130, 132, 128],
-        `pixel (${i % 6}, ${Math.floor(i / 6)})`
+        `pixel (${i % 6}, ${Math.floor(i / 6)})`,
       );
     }
   });

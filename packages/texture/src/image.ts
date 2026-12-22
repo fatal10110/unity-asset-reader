@@ -40,16 +40,7 @@ export type ImageAsset = Asset<"Texture2D" | "Sprite">;
  * and `"unknown"` for a value `TextureFormat` does not name.
  */
 export type ImageCompression =
-  | "none"
-  | "bc"
-  | "etc"
-  | "etc2"
-  | "eac"
-  | "pvrtc"
-  | "atc"
-  | "astc"
-  | "crunch"
-  | "unknown";
+  "none" | "bc" | "etc" | "etc2" | "eac" | "pvrtc" | "atc" | "astc" | "crunch" | "unknown";
 
 /**
  * The fields every {@link ImageInfo} has. A {@link PackedSprite} has no object

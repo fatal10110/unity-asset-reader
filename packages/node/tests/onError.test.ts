@@ -3,13 +3,25 @@
 
 import assert from "node:assert/strict";
 import {
-  chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync,
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  symlinkSync,
+  truncateSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test, type TestContext } from "node:test";
 import {
-  CorruptError, diff, load, UnsupportedError, type Env, type Failure, type OnError,
+  CorruptError,
+  diff,
+  load,
+  UnsupportedError,
+  type Env,
+  type Failure,
+  type OnError,
 } from "unity-asset-reader";
 
 import { loadFixture } from "../../../fixtures/helpers.js";
@@ -108,10 +120,19 @@ test("a zip, a gzip-like .resS and a 2 GiB file do not stop a folder's bundle", 
   assert.deepEqual(skipped.errors, reported);
 
   // The default is strict, and throws the same error.
-  assert.deepEqual(thrown(() => loadPath(root)), tooBig);
-  assert.deepEqual(thrown(() => loadPath(root, { onError: "throw" })), tooBig);
+  assert.deepEqual(
+    thrown(() => loadPath(root)),
+    tooBig,
+  );
+  assert.deepEqual(
+    thrown(() => loadPath(root, { onError: "throw" })),
+    tooBig,
+  );
   rmSync(big);
-  assert.deepEqual(thrown(() => loadPath(root)), zipped);
+  assert.deepEqual(
+    thrown(() => loadPath(root)),
+    zipped,
+  );
 });
 
 test("a resource file that starts like gzip is not inflated, as a sidecar or split either", () => {
@@ -122,10 +143,7 @@ test("a resource file that starts like gzip is not inflated, as a sidecar or spl
     [`${main.path}.resource`]: gzipLike,
   });
   const env = loadPath(join(root, main.path));
-  assert.deepEqual(
-    paths(env),
-    [main.path, `${main.path}.resS`, `${main.path}.resource`],
-  );
+  assert.deepEqual(paths(env), [main.path, `${main.path}.resS`, `${main.path}.resource`]);
   assert.deepEqual(env.files[1]!.data, gzipLike);
   assert.deepEqual(env.files[2]!.data, gzipLike);
   assert.deepEqual(env.errors, []);
@@ -147,13 +165,18 @@ test("an error names the file when its path occurs in the message by chance", (t
     process.chdir(join(root, dir));
     const strict = thrown(() => loadPath(name)).message;
     assert.equal(thrown(() => loadPath(".")).message, strict);
-    assert.deepEqual(loadPath(name, { onError: "skip" }).errors.map((f) => f.error.message), [strict]);
+    assert.deepEqual(
+      loadPath(name, { onError: "skip" }).errors.map((f) => f.error.message),
+      [strict],
+    );
     return strict;
   };
 
   const tooBig = "unsupported file size: 2306867200 (above the 2147483647 byte limit)";
   for (const [dir, name] of [
-    ["big", "size"], ["phrase", "unsupported file size"], ["split", "file.split0"],
+    ["big", "size"],
+    ["phrase", "unsupported file size"],
+    ["split", "file.split0"],
   ] as const) {
     const big = join(root, dir, name);
     t.after(() => rmSync(big, { force: true }));
@@ -225,10 +248,10 @@ test("a split file is left out whole, and once, when a part is missing or unread
 
   const { env, reported } = tolerant(root);
   assert.deepEqual(paths(env), [main.path]);
-  assert.deepEqual(
-    wheres(reported),
-    [{ file: join(root, "gap.resS") }, { file: join(root, "short.resS") }],
-  );
+  assert.deepEqual(wheres(reported), [
+    { file: join(root, "gap.resS") },
+    { file: join(root, "short.resS") },
+  ]);
   assert.ok(reported[0]!.error instanceof CorruptError);
   assert.match(reported[0]!.error.message, /gap\.resS: split file is missing part \.split1/);
   // The error names the part.
@@ -303,10 +326,7 @@ test("one file: an unreadable external or sidecar is left out and reported once"
   writeFileSync(join(root, shared.path), gzipLike);
   const second = tolerant(join(root, own));
   assert.deepEqual(paths(second.env), [own]);
-  assert.deepEqual(
-    wheres(second.reported),
-    [{ file: sidecar }, { file: join(root, shared.path) }],
-  );
+  assert.deepEqual(wheres(second.reported), [{ file: sidecar }, { file: join(root, shared.path) }]);
   assert.ok(second.env.objects.length > 0);
 });
 
@@ -334,7 +354,16 @@ test("what is not one file's own failure throws in every mode", () => {
     });
   }
   const stop = new Error("stop");
-  assert.equal(thrown(() => loadPath(root, { onError: () => { throw stop; } })), stop);
+  assert.equal(
+    thrown(() =>
+      loadPath(root, {
+        onError: () => {
+          throw stop;
+        },
+      }),
+    ),
+    stop,
+  );
 });
 
 test("a folder of 130,000 files does not overflow the stack", () => {

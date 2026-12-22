@@ -21,7 +21,13 @@ writeFileSync(join(root, "b.gz"), gzipSync(bundle));
 
 test("readPath() returns each input merged and unwrapped, with its part count", () => {
   const inputs = readPath(root);
-  assert.deepEqual(inputs.map(({ name, parts }) => [name, parts]), [["a", 2], ["b.gz", 0]]);
+  assert.deepEqual(
+    inputs.map(({ name, parts }) => [name, parts]),
+    [
+      ["a", 2],
+      ["b.gz", 0],
+    ],
+  );
   for (const { data } of inputs) assert.deepEqual(data, new Uint8Array(bundle));
   assert.deepEqual(readPath(join(root, "a.split1")), [inputs[0]]);
 });

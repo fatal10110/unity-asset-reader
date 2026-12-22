@@ -68,10 +68,13 @@ test("the TextAsset checks cover formats 21 and 22, typed, notypetree and versio
       seen.add(`${formatVersion} ${kind}`);
     }
   }
-  assert.deepEqual(
-    [...seen].sort(),
-    ["21 notypetree", "21 typed", "22 notypetree", "22 stripped", "22 typed"],
-  );
+  assert.deepEqual([...seen].sort(), [
+    "21 notypetree",
+    "21 typed",
+    "22 notypetree",
+    "22 stripped",
+    "22 typed",
+  ]);
 });
 
 test("the UTF-8 text keeps the fixture's 4-byte emoji", () => {
@@ -201,8 +204,13 @@ for (const { unity, text, format, why } of REFUSED) {
 }
 
 test("an editor file (NoTarget): the EditorExtension header, then the TextAsset fields", () => {
-  const { bytes, expected } = build(["u32 m_ObjectHideFlags", "pptr m_CorrespondingSourceObject"]
-    .concat(["pptr m_PrefabInstance", "pptr m_PrefabAsset", ...NEW]));
+  const { bytes, expected } = build(
+    ["u32 m_ObjectHideFlags", "pptr m_CorrespondingSourceObject"].concat([
+      "pptr m_PrefabInstance",
+      "pptr m_PrefabAsset",
+      ...NEW,
+    ]),
+  );
   const reader = synthetic(FROM, bytes, [2019, 4, 41, 2], "2019.4.41f2", BuildTarget.NoTarget);
   const asset = readTextAsset(reader);
   assert.deepEqual(Object.keys(asset), Object.keys(expected));

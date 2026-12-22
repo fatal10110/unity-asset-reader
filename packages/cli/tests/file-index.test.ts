@@ -58,7 +58,10 @@ test("ls numbers a file by its place in env.files, in the table too", () => {
   const [header, ...lines] = cli("ls", dir).stdout.trimEnd().split("\n");
   assert.match(header!, / File +FileIndex$/);
   const last = lines.map((line) => Number(line.split(/ +/).at(-1)));
-  assert.deepEqual(last, rows.map((row) => row.fileIndex));
+  assert.deepEqual(
+    last,
+    rows.map((row) => row.fileIndex),
+  );
 });
 
 test("dump names the file indexes when --file cannot tell the files apart", () => {
@@ -82,5 +85,8 @@ test("info counts the objects of two same-named files separately", () => {
   assert.equal(run.status, 0, run.stderr);
   const counts = [...run.stdout.matchAll(/^ {2}CAB-\S+: serialized, .*, (\d+) objects$/gm)];
   const alone = BUILDS.map((bundle) => loadPath(bundle).objects.length);
-  assert.deepEqual(counts.map((match) => Number(match[1])), alone);
+  assert.deepEqual(
+    counts.map((match) => Number(match[1])),
+    alone,
+  );
 });

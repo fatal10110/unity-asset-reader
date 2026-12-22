@@ -161,7 +161,7 @@ test("a length-prefixed string honours the endian switch", () => {
   assert.equal(reader.readAlignedString(), "abcd");
 });
 
-test("a length of 0 yields \"\"", () => {
+test('a length of 0 yields ""', () => {
   const empty = new BinaryReader(concat(hex("00000000"), hex("2a")));
   assert.equal(empty.readAlignedString(), "");
   assert.equal(empty.position, 4);

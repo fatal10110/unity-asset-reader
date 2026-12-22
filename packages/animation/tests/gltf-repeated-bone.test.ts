@@ -91,7 +91,10 @@ function skinOf(glb: Uint8Array) {
 
 async function assertValid(glb: Uint8Array): Promise<void> {
   const report = await gltfValidator.validateBytes(glb);
-  assert.deepEqual(report.issues.messages.filter((m) => m.severity === 0), []);
+  assert.deepEqual(
+    report.issues.messages.filter((m) => m.severity === 0),
+    [],
+  );
 }
 
 test("a bone listed twice with one bind pose is one joint, and each vertex keeps its bone", async () => {
@@ -151,12 +154,18 @@ test("a bone listed twice with different bind poses is unsupported, by its index
   patch<SkinnedMeshRenderer>(smr, { m_Bones: [...bones, bones[1]!] });
   patch<MeshData>(mesh, { m_BindPose: [...data.m_BindPose, { ...pose, e03: pose.e03 + 1 }] });
   const name = boneNames(env, smr)[1]!;
-  assert.throws(() => sceneToGltf(env, root), (e) => {
-    assert.ok(e instanceof UnsupportedError);
-    assert.ok(e.message.includes(`bone ${bones.length} (path id ${bones[1]!.m_PathID})`), e.message);
-    assert.ok(e.message.includes(`"${name}" is bone 1 too`), e.message);
-    return true;
-  });
+  assert.throws(
+    () => sceneToGltf(env, root),
+    (e) => {
+      assert.ok(e instanceof UnsupportedError);
+      assert.ok(
+        e.message.includes(`bone ${bones.length} (path id ${bones[1]!.m_PathID})`),
+        e.message,
+      );
+      assert.ok(e.message.includes(`"${name}" is bone 1 too`), e.message);
+      return true;
+    },
+  );
 });
 
 test("a bone index is checked against m_Bones, not the joints", () => {
@@ -166,9 +175,15 @@ test("a bone index is checked against m_Bones, not the joints", () => {
     m_BindPose: [...data.m_BindPose, data.m_BindPose[0]!],
     skin: data.skin!.map((s): Skin[number] => ({ ...s, boneIndex: [bones.length + 1, 0, 0, 0] })),
   });
-  assert.throws(() => sceneToGltf(env, root), (e) => {
-    assert.ok(e instanceof CorruptError);
-    assert.match(e.message, new RegExp(`bone index ${bones.length + 1} is not one of the ${bones.length + 1} bones`));
-    return true;
-  });
+  assert.throws(
+    () => sceneToGltf(env, root),
+    (e) => {
+      assert.ok(e instanceof CorruptError);
+      assert.match(
+        e.message,
+        new RegExp(`bone index ${bones.length + 1} is not one of the ${bones.length + 1} bones`),
+      );
+      return true;
+    },
+  );
 });

@@ -75,7 +75,8 @@ function programTypes(shader: Shader): Set<number> {
       ];
       for (const program of programs) {
         for (const sub of program?.m_SubPrograms ?? []) types.add(sub.m_GpuProgramType);
-        for (const sub of program?.m_PlayerSubPrograms?.flat() ?? []) types.add(sub.m_GpuProgramType);
+        for (const sub of program?.m_PlayerSubPrograms?.flat() ?? [])
+          types.add(sub.m_GpuProgramType);
       }
     }
   }
@@ -88,25 +89,22 @@ const WITH_TEXT = SHADERS.filter((s) => s.entry.shader);
 
 test("the export goldens list the 42 fixture Shaders, 23 with text, 11 of them the composite's", () => {
   assert.equal(SHADERS.length, 42);
-  assert.deepEqual(
-    WITH_TEXT.map((s) => s.fixture).sort(),
-    [
-      ...Array(2).fill("editor/2019.4.41f2/shader/lz4-notypetree/android"),
-      ...Array(2).fill("editor/2019.4.41f2/shader/lz4/android"),
-      ...Array(2).fill("editor/2020.3.30f1/shader/lz4-notypetree/android"),
-      ...Array(2).fill("editor/2020.3.30f1/shader/lz4-notypetree/ios"),
-      ...Array(2).fill("editor/2020.3.30f1/shader/lz4/android"),
-      ...Array(2).fill("editor/2020.3.30f1/shader/lz4/ios"),
-      ...Array(2).fill("editor/6000.3.26f1/shader-variants/lz4/android"),
-      ...Array(2).fill("editor/6000.3.26f1/shader-variants/lz4/ios"),
-      "editor/6000.3.26f1/shader/lz4-notypetree/android",
-      "editor/6000.3.26f1/shader/lz4-notypetree/ios",
-      "editor/6000.3.26f1/shader/lz4/android",
-      "editor/6000.3.26f1/shader/lz4/ios",
-      ...Array(2).fill("editor/6000.6.4f1/shader-variants/lz4/android"),
-      "editor/6000.6.4f1/shader/lz4/android",
-    ],
-  );
+  assert.deepEqual(WITH_TEXT.map((s) => s.fixture).sort(), [
+    ...Array(2).fill("editor/2019.4.41f2/shader/lz4-notypetree/android"),
+    ...Array(2).fill("editor/2019.4.41f2/shader/lz4/android"),
+    ...Array(2).fill("editor/2020.3.30f1/shader/lz4-notypetree/android"),
+    ...Array(2).fill("editor/2020.3.30f1/shader/lz4-notypetree/ios"),
+    ...Array(2).fill("editor/2020.3.30f1/shader/lz4/android"),
+    ...Array(2).fill("editor/2020.3.30f1/shader/lz4/ios"),
+    ...Array(2).fill("editor/6000.3.26f1/shader-variants/lz4/android"),
+    ...Array(2).fill("editor/6000.3.26f1/shader-variants/lz4/ios"),
+    "editor/6000.3.26f1/shader/lz4-notypetree/android",
+    "editor/6000.3.26f1/shader/lz4-notypetree/ios",
+    "editor/6000.3.26f1/shader/lz4/android",
+    "editor/6000.3.26f1/shader/lz4/ios",
+    ...Array(2).fill("editor/6000.6.4f1/shader-variants/lz4/android"),
+    "editor/6000.6.4f1/shader/lz4/android",
+  ]);
   assert.deepEqual(
     WITH_TEXT.filter((s) => s.entry.oracle).map((s) => s.fixture.split("/")[1]),
     [...Array(8).fill("6000.3.26f1"), ...Array(3).fill("6000.6.4f1")],
@@ -114,8 +112,13 @@ test("the export goldens list the 42 fixture Shaders, 23 with text, 11 of them t
 });
 
 test("the fixtures with text hold GLES 3, GLES 3.1 AEP, Vulkan and Metal programs", () => {
-  const types = new Set(WITH_TEXT.flatMap((s) => [...programTypes(readShader(s.fixture, s.file, s.pathId))]));
-  assert.deepEqual([...types].sort((a, b) => a - b), [GLES31AEP, GLES3, METAL_VS, METAL_FS, SPIRV]);
+  const types = new Set(
+    WITH_TEXT.flatMap((s) => [...programTypes(readShader(s.fixture, s.file, s.pathId))]),
+  );
+  assert.deepEqual(
+    [...types].sort((a, b) => a - b),
+    [GLES31AEP, GLES3, METAL_VS, METAL_FS, SPIRV],
+  );
   // Each editor contributes its own: SPIR-V from both 2019.4 and 2020.3.
   for (const editor of ["2019.4.41f2", "2020.3.30f1"]) {
     const s = WITH_TEXT.find((w) => w.fixture === `editor/${editor}/shader/lz4/android`)!;
@@ -143,7 +146,10 @@ test("2019.4's and 2020.3's Vulkan programs are both disassembled", () => {
   };
   for (const editor of ["2019.4.41f2", "2020.3.30f1"]) {
     const out = text(`editor/${editor}/shader/lz4/android`);
-    assert.match(out, /\n; SPIR-V\n; Version: 1\.0\n; Generator: Khronos Glslang Reference Front End; /);
+    assert.match(
+      out,
+      /\n; SPIR-V\n; Version: 1\.0\n; Generator: Khronos Glslang Reference Front End; /,
+    );
     assert.doesNotMatch(out, /disassembly error/, editor);
   }
 });
@@ -174,7 +180,9 @@ for (const s of SHADERS.filter((x) => !x.entry.shader)) {
           ? error.kind === "shader property type" && error.found === "Int"
           : (error.kind === "shader program type" && error.found === "DX11VertexSM40") ||
             // UAR/ShaderFixture of 6000.x: its Int property fails before its programs.
-            (error.kind === "shader property type" && error.found === "Int" && /\/6000\./.test(s.fixture))),
+            (error.kind === "shader property type" &&
+              error.found === "Int" &&
+              /\/6000\./.test(s.fixture))),
     );
   });
 }
@@ -201,7 +209,9 @@ test("a property of type Int (5) is refused, as AssetStudio fails on it", () => 
   assert.throws(
     () => shaderToText(shader),
     (error: unknown) =>
-      error instanceof UnsupportedError && error.kind === "shader property type" && error.found === "Int",
+      error instanceof UnsupportedError &&
+      error.kind === "shader property type" &&
+      error.found === "Int",
   );
 });
 
@@ -210,7 +220,9 @@ test("a platform AssetStudio does not know is refused", () => {
   assert.throws(
     () => shaderToText({ ...BASE, platforms: [6, 18] }),
     (error: unknown) =>
-      error instanceof UnsupportedError && error.kind === "shader platform" && error.found === "NaCl",
+      error instanceof UnsupportedError &&
+      error.kind === "shader platform" &&
+      error.found === "NaCl",
   );
 });
 
@@ -221,7 +233,11 @@ test("a blob cut short is a CorruptError", () => {
 
 test("text starts with AssetStudio's banner and has no final newline", () => {
   const text = shaderToText(BASE);
-  assert.ok(text.startsWith("//////////////////////////////////////////\n//\n// NOTE: This is *not* a valid shader file\n"));
+  assert.ok(
+    text.startsWith(
+      "//////////////////////////////////////////\n//\n// NOTE: This is *not* a valid shader file\n",
+    ),
+  );
   assert.ok(text.endsWith("\n}"));
   assert.ok(!text.includes("\r"));
 });

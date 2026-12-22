@@ -120,11 +120,34 @@ test("the three headers, then audio packets at Fmod5Sharp's granule positions", 
   // The identification header alone on the first page (Vorbis I A.2).
   assert.deepEqual(pages[0]!.packets, [
     Uint8Array.of(
-      1, 0x76, 0x6f, 0x72, 0x62, 0x69, 0x73, // 1, "vorbis"
-      0, 0, 0, 0, // version 0
+      1,
+      0x76,
+      0x6f,
+      0x72,
+      0x62,
+      0x69,
+      0x73, // 1, "vorbis"
+      0,
+      0,
+      0,
+      0, // version 0
       1, // channels
-      0x22, 0x56, 0, 0, // 22050 Hz
-      0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // bitrates
+      0x22,
+      0x56,
+      0,
+      0, // 22050 Hz
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0, // bitrates
       0xb8, // block sizes 2^8 and 2^11
       1, // framing
     ),
@@ -152,8 +175,14 @@ test("the three headers, then audio packets at Fmod5Sharp's granule positions", 
   assert.equal(pages[2]!.granule, 0n);
   assert.deepEqual(pages[3]!.packets, [LONG, LONG, SHORT]);
   assert.equal(pages[3]!.granule, 2176n);
-  assert.deepEqual(pages.map((p) => p.flags), [2, 0, 0, 4]);
-  assert.deepEqual(pages.map((p) => p.serial), [1, 1, 1, 1]);
+  assert.deepEqual(
+    pages.map((p) => p.flags),
+    [2, 0, 0, 4],
+  );
+  assert.deepEqual(
+    pages.map((p) => p.serial),
+    [1, 1, 1, 1],
+  );
 });
 
 test("the stream ends at sampleCount, the last packet written flagged end of stream", () => {
@@ -173,7 +202,10 @@ test("the stream ends at sampleCount, the last packet written flagged end of str
 
 test("a packet size of 0 or 0xFFFF ends the packets", () => {
   const headers = new Map([[0x1234abcd, setupHeader([0, 1])]]);
-  for (const end of [[0, 0], [0xff, 0xff]]) {
+  for (const end of [
+    [0, 0],
+    [0xff, 0xff],
+  ]) {
     const data = concat(packetData([SHORT, LONG], end), packetData([LONG]));
     const last = readPages(fsb5ToOgg(vorbisBank(5000, data), headers)).at(-1)!;
     assert.deepEqual(last.packets, [LONG]);

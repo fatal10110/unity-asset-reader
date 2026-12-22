@@ -132,11 +132,10 @@ test("many vectors of 0-byte elements share one limit", () => {
 });
 
 test("registry fields left out count against the limit too", () => {
-  const skipped = Array.from({ length: 200 }, (_, i): Row => [
-    4,
-    "ManagedReferencesRegistry",
-    `r${i}`,
-  ]);
+  const skipped = Array.from(
+    { length: 200 },
+    (_, i): Row => [4, "ManagedReferencesRegistry", `r${i}`],
+  );
   const rows: Row[] = [
     [0, "MonoBehaviour", "Base"],
     [1, "ManagedReferencesRegistry", "references"],
@@ -197,7 +196,10 @@ test("a supplied type tree past the limit is named by its script", () => {
     serializedType: null,
   });
   setTypeTreeSupplier(reader, () => ({ nodes: tree(rows), script: "A:B" }));
-  assert.throws(() => readTypeTree(reader), corrupt(/^supplied type tree of script A:B .*more values/));
+  assert.throws(
+    () => readTypeTree(reader),
+    corrupt(/^supplied type tree of script A:B .*more values/),
+  );
 });
 
 // --- depth ----------------------------------------------------------------------

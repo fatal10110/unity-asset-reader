@@ -138,9 +138,7 @@ export function lzmaDecompress(
     out = decompress(container);
   } catch (cause) {
     const reason = cause instanceof Error ? cause.message : String(cause);
-    throw new CorruptError(
-      `LZMA stream of ${data.length} bytes failed to decode: ${reason}`,
-    );
+    throw new CorruptError(`LZMA stream of ${data.length} bytes failed to decode: ${reason}`);
   }
 
   // lzma1 stops at the declared size but can overrun it by up to one match, and

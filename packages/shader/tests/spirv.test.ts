@@ -95,7 +95,8 @@ test("a bad magic number fails with upstream's message", () => {
   bytes[0] = 0;
   assert.throws(
     () => disassemble(bytes),
-    (error: unknown) => error instanceof DisassemblyError && error.message === "Invalid magic number",
+    (error: unknown) =>
+      error instanceof DisassemblyError && error.message === "Invalid magic number",
   );
 });
 

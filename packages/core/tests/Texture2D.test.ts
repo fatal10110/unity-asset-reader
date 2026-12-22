@@ -261,16 +261,23 @@ const U6000: UnityVersion = [6000, 3, 25, 1];
 const HEAD_3 = ["str m_Name", "i32 m_Width", "i32 m_Height", "i32 m_CompleteImageSize"];
 const FALLBACK = ["i32 m_ForcedFallbackFormat", "bool m_DownscaleFallback"];
 const SETTINGS_OLD = ["i32 s.m_FilterMode", "i32 s.m_Aniso", "f32 s.m_MipBias", "i32 s.m_WrapMode"];
-const SETTINGS = ["i32 s.m_FilterMode", "i32 s.m_Aniso", "f32 s.m_MipBias"]
-  .concat(["i32 s.m_WrapU", "i32 s.m_WrapV", "i32 s.m_WrapW"]);
+const SETTINGS = ["i32 s.m_FilterMode", "i32 s.m_Aniso", "f32 s.m_MipBias"].concat([
+  "i32 s.m_WrapU",
+  "i32 s.m_WrapV",
+  "i32 s.m_WrapW",
+]);
 const DIMS = ["i32 m_ImageCount", "i32 m_TextureDimension"];
 const IMAGE = ["bytes image data", "align"];
 const STREAM_32 = ["u32 d.offset", "u32 d.size", "str d.path"];
 const STREAM_64 = ["u64 d.offset", "u32 d.size", "str d.path"];
 const STREAMING = ["bool m_StreamingMipmaps", "align", "i32 m_StreamingMipmapsPriority"];
 const TAIL_2017 = [...DIMS, ...SETTINGS, "i32 m_LightmapFormat", "i32 m_ColorSpace"];
-const HEAD_2020 = ["i32 m_Width", "i32 m_Height", "u32 m_CompleteImageSize", "i32 m_MipsStripped"]
-  .concat(["i32 m_TextureFormat", "i32 m_MipCount", "bool m_IsReadable", "bool m_IsPreProcessed"]);
+const HEAD_2020 = [
+  "i32 m_Width",
+  "i32 m_Height",
+  "u32 m_CompleteImageSize",
+  "i32 m_MipsStripped",
+].concat(["i32 m_TextureFormat", "i32 m_MipCount", "bool m_IsReadable", "bool m_IsPreProcessed"]);
 const LIMIT_2022 = ["bool m_IgnoreMipmapLimit", "align", "str m_MipmapLimitGroupName"];
 const BLOB = ["bytes m_PlatformBlob", "align"];
 
@@ -288,8 +295,13 @@ const L5_3 = [...L5_2, ...STREAM_32];
 const L5_5 = [...HEAD_3, "i32 m_TextureFormat", "i32 m_MipCount", "bool m_IsReadable", "align"]
   .concat([...DIMS, ...SETTINGS_OLD, "i32 m_LightmapFormat", "i32 m_ColorSpace"])
   .concat([...IMAGE, ...STREAM_32]);
-const L2017_1 = [...HEAD_3, "i32 m_TextureFormat", "i32 m_MipCount", "bool m_IsReadable", "align"]
-  .concat([...TAIL_2017, ...IMAGE, ...STREAM_32]);
+const L2017_1 = [
+  ...HEAD_3,
+  "i32 m_TextureFormat",
+  "i32 m_MipCount",
+  "bool m_IsReadable",
+  "align",
+].concat([...TAIL_2017, ...IMAGE, ...STREAM_32]);
 const L2017_3 = ["str m_Name", ...FALLBACK, "align", ...HEAD_3.slice(1), "i32 m_TextureFormat"]
   .concat(["i32 m_MipCount", "bool m_IsReadable", "align", ...TAIL_2017, ...IMAGE])
   .concat(STREAM_32);
@@ -308,10 +320,21 @@ const L2020_1 = ["str m_Name", ...FALLBACK, "align", ...HEAD_2020]
 const L2020_2 = ["str m_Name", ...FALLBACK, "bool m_IsAlphaChannelOptional", "align", ...HEAD_2020]
   .concat(["bool m_IgnoreMasterTextureLimit", ...STREAMING, ...TAIL_2017, ...BLOB])
   .concat([...IMAGE, ...STREAM_64]);
-const L2022_2 = ["str m_Name", ...FALLBACK, "bool m_IsAlphaChannelOptional", "align", ...HEAD_2020]
-  .concat([...LIMIT_2022, ...STREAMING, ...TAIL_2017, ...BLOB, ...IMAGE, ...STREAM_64]);
-const L2023_2 = ["str m_Name", "bool m_IsAlphaChannelOptional", "align", ...HEAD_2020]
-  .concat([...LIMIT_2022, ...STREAMING, ...TAIL_2017, ...BLOB, ...IMAGE, ...STREAM_64]);
+const L2022_2 = [
+  "str m_Name",
+  ...FALLBACK,
+  "bool m_IsAlphaChannelOptional",
+  "align",
+  ...HEAD_2020,
+].concat([...LIMIT_2022, ...STREAMING, ...TAIL_2017, ...BLOB, ...IMAGE, ...STREAM_64]);
+const L2023_2 = ["str m_Name", "bool m_IsAlphaChannelOptional", "align", ...HEAD_2020].concat([
+  ...LIMIT_2022,
+  ...STREAMING,
+  ...TAIL_2017,
+  ...BLOB,
+  ...IMAGE,
+  ...STREAM_64,
+]);
 
 /**
  * Every layout at its first version, and, for each gate, the last minor

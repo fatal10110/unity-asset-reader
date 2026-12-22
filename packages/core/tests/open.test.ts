@@ -162,15 +162,12 @@ test("an aborted or timed-out fetch is rethrown untouched", async () => {
 
   for (const name of ["AbortError", "TimeoutError"]) {
     const original = new DOMException("The operation ended.", name);
-    await assert.rejects(
-      open(url, { fetch: () => Promise.reject(original) }),
-      (error: unknown) => {
-        assert.strictEqual(error, original);
-        assert.equal(error.name, name);
-        assert.equal(error.message, "The operation ended.");
-        return true;
-      },
-    );
+    await assert.rejects(open(url, { fetch: () => Promise.reject(original) }), (error: unknown) => {
+      assert.strictEqual(error, original);
+      assert.equal(error.name, name);
+      assert.equal(error.message, "The operation ended.");
+      return true;
+    });
   }
 });
 

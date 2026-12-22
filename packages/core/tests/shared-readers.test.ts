@@ -19,7 +19,11 @@ function floats(version: UnityVersion): ObjectReader {
 }
 
 test("readVector3 reads the width it is given, whatever the file's version is", () => {
-  for (const version of [[0, 0, 0, 0], [5, 3, 0, 0], [2019, 4, 0, 0]] as const) {
+  for (const version of [
+    [0, 0, 0, 0],
+    [5, 3, 0, 0],
+    [2019, 4, 0, 0],
+  ] as const) {
     for (const width of [3, 4] as const) {
       const reader = floats(version);
       assert.deepEqual(readVector3(reader, width), { x: 1, y: 2, z: 3 });
@@ -34,7 +38,10 @@ test("assumingFit refuses a misfit only when the version is unknown", () => {
   };
   const layout = "2019's Shader layout, the only one format 21 allows";
   const stripped = floats([0, 0, 0, 0]);
-  assert.equal(assumingFit(stripped, layout, () => 7), 7);
+  assert.equal(
+    assumingFit(stripped, layout, () => 7),
+    7,
+  );
   assert.throws(
     () => assumingFit(stripped, layout, misfit),
     (error: unknown) =>

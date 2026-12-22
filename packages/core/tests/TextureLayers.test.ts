@@ -37,7 +37,9 @@ import {
 import { filled, serializedOf, TPK, tpkReader, versionOf } from "./tpk-layouts.js";
 
 const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
-const BUNDLES = EDITORS.flatMap((v) => ["windows", "android"].map((b) => `editor/${v}/cube-array-3d/${b}`));
+const BUNDLES = EDITORS.flatMap((v) =>
+  ["windows", "android"].map((b) => `editor/${v}/cube-array-3d/${b}`),
+);
 const WINDOWS_2019 = "editor/2019.4.41f2/cube-array-3d/windows";
 const CLASSES = [ClassID.Cubemap, ClassID.Texture2DArray, ClassID.Texture3D];
 const CLASS_NAMES: Record<number, string> = {
@@ -89,7 +91,10 @@ for (const name of BUNDLES) {
       // The same object through its type tree: only the offset's type differs.
       const tree = reader.readTypeTree() as Record<string, unknown>;
       const stream = tree.m_StreamData as { offset: bigint | number };
-      assert.deepEqual(data, { ...tree, m_StreamData: { ...stream, offset: Number(stream.offset) } });
+      assert.deepEqual(data, {
+        ...tree,
+        m_StreamData: { ...stream, offset: Number(stream.offset) },
+      });
     }
   });
 }
@@ -145,7 +150,8 @@ test("the image data's layout: six faces, slices of m_DataSize / m_Depth, levels
         assert.equal(cube["image data"].length, 6 * cube.m_CompleteImageSize, cube.m_Name);
         assert.equal(cube.m_ImageCount, 6);
       } else {
-        const t = reader.type === ClassID.Texture3D ? readTexture3D(reader) : readTexture2DArray(reader);
+        const t =
+          reader.type === ClassID.Texture3D ? readTexture3D(reader) : readTexture2DArray(reader);
         assert.equal(t["image data"].length, t.m_DataSize, t.m_Name);
         assert.equal(t.m_DataSize % t.m_Depth, 0, t.m_Name);
       }
@@ -162,7 +168,8 @@ test("each GraphicsFormat in the fixtures maps to the format the editor reports"
   for (const name of BUNDLES) {
     for (const reader of objects(name)) {
       if (reader.type === ClassID.Cubemap) continue;
-      const t = reader.type === ClassID.Texture3D ? readTexture3D(reader) : readTexture2DArray(reader);
+      const t =
+        reader.type === ClassID.Texture3D ? readTexture3D(reader) : readTexture2DArray(reader);
       const editorFormat = Number(t.m_Name.split("_")[1]);
       assert.equal(textureFormatOfGraphicsFormat(t.m_Format), editorFormat, `${name} ${t.m_Name}`);
       // The sRGB ones are named so, and only they hold an sRGB GraphicsFormat.
@@ -172,7 +179,10 @@ test("each GraphicsFormat in the fixtures maps to the format the editor reports"
     }
   }
   // Every mapped value is one a fixture holds.
-  assert.deepEqual([...seen].sort((a, b) => a - b), Object.values(GraphicsFormat).sort((a, b) => a - b));
+  assert.deepEqual(
+    [...seen].sort((a, b) => a - b),
+    Object.values(GraphicsFormat).sort((a, b) => a - b),
+  );
 });
 
 test("any other GraphicsFormat is refused, naming the value", () => {
@@ -183,7 +193,10 @@ test("any other GraphicsFormat is refused, naming the value", () => {
         err instanceof UnsupportedError && err.kind === "graphics format" && err.found === value,
     );
   }
-  assert.equal(textureFormatOfGraphicsFormat(GraphicsFormat.RGBA_ASTC4X4_SRGB), TextureFormat.ASTC_RGB_4x4);
+  assert.equal(
+    textureFormatOfGraphicsFormat(GraphicsFormat.RGBA_ASTC4X4_SRGB),
+    TextureFormat.ASTC_RGB_4x4,
+  );
 });
 
 // --- hand-built layouts at every TPK version ---------------------------------------------
@@ -276,7 +289,10 @@ for (const classId of CLASSES) {
     const read = READERS[classId]!;
     const origin = { unity: [2019, 4, 41, 2] as UnityVersion };
     assert.ok(read(readerOf(from, bytes, origin)));
-    assert.throws(() => read(readerOf(from, bytes.subarray(0, bytes.length - 2), origin)), CorruptError);
+    assert.throws(
+      () => read(readerOf(from, bytes.subarray(0, bytes.length - 2), origin)),
+      CorruptError,
+    );
     assert.throws(
       () => read(readerOf(from, withTail(bytes, 0, 0, 0, 0), origin)),
       (err: unknown) => err instanceof CorruptError && /ends at/.test(err.message),
@@ -298,7 +314,8 @@ test("with no image data inline or in a .resS, obj.read() is corrupt; a .resS no
   const empty = object([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   assert.throws(
     () => readObjectData(readerOf(from, empty, origin), undefined),
-    (err: unknown) => err instanceof CorruptError && /Texture3D .* has no image data/.test(err.message),
+    (err: unknown) =>
+      err instanceof CorruptError && /Texture3D .* has no image data/.test(err.message),
   );
   const pad = new Array<number>((4 - (path.length % 4)) % 4).fill(0);
   const streamed = object([0, 0, 0, 0, 16, 0, 0, 0, path.length, 0, 0, 0, ...path, ...pad]);

@@ -48,7 +48,12 @@ export const PACKAGES = {
 };
 
 // Preceded by `.` or a word char means a property or a longer name (`ArrayBuffer`).
-const NODE_GLOBALS = [/(?<![.\w])Buffer\b/, /(?<![.\w])process\b/, /globalThis\.process\b/, /__dirname/];
+const NODE_GLOBALS = [
+  /(?<![.\w])Buffer\b/,
+  /(?<![.\w])process\b/,
+  /globalThis\.process\b/,
+  /__dirname/,
+];
 
 // Anchored at the start of a line, so import-shaped text inside a comment, a JSDoc
 // `@example` or a string literal is not mistaken for an import (core has several
@@ -121,8 +126,10 @@ export async function checkPackage(root, { browser, noReader, allow }) {
   const files = sourceFiles(join(root, "src"));
   for (const file of files) {
     for (const spec of importSpecifiers(readFileSync(file, "utf8"))) {
-      if (READER_DEEP.test(spec)) problems.push(`${file}: deep import "${spec}" (R14: public entry points only)`);
-      else if (noReader && READER.test(spec)) problems.push(`${file}: imports "${spec}" (R14: core/decoder import no workspace package)`);
+      if (READER_DEEP.test(spec))
+        problems.push(`${file}: deep import "${spec}" (R14: public entry points only)`);
+      else if (noReader && READER.test(spec))
+        problems.push(`${file}: imports "${spec}" (R14: core/decoder import no workspace package)`);
     }
   }
 
@@ -137,11 +144,7 @@ export async function checkPackage(root, { browser, noReader, allow }) {
         format: "esm",
         write: false,
         logLevel: "silent",
-        external: [
-          "unity-asset-reader",
-          "texture2ddecoder-wasm",
-          "texture2ddecoder-wasm/*",
-        ],
+        external: ["unity-asset-reader", "texture2ddecoder-wasm", "texture2ddecoder-wasm/*"],
       });
       let texts = outputFiles.map((f) => f.text);
       if (allow) {
@@ -180,7 +183,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let failed = false;
   for (const name of names) {
     const rules = PACKAGES[name];
-    if (!rules) throw new Error(`unknown package "${name}", expected one of ${Object.keys(PACKAGES)}`);
+    if (!rules)
+      throw new Error(`unknown package "${name}", expected one of ${Object.keys(PACKAGES)}`);
     const problems = await checkPackage(join(repo, "packages", name), rules);
     for (const p of problems) console.error(`✗ ${name}: ${p}`);
     if (problems.length) failed = true;

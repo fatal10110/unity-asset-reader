@@ -70,7 +70,6 @@ export function tpkReader(
   return readerOf(typed, bytes, version);
 }
 
-
 /**
  * Little-endian bytes for a TPK tree, every value distinct and every array of
  * two elements, laid out as `readTypeTree()` reads them. An `EntityId` vector
@@ -148,7 +147,6 @@ export function filled(nodes: GoldenNode[], entityIds = 0): Uint8Array {
   return w.data;
 }
 
-
 /** The subtree of the first node of `type` in a tree, as a tree of its own. */
 export function subtree(nodes: GoldenNode[], type: string): GoldenNode[] {
   const at = nodes.findIndex((node) => node[1] === type);
@@ -160,7 +158,10 @@ export function subtree(nodes: GoldenNode[], type: string): GoldenNode[] {
 }
 
 /** The fixture's one SerializedFile, and each object's bytes. */
-export function serializedOf(name: string): { sf: SerializedFile; bytes: (pathId: bigint) => Uint8Array } {
+export function serializedOf(name: string): {
+  sf: SerializedFile;
+  bytes: (pathId: bigint) => Uint8Array;
+} {
   const env = load([{ name, data: loadFixture(name) }]);
   const node = env.files.find((f) => !f.path.includes("."));
   assert.ok(node, `${name}: no SerializedFile`);

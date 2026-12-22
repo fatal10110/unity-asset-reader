@@ -34,10 +34,13 @@ test("the published tarball holds dist, LICENSE, LICENSE-BSD, NOTICE and README 
   assert.strictEqual(result.status, 0, result.stderr);
 
   const files: string[] = JSON.parse(result.stdout)[0].files.map((f: { path: string }) => f.path);
-  assert.deepStrictEqual(
-    files.filter((path) => !path.startsWith("dist/")).sort(),
-    ["LICENSE", "LICENSE-BSD", "NOTICE", "README.md", "package.json"],
-  );
+  assert.deepStrictEqual(files.filter((path) => !path.startsWith("dist/")).sort(), [
+    "LICENSE",
+    "LICENSE-BSD",
+    "NOTICE",
+    "README.md",
+    "package.json",
+  ]);
   assert.deepStrictEqual(
     files.filter((path) => path.endsWith(".tsbuildinfo") || /(?<!\.d)\.ts$/.test(path)),
     [],

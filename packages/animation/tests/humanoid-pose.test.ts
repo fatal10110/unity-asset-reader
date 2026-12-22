@@ -97,7 +97,8 @@ function parse(glb: Uint8Array): Gltf {
     const v = json.bufferViews[a.bufferView];
     const width = { SCALAR: 1, VEC3: 3, VEC4: 4 }[a.type as string] ?? 16;
     const out: number[] = [];
-    for (let i = 0; i < a.count * width; i++) out.push(view.getFloat32(bin + v.byteOffset + i * 4, true));
+    for (let i = 0; i < a.count * width; i++)
+      out.push(view.getFloat32(bin + v.byteOffset + i * 4, true));
     return out;
   };
   return { json, data };
@@ -117,7 +118,10 @@ function humanoid(env: Env, root: string): { animator: ObjectReader; avatar: Ava
     assert.equal(ptr.status, "found", `${root}: no Avatar`);
     if (ptr.status !== "found") break;
     const avatar = ptr.object.read<Avatar>();
-    assert.ok((avatar.m_Avatar.m_Human.data.m_HumanBoneIndex[0] ?? -1) >= 0, `${root}: not humanoid`);
+    assert.ok(
+      (avatar.m_Avatar.m_Human.data.m_HumanBoneIndex[0] ?? -1) >= 0,
+      `${root}: not humanoid`,
+    );
     return { animator: o, avatar };
   }
   throw new Error(`no Animator on ${root}`);
@@ -137,10 +141,16 @@ const cases = goldens.flatMap((golden) =>
 
 test("the goldens cover the pose, muscle, pose2 and upperchest clips in all four editors", () => {
   for (const golden of goldens) {
-    assert.deepEqual(Object.keys(golden.editors).sort(), ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"]);
+    assert.deepEqual(Object.keys(golden.editors).sort(), [
+      "2019.4.41f2",
+      "2020.3.30f1",
+      "6000.3.26f1",
+      "6000.6.4f1",
+    ]);
     assert.deepEqual(golden.muscleNames, muscleNames);
   }
-  const names = (golden: Golden) => Object.values(golden.editors).flatMap(({ clips }) => Object.keys(clips));
+  const names = (golden: Golden) =>
+    Object.values(golden.editors).flatMap(({ clips }) => Object.keys(clips));
   assert.deepEqual(names(goldens[0]!), Array(4).fill(["pose", "muscle"]).flat());
   assert.deepEqual(names(goldens[1]!), Array(4).fill(["pose2", "upperchest"]).flat());
   assert.equal(cases.length, 16);
@@ -158,7 +168,10 @@ test("clipCurves evaluated at the golden times gives the golden muscles and Root
       const where = `${editor} ${name} t=${s.time}`;
       muscleNames.forEach((muscle, i) => {
         const value = at(binding(muscle), s.time, 0);
-        assert.ok(Math.abs(value - s.muscles[i]!) <= 1e-6, `${where} ${muscle}: ${value} vs ${s.muscles[i]}`);
+        assert.ok(
+          Math.abs(value - s.muscles[i]!) <= 1e-6,
+          `${where} ${muscle}: ${value} vs ${s.muscles[i]}`,
+        );
       });
       ["x", "y", "z"].forEach((c, i) => {
         const value = at(`RootT.${c}`, s.time, 0);
@@ -178,7 +191,9 @@ test("the .glb's bones match Unity's poses within the owner's tolerance, per edi
     const gltf = parse(sceneToGltf(env, animator, { clips: [clipOf(env, name)] }));
     const [animation] = gltf.json.animations;
     assert.ok(animation, `${editor} ${name}: no animation`);
-    const channels = new Map(animation.channels.map((c) => [`${c.target.node} ${c.target.path}`, c.sampler]));
+    const channels = new Map(
+      animation.channels.map((c) => [`${c.target.node} ${c.target.path}`, c.sampler]),
+    );
     let worstRotation = 0;
     let worstHips = 0;
     let worstPosition = 0;
@@ -186,7 +201,10 @@ test("the .glb's bones match Unity's poses within the owner's tolerance, per edi
       const node = gltf.json.nodes.findIndex((n) => n.name === bone);
       assert.ok(node >= 0, `${editor} ${name}: no node ${bone}`);
       // Human bones get rotations only: their positions are the skeleton's.
-      assert.ok(!channels.has(`${node} translation`), `${editor} ${name} ${bone}: a translation channel`);
+      assert.ok(
+        !channels.has(`${node} translation`),
+        `${editor} ${name} ${bone}: a translation channel`,
+      );
       const sampler = channels.get(`${node} rotation`);
       const s = sampler === undefined ? undefined : animation.samplers[sampler]!;
       const input = s ? gltf.data(s.input) : [];
@@ -199,7 +217,10 @@ test("the .glb's bones match Unity's poses within the owner's tolerance, per edi
           let i = input.findIndex((x) => x >= time);
           if (i < 0) i = input.length - 1;
           const get = (k: number) => output.slice(k * 4, k * 4 + 4);
-          q = input[i] === time || i === 0 ? get(i) : slerp(get(i - 1), get(i), (time - input[i - 1]!) / (input[i]! - input[i - 1]!));
+          q =
+            input[i] === time || i === 0
+              ? get(i)
+              : slerp(get(i - 1), get(i), (time - input[i - 1]!) / (input[i]! - input[i - 1]!));
         }
         // Unmirrored: the glTF rotation is Unity's with y and z negated.
         const error = angle([q[0]!, -q[1]!, -q[2]!, q[3]!], sample.localRotation[b]!);
@@ -211,21 +232,28 @@ test("the .glb's bones match Unity's poses within the owner's tolerance, per edi
         }
         worstRotation = Math.max(worstRotation, error);
         const p = gltf.json.nodes[node]!.translation;
-        const offset = Math.hypot(-p[0]! - sample.localPosition[b]![0]!, p[1]! - sample.localPosition[b]![1]!,
-          p[2]! - sample.localPosition[b]![2]!);
+        const offset = Math.hypot(
+          -p[0]! - sample.localPosition[b]![0]!,
+          p[1]! - sample.localPosition[b]![1]!,
+          p[2]! - sample.localPosition[b]![2]!,
+        );
         assert.ok(offset <= POSITION * scale, `${where}: position off by ${offset} m`);
         worstPosition = Math.max(worstPosition, offset / scale);
       }
     });
-    t.diagnostic(`${editor} ${name}: rotation ${worstRotation.toExponential(2)} rad, ` +
-      `Hips rotation ${worstHips.toExponential(2)} rad, position ${worstPosition.toExponential(2)} x humanScale`);
+    t.diagnostic(
+      `${editor} ${name}: rotation ${worstRotation.toExponential(2)} rad, ` +
+        `Hips rotation ${worstHips.toExponential(2)} rad, position ${worstPosition.toExponential(2)} x humanScale`,
+    );
   }
 });
 
 test("a humanoid .glb passes the Khronos validator", async () => {
   for (const { editor, name, clip } of cases) {
     const env = fixtureEnv(clip.bundle);
-    const glb = sceneToGltf(env, humanoid(env, clip.bones[0]!).animator, { clips: [clipOf(env, name)] });
+    const glb = sceneToGltf(env, humanoid(env, clip.bones[0]!).animator, {
+      clips: [clipOf(env, name)],
+    });
     const report = await gltfValidator.validateBytes(glb);
     const errors = report.issues.messages.filter((m) => m.severity === 0);
     assert.deepEqual(errors, [], `${editor} ${name}`);
@@ -239,14 +267,25 @@ test("a human bone's Transform curves give way to its humanoid rotation", async 
   const reader = clipOf(env, "pose");
   const curves = clipCurves(env, reader);
   const v = (x: number, y: number, z: number) => ({ x, y, z });
-  const k = <T>(time: number, value: T, slope: T) => ({ time, value, inSlope: slope, outSlope: slope });
+  const k = <T>(time: number, value: T, slope: T) => ({
+    time,
+    value,
+    inSlope: slope,
+    outSlope: slope,
+  });
   const zero = v(0, 0, 0);
   const still = { x: 0, y: 0, z: 0, w: 0 };
   curves.rotation.push({
     path: "Hips/Spine",
-    keyframes: [k(0, { x: 0, y: 0, z: 0, w: 1 }, still), k(1, { x: 0, y: 0.6, z: 0, w: 0.8 }, still)],
+    keyframes: [
+      k(0, { x: 0, y: 0, z: 0, w: 1 }, still),
+      k(1, { x: 0, y: 0.6, z: 0, w: 0.8 }, still),
+    ],
   });
-  curves.position.push({ path: "Hips/Spine", keyframes: [k(0, v(0, 0.1, 0), zero), k(1, v(0, 0.3, 0), zero)] });
+  curves.position.push({
+    path: "Hips/Spine",
+    keyframes: [k(0, v(0, 0.1, 0), zero), k(1, v(0, 0.3, 0), zero)],
+  });
   const sampleRate = reader.read<AnimationClip>().m_SampleRate;
   const glb = writeScene(new Scene(env), animator, [{ name: "pose", curves, sampleRate }]);
   const gltf = parse(glb);
@@ -254,14 +293,24 @@ test("a human bone's Transform curves give way to its humanoid rotation", async 
   assert.ok(spine >= 0);
   const [animation] = gltf.json.animations;
   const onSpine = animation!.channels.filter((c) => c.target.node === spine);
-  assert.deepEqual(onSpine.map((c) => c.target.path), ["rotation"]);
+  assert.deepEqual(
+    onSpine.map((c) => c.target.path),
+    ["rotation"],
+  );
   assert.equal(animation!.samplers[onSpine[0]!.sampler]!.interpolation, "LINEAR");
   const report = await gltfValidator.validateBytes(glb);
-  assert.deepEqual(report.issues.messages.filter((m) => m.severity === 0), []);
+  assert.deepEqual(
+    report.issues.messages.filter((m) => m.severity === 0),
+    [],
+  );
   // Without the muscles, the same curves do animate the Spine: the path resolves.
   const generic = { ...curves, float: [] };
-  const plain = parse(writeScene(new Scene(env), animator, [{ name: "pose", curves: generic, sampleRate }]));
-  const paths = plain.json.animations[0]!.channels.filter((c) => c.target.node === spine).map((c) => c.target.path);
+  const plain = parse(
+    writeScene(new Scene(env), animator, [{ name: "pose", curves: generic, sampleRate }]),
+  );
+  const paths = plain.json.animations[0]!.channels.filter((c) => c.target.node === spine).map(
+    (c) => c.target.path,
+  );
   assert.deepEqual(paths.sort(), ["rotation", "translation"]);
 });
 
@@ -283,12 +332,16 @@ test("the second and third rigs hold what the first lacks (BUILDING.md section 3
     const index = two.m_HumanBoneIndex;
     const pose = two.m_SkeletonPose.data.m_X;
     // UpperChest, eyes, jaw and all 30 fingers.
-    for (const bone of [9, 22, 23, 24]) assert.ok(index[bone]! >= 0, `${editor}: human bone ${bone}`);
+    for (const bone of [9, 22, 23, 24])
+      assert.ok(index[bone]! >= 0, `${editor}: human bone ${bone}`);
     for (const hand of [two.m_LeftHand.data, two.m_RightHand.data]) {
       assert.equal(hand.m_HandBoneIndex.filter((n) => n >= 0).length, 15, editor);
     }
     // A rotated bind pose: no human bone at the identity.
-    assert.ok(index.every((n) => n < 0 || !identity(pose[n]!.q)), `${editor}: an unrotated bone`);
+    assert.ok(
+      index.every((n) => n < 0 || !identity(pose[n]!.q)),
+      `${editor}: an unrotated bone`,
+    );
     // A rotated node between the root and the Hips, and one between the Spine and the Chest.
     const tos = new Map(avatar.m_TOS);
     const ids = avatar.m_Avatar.m_AvatarSkeleton.data.m_ID;
@@ -316,7 +369,8 @@ test("the second and third rigs hold what the first lacks (BUILDING.md section 3
     const chest = limits(three, 8);
     const range = (20 * Math.PI) / 180;
     for (const v of [chest.m_Min, chest.m_Max]) {
-      for (const c of [v.x, v.y, v.z]) assert.ok(Math.abs(Math.abs(c / 2) - range) > 0.01, `${editor}: ${c}`);
+      for (const c of [v.x, v.y, v.z])
+        assert.ok(Math.abs(Math.abs(c / 2) - range) > 0.01, `${editor}: ${c}`);
     }
   }
 });

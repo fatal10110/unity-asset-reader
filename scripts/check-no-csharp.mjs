@@ -7,7 +7,10 @@ import { fileURLToPath } from "node:url";
  * @returns {string[]} tracked `.cs` / `.csproj` / `.sln` files
  */
 export function csharpFiles(cwd) {
-  const out = execFileSync("git", ["ls-files", "*.cs", "*.csproj", "*.sln"], { cwd, encoding: "utf8" });
+  const out = execFileSync("git", ["ls-files", "*.cs", "*.csproj", "*.sln"], {
+    cwd,
+    encoding: "utf8",
+  });
   return out.split("\n").filter(Boolean);
 }
 

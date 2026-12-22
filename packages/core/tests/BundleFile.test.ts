@@ -372,9 +372,7 @@ const PADDING_BY_REVISION = [
 ] as const;
 
 /** One node path longer than the default, so the padding is not zero-width. */
-const PAD_NODES = [
-  { path: "CAB-test-pad", offset: 0, size: 64, flags: NodeFlags.SerializedFile },
-];
+const PAD_NODES = [{ path: "CAB-test-pad", offset: 0, size: 64, flags: NodeFlags.SerializedFile }];
 
 test("skips the header padding a format 6 bundle written by 2019.4.15 carries", () => {
   // Unity backported the alignment fix to 2019.4.15 without bumping the format
@@ -620,9 +618,7 @@ function buildLegacy(options: LegacyOptions = {}): Uint8Array {
   // Node offsets are counted from the start of the level, which begins with the
   // directory, so the first file sits right behind the one node record.
   const directorySize = 4 + LEGACY_PATH.length + 1 + 8;
-  const nodes = options.nodes ?? [
-    { path: LEGACY_PATH, offset: directorySize, size: data.length },
-  ];
+  const nodes = options.nodes ?? [{ path: LEGACY_PATH, offset: directorySize, size: data.length }];
 
   const blob = new Writer();
   blob.u32(options.nodeCount ?? nodes.length);
@@ -647,8 +643,7 @@ function buildLegacy(options: LegacyOptions = {}): Uint8Array {
   }
 
   const levels = extraLevels + 1;
-  const headerSize =
-    out.length + 16 + 8 * levels + (version >= 2 ? 4 : 0) + (version >= 3 ? 4 : 0);
+  const headerSize = out.length + 16 + 8 * levels + (version >= 2 ? 4 : 0) + (version >= 3 ? 4 : 0);
   out.u32(headerSize + level.length); // minimumStreamedBytes
   out.u32(headerSize);
   out.u32(1); // numberOfLevelsToDownloadBeforeStreaming
@@ -684,10 +679,7 @@ test("reads the hash and CRC that legacy format version 4 adds", () => {
 
 test("keeps the last streaming level and ignores the ones before it", () => {
   const data = payload(64, 27);
-  assert.deepEqual(
-    readBundle(buildLegacy({ extraLevels: 2, payload: data })).files[0]!.data,
-    data,
-  );
+  assert.deepEqual(readBundle(buildLegacy({ extraLevels: 2, payload: data })).files[0]!.data, data);
 });
 
 test("reads a version 6 UnityWeb bundle through the archive layout", () => {
@@ -769,9 +761,7 @@ test("refuses an unnamed compression type with its number", () => {
   assert.throws(
     () => readBundle(buildBundle({ blocks: [{ data: payload(64), flags: 9 }] })),
     (error: unknown) =>
-      error instanceof UnsupportedError &&
-      error.kind === "compression type" &&
-      error.found === 9,
+      error instanceof UnsupportedError && error.kind === "compression type" && error.found === 9,
   );
 });
 
@@ -788,11 +778,7 @@ test("refuses an encrypted archive instead of unpacking garbage", () => {
 test("reports a truncated bundle as corrupt", () => {
   const bundle = buildBundle();
   for (const cut of [8, 32, bundle.length - 1]) {
-    assert.throws(
-      () => readBundle(bundle.subarray(0, cut)),
-      CorruptError,
-      `cut to ${cut} bytes`,
-    );
+    assert.throws(() => readBundle(bundle.subarray(0, cut)), CorruptError, `cut to ${cut} bytes`);
   }
 });
 
@@ -820,10 +806,7 @@ test("reports a blocks info that does not decompress to its declared size", () =
 
 test("reports a node that runs past the end of the blocks", () => {
   assert.throws(
-    () =>
-      readBundle(
-        buildBundle({ nodes: [{ path: "CAB-big", offset: 32, size: 64 }] }),
-      ),
+    () => readBundle(buildBundle({ nodes: [{ path: "CAB-big", offset: 32, size: 64 }] })),
     (error: unknown) => error instanceof CorruptError && error.message.includes("CAB-big"),
   );
 });

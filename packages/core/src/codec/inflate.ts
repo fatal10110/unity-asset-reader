@@ -19,7 +19,9 @@ import { spend, type Budget } from "./budget.js";
 
 // The package compiles with `lib: ["ES2020"]` and no DOM types (R4), so the
 // WHATWG `DecompressionStream` is declared here by the members used.
-declare const DecompressionStream: new (format: "gzip" | "deflate") => {
+declare const DecompressionStream: new (
+  format: "gzip" | "deflate",
+) => {
   readonly readable: {
     getReader(): {
       read(): Promise<{ done: boolean; value?: Uint8Array }>;

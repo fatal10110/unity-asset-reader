@@ -145,7 +145,12 @@ test("without --skip-errors each command fails on the first such file", () => {
   const dir = folder({ "a.bundle": BUNDLE, "notes.zip": ZIP });
   const out = join(tempDir(), "out");
   const id = ["--path-id", TEXT.pathId.toString()];
-  const commands = [["ls", dir], ["info", dir], ["extract", dir, "-o", out], ["dump", dir, ...id]];
+  const commands = [
+    ["ls", dir],
+    ["info", dir],
+    ["extract", dir, "-o", out],
+    ["dump", dir, ...id],
+  ];
   for (const args of commands) {
     const run = cli(...args);
     assert.deepEqual([run.status, run.stdout], [1, ""], args[0]);
@@ -156,7 +161,11 @@ test("without --skip-errors each command fails on the first such file", () => {
 
 test("--skip-errors changes nothing when every file reads", () => {
   const id = ["--path-id", TEXT.pathId.toString()];
-  for (const args of [["ls", CLEAN], ["info", CLEAN], ["dump", CLEAN, ...id]]) {
+  for (const args of [
+    ["ls", CLEAN],
+    ["info", CLEAN],
+    ["dump", CLEAN, ...id],
+  ]) {
     const run = cli(...args, "--skip-errors");
     assert.equal(run.status, 0, run.stderr);
     assert.deepEqual(run, cli(...args), args[0]);

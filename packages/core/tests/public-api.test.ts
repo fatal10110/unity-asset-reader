@@ -32,7 +32,10 @@ test("reordering or emptying env.objects changes nothing the env gives", () => {
     const env = load(loadFixture(SPRITES));
     mutate(env.objects);
     const assets = [...env.assets()];
-    assert.deepStrictEqual(assets.map(({ pathId, path }) => ({ pathId, path })), expected);
+    assert.deepStrictEqual(
+      assets.map(({ pathId, path }) => ({ pathId, path })),
+      expected,
+    );
     assert.equal(env.get(listed.path!)?.pathId, untouched.get(listed.path!)!.pathId);
     const { reader, pathId } = assets[0]!;
     const found = env.resolve({ m_FileID: 0, m_PathID: pathId }, reader);

@@ -16,7 +16,10 @@ declare function show(data: Uint8Array, width: number, height: number): void;
 
 await initTexture({ wasmPath: "/wasm" });
 
-const env = load([{ name: "a.bundle", data: u8 }, { name: "a.resS", data: u8b }]);
+const env = load([
+  { name: "a.bundle", data: u8 },
+  { name: "a.resS", data: u8b },
+]);
 for (const obj of env.objects) {
   if (obj.type === ClassID.Texture2D) {
     const { data, width, height } = await decodeTexture2D(obj.read());

@@ -130,30 +130,32 @@ export async function open(
   const tolerant = failureReporter(options.onError, "open") !== undefined;
   const noFetch = !options.fetch && typeof fetch !== "function";
   const opened = list.map((): OpenedInput => ({ budget: { limit, used: 0 } }));
-  const inputs = await Promise.all(list.map(async (source, index): Promise<LoadInput> => {
-    // `loadWithin()` reports it in its place among the inputs and skips the empty bytes.
-    const leaveOut = (name: string, error: unknown): LoadInput => {
-      opened[index]!.failure = fileFailure("", name, error);
-      return { name, data: new Uint8Array() };
-    };
-    // What `read` throws at once, and `toInput`, is a bad argument, not a file that failed.
-    const reading = read(source, index, options);
-    let input: LoadSource;
-    try {
-      input = await reading;
-    } catch (error) {
-      if (!tolerant || (noFetch && isFetched(source))) throw error;
-      return leaveOut(sourceName(source, index), error);
-    }
-    const { name, data, unpackedBytes } = toInput(input, index);
-    opened[index]!.budget.used = unpackedBytes;
-    try {
-      return { name, data: await unwrapGzip(name, data, opened[index]!.budget) };
-    } catch (error) {
-      if (!tolerant) throw error;
-      return leaveOut(name, error);
-    }
-  }));
+  const inputs = await Promise.all(
+    list.map(async (source, index): Promise<LoadInput> => {
+      // `loadWithin()` reports it in its place among the inputs and skips the empty bytes.
+      const leaveOut = (name: string, error: unknown): LoadInput => {
+        opened[index]!.failure = fileFailure("", name, error);
+        return { name, data: new Uint8Array() };
+      };
+      // What `read` throws at once, and `toInput`, is a bad argument, not a file that failed.
+      const reading = read(source, index, options);
+      let input: LoadSource;
+      try {
+        input = await reading;
+      } catch (error) {
+        if (!tolerant || (noFetch && isFetched(source))) throw error;
+        return leaveOut(sourceName(source, index), error);
+      }
+      const { name, data, unpackedBytes } = toInput(input, index);
+      opened[index]!.budget.used = unpackedBytes;
+      try {
+        return { name, data: await unwrapGzip(name, data, opened[index]!.budget) };
+      } catch (error) {
+        if (!tolerant) throw error;
+        return leaveOut(name, error);
+      }
+    }),
+  );
   return loadWithin(inputs, options, opened);
 }
 
@@ -175,11 +177,7 @@ function sourceName(source: OpenSource, index: number): string {
  * Inflate `data` for as long as it is gzip-wrapped, naming the file in any
  * error. A resource file's bytes are its own, whatever they start with.
  */
-async function unwrapGzip(
-  name: string,
-  data: Uint8Array,
-  budget: Budget,
-): Promise<Uint8Array> {
+async function unwrapGzip(name: string, data: Uint8Array, budget: Budget): Promise<Uint8Array> {
   if (isResourceFileName(name)) return data;
   for (let depth = 1; detectFileType(data) === "gzip"; depth++) {
     try {

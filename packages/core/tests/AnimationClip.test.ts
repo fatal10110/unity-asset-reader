@@ -97,7 +97,8 @@ test("the fixtures fill the streamed, dense and constant parts, the bindings and
       editor,
     );
     const parts = (n: string) => {
-      const { m_StreamedClip, m_DenseClip, m_ConstantClip } = clips.get(n)!.m_MuscleClip.m_Clip.data;
+      const { m_StreamedClip, m_DenseClip, m_ConstantClip } =
+        clips.get(n)!.m_MuscleClip.m_Clip.data;
       return [m_StreamedClip.curveCount, m_DenseClip.m_CurveCount, m_ConstantClip.data.length];
     };
     // Streamed: sparse keys; dense: a key every frame without high-quality
@@ -138,7 +139,10 @@ test("the fixtures fill the streamed, dense and constant parts, the bindings and
     const { genericBindings, pptrCurveMapping } = mecanim.m_ClipBindingConstant;
     assert.equal(genericBindings.length, 8, editor);
     assert.equal(genericBindings.filter((b) => b.isPPtrCurve === 1).length, 1, editor);
-    assert.ok(genericBindings.some((b) => b.script.m_PathID !== 0n), "the script binding");
+    assert.ok(
+      genericBindings.some((b) => b.script.m_PathID !== 0n),
+      "the script binding",
+    );
     assert.equal(pptrCurveMapping.length, 3, editor);
     assert.equal(mecanim.m_HasGenericRootTransform, true, editor);
     // The clip settings set from the editor script.
@@ -163,10 +167,7 @@ test("the version-gated fields: 2022.x ones in 6000.x, metaData in 6000.6 only",
 });
 
 /** The arrays no fixture clip fills, at any depth (the TPK layouts below fill them). */
-const ALWAYS_EMPTY = [
-  ".m_CompressedRotationCurves",
-  ".m_MuscleClip.m_ValueArrayReferencePose",
-];
+const ALWAYS_EMPTY = [".m_CompressedRotationCurves", ".m_MuscleClip.m_ValueArrayReferencePose"];
 
 test("the fixtures fill every array but those the TPK layouts below fill instead", () => {
   const empty = new Set<string>();

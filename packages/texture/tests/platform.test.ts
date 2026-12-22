@@ -152,8 +152,14 @@ test("Switch: padding and deswizzle = UnityPy's, for every texel shape it knows"
 wasmTest("Switch and Xbox 360 textures = UnityPy on generated data, top row first", async () => {
   const goldens = platformGoldens();
   assert.deepEqual(Object.keys(goldens).sort(), [
-    "Switch ARGB4444", "Switch BC5", "Switch DXT1", "Switch DXT5", "Switch RGB24",
-    "Switch RGBA32", "XBOX360 DXT1", "XBOX360 DXT5",
+    "Switch ARGB4444",
+    "Switch BC5",
+    "Switch DXT1",
+    "Switch DXT5",
+    "Switch RGB24",
+    "Switch RGBA32",
+    "XBOX360 DXT1",
+    "XBOX360 DXT5",
   ]);
   for (const [name, g] of Object.entries(goldens)) {
     // DXT1 inputs in 4-colour blocks, where UnityPy's decoder and AssetStudio's agree.
@@ -251,7 +257,10 @@ wasmTest("Switch with no block-linear blob decodes as linear", async () => {
 wasmTest("PS4 and PS5 textures are refused until they can be detiled (#130, R9)", async () => {
   // Real image data, so only the platform can be what is refused.
   const t = windowsTexture(F.DXT1);
-  for (const [platform, name] of [[BuildTarget.PS4, "PS4"], [BuildTarget.PS5, "PS5"]] as const) {
+  for (const [platform, name] of [
+    [BuildTarget.PS4, "PS4"],
+    [BuildTarget.PS5, "PS5"],
+  ] as const) {
     await assert.rejects(decodeTexture2D({ ...t.input, platform }), {
       name: "UnsupportedError",
       message:

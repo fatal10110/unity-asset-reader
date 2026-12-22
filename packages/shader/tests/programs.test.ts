@@ -81,7 +81,10 @@ function merge(a: Shader, b: Shader): Shader {
   return {
     ...a,
     platforms: [...a.platforms, ...b.platforms],
-    offsets: [...a.offsets, ...(b.offsets as (number | number[])[]).map(moved)] as Shader["offsets"],
+    offsets: [
+      ...a.offsets,
+      ...(b.offsets as (number | number[])[]).map(moved),
+    ] as Shader["offsets"],
     compressedLengths: [
       ...a.compressedLengths,
       ...b.compressedLengths,
@@ -432,10 +435,7 @@ test("SPIR-V that does not decode has AssetStudio's message as its error, and is
   assert.equal(text, shaderToText(changed));
   // One per hardware tier: they share the program.
   const tiers = all.filter((p) => p.code!.byteOffset === code.byteOffset && p.kind === "spirv");
-  assert.equal(
-    count(text, "// disassembly error Unable to decode SMOL-V shader\n"),
-    tiers.length,
-  );
+  assert.equal(count(text, "// disassembly error Unable to decode SMOL-V shader\n"), tiers.length);
 });
 
 test("onError: what the callback throws comes out, and another value is a TypeError", () => {
@@ -446,7 +446,10 @@ test("onError: what the callback throws comes out, and another value is a TypeEr
     calls++;
     throw stop;
   };
-  assert.throws(() => shaderToText(object, { onError }), (error) => error === stop);
+  assert.throws(
+    () => shaderToText(object, { onError }),
+    (error) => error === stop,
+  );
   assert.equal(calls, 1);
   assert.throws(() => shaderToText(object, { onError: "ignore" as unknown as OnError }), {
     name: "TypeError",

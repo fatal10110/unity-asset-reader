@@ -26,14 +26,12 @@ function clone() {
 
 const source = clone();
 
-test(
-  "grammar.ts is what make-spirv-grammar.py generates from AssetStudio",
-  { skip: source === undefined && "no AssetStudio clone (set ASSETSTUDIO_CLONE)" },
-  () => {
-    const script = join(root, "scripts/make-spirv-grammar.py");
-    const result = spawnSync("python3", [script, "--source", source, "--check"], {
-      encoding: "utf8",
-    });
-    assert.equal(result.status, 0, result.error?.message ?? result.stderr);
-  },
-);
+test("grammar.ts is what make-spirv-grammar.py generates from AssetStudio", {
+  skip: source === undefined && "no AssetStudio clone (set ASSETSTUDIO_CLONE)",
+}, () => {
+  const script = join(root, "scripts/make-spirv-grammar.py");
+  const result = spawnSync("python3", [script, "--source", source, "--check"], {
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.error?.message ?? result.stderr);
+});

@@ -2,12 +2,7 @@
 // Ported from AssetStudio/Classes/AnimationClip.cs (MIT, © Perfare / RazTools / Razviar)
 // Ported from AssetStudio/Math/Vector3.cs (MIT, © Perfare / RazTools / Razviar)
 
-import {
-  CorruptError,
-  ResourceNotFoundError,
-  UnsupportedError,
-  type Failure,
-} from "../errors.js";
+import { CorruptError, ResourceNotFoundError, UnsupportedError, type Failure } from "../errors.js";
 import type { ObjectReader, Vector3 } from "../serialized/ObjectReader.js";
 import { baseName, type UnityVersion } from "../serialized/SerializedFile.js";
 import { readCount } from "../serialized/TypeTree.js";

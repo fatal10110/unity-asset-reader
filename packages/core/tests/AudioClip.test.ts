@@ -91,10 +91,14 @@ test("the AudioClip checks cover formats 21 and 22, typed, notypetree and versio
       formats.add(readAudioClip(reader).m_CompressionFormat!);
     }
   }
-  assert.deepEqual(
-    [...seen].sort(),
-    ["21 notypetree", "21 stripped", "21 typed", "22 notypetree", "22 stripped", "22 typed"],
-  );
+  assert.deepEqual([...seen].sort(), [
+    "21 notypetree",
+    "21 stripped",
+    "21 typed",
+    "22 notypetree",
+    "22 stripped",
+    "22 typed",
+  ]);
   // PCM, Vorbis and ADPCM, all FSB5 in the .resource.
   assert.deepEqual([...formats].sort(), [0, 1, 2]);
 });
@@ -319,7 +323,10 @@ class Bytes {
   }
 
   u32be(v: number): this {
-    return this.u8(v >>> 24).u8(v >>> 16).u8(v >>> 8).u8(v);
+    return this.u8(v >>> 24)
+      .u8(v >>> 16)
+      .u8(v >>> 8)
+      .u8(v);
   }
 
   cstr(text: string): this {
@@ -691,7 +698,10 @@ test("m_Resource.m_Offset and m_Size read up to 2^53 - 1 and throw CorruptError 
   const { bytes } = build(L2017_1);
   // The object ends with m_Offset, m_Size (8 bytes each) and m_CompressionFormat.
   const at = bytes.length - 4 - 16;
-  for (const [field, offset] of [["m_Offset", at], ["m_Size", at + 8]] as const) {
+  for (const [field, offset] of [
+    ["m_Offset", at],
+    ["m_Size", at + 8],
+  ] as const) {
     const copy = bytes.slice();
     const view = new DataView(copy.buffer);
     view.setBigUint64(offset, 2n ** 53n - 1n, true);

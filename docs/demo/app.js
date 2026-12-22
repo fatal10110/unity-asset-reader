@@ -15,9 +15,13 @@ const SAMPLE_BASE = LOCAL
 const SAMPLES = [
   {
     label: "Brick wall: a textured cube (Unity 5, 85 KB)",
-    urls: ["https://raw.githubusercontent.com/FiaDot/Unity5AssetBundleDemo/875ea8291326ba514998e4025737776f74944e96/Assets/StreamingAssets/WIN/resource_asset"],
-    source: "https://github.com/FiaDot/Unity5AssetBundleDemo/tree/875ea8291326ba514998e4025737776f74944e96",
-    license: "https://github.com/FiaDot/Unity5AssetBundleDemo/blob/875ea8291326ba514998e4025737776f74944e96/LICENSE",
+    urls: [
+      "https://raw.githubusercontent.com/FiaDot/Unity5AssetBundleDemo/875ea8291326ba514998e4025737776f74944e96/Assets/StreamingAssets/WIN/resource_asset",
+    ],
+    source:
+      "https://github.com/FiaDot/Unity5AssetBundleDemo/tree/875ea8291326ba514998e4025737776f74944e96",
+    license:
+      "https://github.com/FiaDot/Unity5AssetBundleDemo/blob/875ea8291326ba514998e4025737776f74944e96/LICENSE",
     credit: "FiaDot / LEE GUNHO — Unity5AssetBundleDemo. ",
   },
   {
@@ -128,7 +132,8 @@ function drawRgba(canvas, rgba, width, height) {
 // Value tree: bigint-safe, shows NaN / Infinity / -0, which JSON cannot
 
 function leaf(value) {
-  if (typeof value === "bigint") return el("span", { class: "bigint", title: "bigint" }, `${value}`);
+  if (typeof value === "bigint")
+    return el("span", { class: "bigint", title: "bigint" }, `${value}`);
   if (typeof value === "number") {
     return el("span", { class: "number" }, Object.is(value, -0) ? "-0" : String(value));
   }
@@ -165,10 +170,14 @@ function tree(value, { open = 2 } = {}) {
     } else if (marker(item) !== undefined) {
       li.append(...[label, el("span", { class: "note" }, marker(item))].filter(Boolean));
     } else {
-      const entries = Array.isArray(item) ? item.map((v, i) => [String(i), v]) : Object.entries(item);
+      const entries = Array.isArray(item)
+        ? item.map((v, i) => [String(i), v])
+        : Object.entries(item);
       const summary = Array.isArray(item) ? `[${item.length}]` : `{${entries.length}}`;
       const details = el("details", { open: depth < open });
-      details.append(el("summary", {}, ...[label, el("span", { class: "note" }, summary)].filter(Boolean)));
+      details.append(
+        el("summary", {}, ...[label, el("span", { class: "note" }, summary)].filter(Boolean)),
+      );
       const inner = el("ul");
       for (const [k, v] of entries) add(inner, k, v, path ? `${path}.${k}` : k, depth + 1);
       details.append(inner);
@@ -179,7 +188,9 @@ function tree(value, { open = 2 } = {}) {
   if (value === null || typeof value !== "object" || marker(value) !== undefined) {
     add(root, undefined, value, "", 0);
   } else {
-    const entries = Array.isArray(value) ? value.map((v, i) => [String(i), v]) : Object.entries(value);
+    const entries = Array.isArray(value)
+      ? value.map((v, i) => [String(i), v])
+      : Object.entries(value);
     for (const [k, v] of entries) add(root, k, v, k, 0);
     if (entries.length === 0) root.append(el("li", { class: "note" }, "(empty)"));
   }
@@ -215,10 +226,16 @@ async function openSources(sources, what) {
   setStatus("busy", `Opening ${what}...`);
   $("workspace").hidden = true;
   $("details").replaceChildren(
-    el("div", { class: "empty-state" },
+    el(
+      "div",
+      { class: "empty-state" },
       el("span", { class: "empty-icon", "aria-hidden": "true" }, "▧"),
       el("h3", {}, "Select an asset"),
-      el("p", { class: "muted" }, "Choose a name from the list to preview its image or inspect its data."),
+      el(
+        "p",
+        { class: "muted" },
+        "Choose a name from the list to preview its image or inspect its data.",
+      ),
     ),
   );
   $("gallery").replaceChildren();
@@ -236,7 +253,10 @@ async function openSources(sources, what) {
     const unknown = result.files.filter((f) => f.resource);
     if (assets.length === 0 && unknown.length > 0) {
       const names = unknown.map((f) => f.path).join(", ");
-      setStatus("error", `0 assets. ${names}: not a Unity bundle or serialized file (kept as a resource file).`);
+      setStatus(
+        "error",
+        `0 assets. ${names}: not a Unity bundle or serialized file (kept as a resource file).`,
+      );
       return;
     }
     setStatus(
@@ -286,13 +306,21 @@ $("url-form").addEventListener("submit", (event) => {
 });
 
 const sampleSelect = $("sample");
-SAMPLES.forEach((sample, i) => sampleSelect.append(el("option", { value: String(i) }, sample.label)));
+SAMPLES.forEach((sample, i) =>
+  sampleSelect.append(el("option", { value: String(i) }, sample.label)),
+);
 function showSampleCredit() {
   const sample = SAMPLES[Number(sampleSelect.value)];
-  $("sample-credit").replaceChildren(...(sample.source
-    ? [sample.credit, el("a", { href: sample.source }, "Source"), " · ",
-      el("a", { href: sample.license }, "MIT license")]
-    : ["Technical fixtures built with our own Unity project."]));
+  $("sample-credit").replaceChildren(
+    ...(sample.source
+      ? [
+          sample.credit,
+          el("a", { href: sample.source }, "Source"),
+          " · ",
+          el("a", { href: sample.license }, "MIT license"),
+        ]
+      : ["Technical fixtures built with our own Unity project."]),
+  );
 }
 sampleSelect.addEventListener("change", showSampleCredit);
 showSampleCredit();
@@ -310,7 +338,8 @@ function showAssets(files) {
   $("workspace").hidden = false;
   $("intro").hidden = assets.length > 0;
   $("open-controls").open = assets.length === 0;
-  $("files").textContent = `Files: ${files.map((f) => `${f.path} (${bytesText(f.size)})`).join(", ")}`;
+  $("files").textContent =
+    `Files: ${files.map((f) => `${f.path} (${bytesText(f.size)})`).join(", ")}`;
 
   const counts = new Map();
   for (const asset of assets) counts.set(asset.typeName, (counts.get(asset.typeName) ?? 0) + 1);
@@ -337,7 +366,9 @@ function renderRows() {
     (a) =>
       (type === "" || a.typeName === type) &&
       (text === "" ||
-        [a.name, a.path ?? "", a.typeName, a.pathId, a.file].some((s) => s.toLowerCase().includes(text))),
+        [a.name, a.path ?? "", a.typeName, a.pathId, a.file].some((s) =>
+          s.toLowerCase().includes(text),
+        )),
   );
   const body = $("assets").tBodies[0];
   body.replaceChildren(
@@ -408,7 +439,9 @@ async function select(index) {
   }
   const panel = $("details");
   const asset = assets[index];
-  panel.replaceChildren(el("p", { class: "muted" }, `Reading ${asset.typeName} "${asset.name}"...`));
+  panel.replaceChildren(
+    el("p", { class: "muted" }, `Reading ${asset.typeName} "${asset.name}"...`),
+  );
   const request = ++detailsRequest;
   const load = loadId;
   let result;
@@ -416,7 +449,10 @@ async function select(index) {
     result = await call("details", { index });
   } catch (error) {
     if (request !== detailsRequest || load !== loadId) return;
-    panel.replaceChildren(heading(asset), el("p", { class: "error", role: "alert" }, errorText(error)));
+    panel.replaceChildren(
+      heading(asset),
+      el("p", { class: "error", role: "alert" }, errorText(error)),
+    );
     return;
   }
   if (request !== detailsRequest || load !== loadId) return; // another asset or file was chosen meanwhile
@@ -432,12 +468,17 @@ function heading(asset) {
     "div",
     {},
     el("h3", {}, `${asset.typeName} "${asset.name}"`),
-    el("details", { class: "metadata" }, el("summary", {}, "Asset information"), infoList([
-      ["path", "Container path", asset.path ?? "(none)"],
-      ["pathId", "Path ID", asset.pathId],
-      ["file", "File", asset.file],
-      ["byteSize", "Object size", bytesText(asset.byteSize)],
-    ])),
+    el(
+      "details",
+      { class: "metadata" },
+      el("summary", {}, "Asset information"),
+      infoList([
+        ["path", "Container path", asset.path ?? "(none)"],
+        ["pathId", "Path ID", asset.pathId],
+        ["file", "File", asset.file],
+        ["byteSize", "Object size", bytesText(asset.byteSize)],
+      ]),
+    ),
   );
 }
 
@@ -525,7 +566,11 @@ function renderImage(result) {
           ["packed", "Packed", sprite && (sprite.packed ? `yes, ${sprite.packingMode}` : "no")],
           ["rotation", "Packing rotation", sprite && `${sprite.rotationName} (${sprite.rotation})`],
           ["atlas", "Atlas", sprite && (sprite.atlas ?? "(none)")],
-          ["texture", "Cut from", sprite && `${sprite.texture.name} (${sprite.texture.width} x ${sprite.texture.height})`],
+          [
+            "texture",
+            "Cut from",
+            sprite && `${sprite.texture.name} (${sprite.texture.width} x ${sprite.texture.height})`,
+          ],
         ]),
       ),
     );
@@ -538,39 +583,68 @@ function renderImage(result) {
   drawRgba(canvas, result.rgba, result.width, result.height);
   const scale = Math.max(1, Math.floor(256 / Math.max(result.width, result.height, 1)));
   canvas.style.width = `${result.width * scale}px`;
-  const stage = el("div", {
-    id: "preview-stage", class: "preview-stage", dataset: { background: "checker" },
-    tabindex: 0, "aria-label": "Image preview; scroll to inspect a zoomed image",
-  }, canvas);
-  const zoom = el("select", {
-    "aria-label": "Zoom",
-    onchange: () => {
-      const fit = zoom.value === "fit";
-      canvas.style.width = `${result.width * (fit ? scale : Number(zoom.value))}px`;
-      canvas.style.maxWidth = fit ? "100%" : "none";
+  const stage = el(
+    "div",
+    {
+      id: "preview-stage",
+      class: "preview-stage",
+      dataset: { background: "checker" },
+      tabindex: 0,
+      "aria-label": "Image preview; scroll to inspect a zoomed image",
     },
-  }, ...[["fit", "Fit"], ["1", "100%"], ["2", "200%"], ["4", "400%"]].map(
-    ([value, label]) => el("option", { value }, label),
-  ));
-  const background = el("select", {
-    "aria-label": "Background",
-    onchange: () => { stage.dataset.background = background.value; },
-  }, ...[["checker", "Checkerboard"], ["dark", "Dark"], ["light", "Light"]].map(
-    ([value, label]) => el("option", { value }, label),
-  ));
+    canvas,
+  );
+  const zoom = el(
+    "select",
+    {
+      "aria-label": "Zoom",
+      onchange: () => {
+        const fit = zoom.value === "fit";
+        canvas.style.width = `${result.width * (fit ? scale : Number(zoom.value))}px`;
+        canvas.style.maxWidth = fit ? "100%" : "none";
+      },
+    },
+    ...[
+      ["fit", "Fit"],
+      ["1", "100%"],
+      ["2", "200%"],
+      ["4", "400%"],
+    ].map(([value, label]) => el("option", { value }, label)),
+  );
+  const background = el(
+    "select",
+    {
+      "aria-label": "Background",
+      onchange: () => {
+        stage.dataset.background = background.value;
+      },
+    },
+    ...[
+      ["checker", "Checkerboard"],
+      ["dark", "Dark"],
+      ["light", "Light"],
+    ].map(([value, label]) => el("option", { value }, label)),
+  );
   const name = (info?.name || "image").replace(/[\\/:*?"<>|]/g, "_");
   out.unshift(
     el(
       "div",
       { class: "preview-wrap" },
-      el("div", { class: "preview-toolbar" },
+      el(
+        "div",
+        { class: "preview-toolbar" },
         el("label", {}, "Zoom", zoom),
         el("label", {}, "Background", background),
-        el("button", {
-          type: "button",
-          disabled: result.width === 0 || result.height === 0,
-          onclick: () => canvas.toBlob((blob) => blob && download(blob, `${name}.png`), "image/png"),
-        }, "Download PNG"),
+        el(
+          "button",
+          {
+            type: "button",
+            disabled: result.width === 0 || result.height === 0,
+            onclick: () =>
+              canvas.toBlob((blob) => blob && download(blob, `${name}.png`), "image/png"),
+          },
+          "Download PNG",
+        ),
       ),
       stage,
       el(

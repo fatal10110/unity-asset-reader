@@ -32,9 +32,12 @@ interface SkinGolden {
 }
 /** A fixture golden, with the `skins` of its SerializedFiles. */
 type WithSkins = Golden & {
-  serialized: Record<string, NonNullable<Golden["serialized"]>[string] & {
-    skins?: Record<string, SkinGolden>;
-  }>;
+  serialized: Record<
+    string,
+    NonNullable<Golden["serialized"]>[string] & {
+      skins?: Record<string, SkinGolden>;
+    }
+  >;
 };
 /** AssetStudio's export entry of one Mesh, with its executed `m_Skin`. */
 interface ExportEntry {
@@ -58,12 +61,22 @@ const goldenOf = (name: string): WithSkins =>
   modern[typedTwin(name)] ?? (golden(typedTwin(name)) as WithSkins);
 
 /** The one Mesh of a fixture: its reader, `read()` and where the golden has it. */
-function meshOf(name: string): { reader: ObjectReader; mesh: MeshData; file: string; pathId: string } {
+function meshOf(name: string): {
+  reader: ObjectReader;
+  mesh: MeshData;
+  file: string;
+  pathId: string;
+} {
   const env = load([{ name, data: loadFixture(name) }]);
   const meshes = env.objects.filter((o) => o.type === ClassID.Mesh);
   assert.equal(meshes.length, 1, name);
   const reader = meshes[0]!;
-  return { reader, mesh: reader.read<MeshData>(), file: reader.fileName, pathId: String(reader.pathId) };
+  return {
+    reader,
+    mesh: reader.read<MeshData>(),
+    file: reader.fileName,
+    pathId: String(reader.pathId),
+  };
 }
 
 /** A float as the goldens write it (plan §5): its float32 bits, big-endian hex. */
@@ -156,7 +169,10 @@ for (const name of [...SKINNED, ...MODERN]) {
     assert.deepStrictEqual(mesh.normals, NORMALS);
     assert.deepStrictEqual(mesh.tangents, TANGENTS);
     assert.deepStrictEqual(mesh.uv.slice(0, 2), [UV0, UV1]);
-    assert.deepStrictEqual(mesh.colors, Float32Array.from(COLORS32, (c) => f(c / 255)));
+    assert.deepStrictEqual(
+      mesh.colors,
+      Float32Array.from(COLORS32, (c) => f(c / 255)),
+    );
   });
 
   test(`${name}: read()'s skin is UnityPy MeshHelper's, but for its derived fourth weights`, () => {
@@ -168,11 +184,14 @@ for (const name of [...SKINNED, ...MODERN]) {
     assert.equal(skin.length, want.boneWeights.length);
     // The vertices with 1, 2, 3 and 4 influences of the source.
     assert.deepEqual(
-      want.boneIndices.map((bones, v) => bones.filter((_, j) => want.boneWeights[v]![j] !== f32(0)).length),
+      want.boneIndices.map(
+        (bones, v) => bones.filter((_, j) => want.boneWeights[v]![j] !== f32(0)).length,
+      ),
       [1, 2, 2, 3, 3, 4, 4, 4],
     );
     const derived = new Map((want.derivedWeights ?? []).map((d) => [d.vertex, d.storedWeights]));
-    if (compressed) assert.ok(derived.size > 0, "a 4-influence vertex with its fourth weight derived");
+    if (compressed)
+      assert.ok(derived.size > 0, "a 4-influence vertex with its fourth weight derived");
     else assert.equal(want.derivedWeights, undefined);
     skin.forEach((at, v) => {
       assert.deepEqual(at.boneIndex, want.boneIndices[v], `vertex ${v} bones`);
@@ -187,7 +206,11 @@ for (const name of [...SKINNED, ...MODERN]) {
       const sum = stored.reduce((a, b) => a + b, 0);
       assert.match(want.oracleNote ?? "", /Verdict: AssetStudio/);
       assert.equal(want.boneWeights[v]![3], f32(1 - sum), `vertex ${v}: UnityPy's value`);
-      assert.deepEqual(weights.slice(0, 3), want.boneWeights[v]!.slice(0, 3), `vertex ${v} weights`);
+      assert.deepEqual(
+        weights.slice(0, 3),
+        want.boneWeights[v]!.slice(0, 3),
+        `vertex ${v} weights`,
+      );
       assert.equal(at.weight[3], f((31 - sum) / 31), `vertex ${v}: the derived weight`);
     });
   });
@@ -197,8 +220,14 @@ for (const name of [...SKINNED, ...MODERN]) {
       const { mesh, file, pathId } = meshOf(name);
       const want = exports[name]?.[file]?.[pathId]?.skin;
       assert.ok(want, `no AssetStudio skin for ${file} ${pathId}`);
-      assert.deepEqual(mesh.skin!.map((at) => at.weight.map(f32)), want.boneWeights);
-      assert.deepEqual(mesh.skin!.map((at) => at.boneIndex), want.boneIndices);
+      assert.deepEqual(
+        mesh.skin!.map((at) => at.weight.map(f32)),
+        want.boneWeights,
+      );
+      assert.deepEqual(
+        mesh.skin!.map((at) => at.boneIndex),
+        want.boneIndices,
+      );
     });
   }
 
@@ -206,11 +235,17 @@ for (const name of [...SKINNED, ...MODERN]) {
 
   test(`${name}: m_Shapes is UnityPy's type-tree dump, two shapes of 2 and 3 frames`, () => {
     const { reader, mesh, file, pathId } = meshOf(name);
-    const dump = goldenOf(name).serialized[file]!.typetrees[pathId]!.value as Record<string, unknown>;
+    const dump = goldenOf(name).serialized[file]!.typetrees[pathId]!.value as Record<
+      string,
+      unknown
+    >;
     assert.deepEqual(normalize(mesh.m_Shapes, dump.m_Shapes), dump.m_Shapes);
     assert.deepEqual(
       mesh.m_Shapes.channels.map((c) => [c.name, c.frameCount]),
-      [["smile", 2], ["blink", 3]],
+      [
+        ["smile", 2],
+        ["blink", 3],
+      ],
     );
     // Each frame moves four vertices, with normal and tangent deltas.
     assert.equal(mesh.m_Shapes.shapes.length, 5);

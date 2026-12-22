@@ -57,7 +57,10 @@ function chunks(png: Uint8Array): Chunk[] {
  */
 function readPng(png: Uint8Array): { width: number; height: number; rgba: Uint8Array } {
   const all = chunks(png);
-  assert.deepEqual(all.map((c) => c.type), ["IHDR", "IDAT", "IEND"]);
+  assert.deepEqual(
+    all.map((c) => c.type),
+    ["IHDR", "IDAT", "IEND"],
+  );
   const ihdr = all[0]!.data;
   assert.equal(ihdr.length, 13);
   const header = new DataView(ihdr.buffer, ihdr.byteOffset, 13);
@@ -142,20 +145,31 @@ test("encodePng splits the image data into stored blocks of at most 65535 bytes"
   // 64 x 256: the second block starts on row 255's filter byte.
   const exact = pattern(64, 256);
   const png = encodePng({ data: exact, width: 64, height: 256 });
-  assert.deepEqual(deflateBlocks(png), [[0, 0, 65535], [1, 0, 257]]);
+  assert.deepEqual(deflateBlocks(png), [
+    [0, 0, 65535],
+    [1, 0, 257],
+  ]);
   assert.deepEqual(readPng(png).rgba, exact);
   // 300 x 200: block boundaries inside rows, 4 blocks.
   const big = pattern(300, 200);
   const many = encodePng({ data: big, width: 300, height: 200 });
   assert.deepEqual(
     deflateBlocks(many).map(([final, type]) => [final, type]),
-    [[0, 0], [0, 0], [0, 0], [1, 0]],
+    [
+      [0, 0],
+      [0, 0],
+      [0, 0],
+      [1, 0],
+    ],
   );
   assert.deepEqual(readPng(many).rgba, big);
 });
 
 test("encodePng writes a 1-pixel-wide and a 1-pixel-high image", () => {
-  for (const [width, height] of [[1, 17500], [9000, 1]] as const) {
+  for (const [width, height] of [
+    [1, 17500],
+    [9000, 1],
+  ] as const) {
     const data = pattern(width, height);
     const image = readPng(encodePng({ data, width, height }));
     assert.equal(image.width, width);
@@ -166,7 +180,11 @@ test("encodePng writes a 1-pixel-wide and a 1-pixel-high image", () => {
 
 test("encodePng refuses a 0x0 image: a PNG has at least one pixel", () => {
   // A dynamic font's "Font Texture" decodes to this (#139); AssetStudio exports nothing for it.
-  for (const [width, height] of [[0, 0], [0, 4], [4, 0]] as const) {
+  for (const [width, height] of [
+    [0, 0],
+    [0, 4],
+    [4, 0],
+  ] as const) {
     assert.throws(
       () => encodePng({ data: new Uint8Array(0), width, height }),
       (e: unknown) => e instanceof RangeError && /outside 1 to 2147483647/.test(e.message),
@@ -247,26 +265,24 @@ test("the export goldens are AssetStudio c37af7d's and hold Texture2D PNGs", () 
   assert.ok(exported.length > 0);
 });
 
-test(
-  "encodePng of every fixture Texture2D AssetStudio exports holds AssetStudio's PNG pixels",
-  { skip },
-  async () => {
-    const envs = new Map<string, ReturnType<typeof load>>();
-    for (const { fixture, file, pathId, entry } of exported) {
-      const where = `${fixture} ${file} ${pathId} (${entry.input.name})`;
-      let env = envs.get(fixture);
-      if (!env) envs.set(fixture, (env = load([{ name: fixture, data: loadFixture(fixture) }])));
-      const obj = env.objects.find(
-        (o) => o.fileName === file && o.pathId === BigInt(pathId) && o.type === ClassID.Texture2D,
-      );
-      assert.ok(obj, `${where}: not in the fixture`);
-      const image = readPng(encodePng(await decodeTexture2D(obj.read<Texture2DData>())));
-      assert.equal(image.width, entry.png!.width, where);
-      assert.equal(image.height, entry.png!.height, where);
-      assert.equal(sha256(image.rgba), entry.png!.rgbaSha256, where);
-    }
-  },
-);
+test("encodePng of every fixture Texture2D AssetStudio exports holds AssetStudio's PNG pixels", {
+  skip,
+}, async () => {
+  const envs = new Map<string, ReturnType<typeof load>>();
+  for (const { fixture, file, pathId, entry } of exported) {
+    const where = `${fixture} ${file} ${pathId} (${entry.input.name})`;
+    let env = envs.get(fixture);
+    if (!env) envs.set(fixture, (env = load([{ name: fixture, data: loadFixture(fixture) }])));
+    const obj = env.objects.find(
+      (o) => o.fileName === file && o.pathId === BigInt(pathId) && o.type === ClassID.Texture2D,
+    );
+    assert.ok(obj, `${where}: not in the fixture`);
+    const image = readPng(encodePng(await decodeTexture2D(obj.read<Texture2DData>())));
+    assert.equal(image.width, entry.png!.width, where);
+    assert.equal(image.height, entry.png!.height, where);
+    assert.equal(sha256(image.rgba), entry.png!.rgbaSha256, where);
+  }
+});
 
 test("every fixture Texture2D without an AssetStudio PNG has a known reason", () => {
   // Nothing to compare these with (R12): AssetStudio wrote no PNG. Each must be

@@ -77,10 +77,14 @@ test("the Font checks cover formats 21 and 22, typed, notypetree and version-str
       seen.add(`${formatVersion} ${kind}`);
     }
   }
-  assert.deepEqual(
-    [...seen].sort(),
-    ["21 notypetree", "21 stripped", "21 typed", "22 notypetree", "22 stripped", "22 typed"],
-  );
+  assert.deepEqual([...seen].sort(), [
+    "21 notypetree",
+    "21 stripped",
+    "21 typed",
+    "22 notypetree",
+    "22 stripped",
+    "22 typed",
+  ]);
 });
 
 test("a dynamic font's 0x0 Font Texture: fields as the golden, read() has empty imageData", () => {
@@ -341,8 +345,7 @@ test('Unity "0.0.0": an object cut short of the 5.5 fields is refused, not corru
   assert.throws(
     () => readFont(reader),
     (err: unknown) =>
-      versionRefusal("0.0.0")(err) &&
-      (err as UnsupportedError).message.includes("does not fit"),
+      versionRefusal("0.0.0")(err) && (err as UnsupportedError).message.includes("does not fit"),
   );
 });
 

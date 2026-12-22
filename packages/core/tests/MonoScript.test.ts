@@ -112,13 +112,15 @@ const V5_HEAD = ["str m_Name", "i32 m_ExecutionOrder", "hash m_PropertiesHash"];
 const LAYOUTS: { unity: UnityVersion; fields: string[] }[] = [
   {
     unity: [3, 4, 0, 1],
-    fields: ["str m_Name", "i32 m_ExecutionOrder", "u32 m_PropertiesHash", ...TAIL]
-      .concat("bool m_IsEditorScript"),
+    fields: ["str m_Name", "i32 m_ExecutionOrder", "u32 m_PropertiesHash", ...TAIL].concat(
+      "bool m_IsEditorScript",
+    ),
   },
   {
     unity: [4, 7, 2, 1],
-    fields: ["str m_Name", "i32 m_ExecutionOrder", "u32 m_PropertiesHash", ...TAIL]
-      .concat("bool m_IsEditorScript"),
+    fields: ["str m_Name", "i32 m_ExecutionOrder", "u32 m_PropertiesHash", ...TAIL].concat(
+      "bool m_IsEditorScript",
+    ),
   },
   { unity: [5, 0, 0, 1], fields: [...V5_HEAD, ...TAIL, "bool m_IsEditorScript"] },
   { unity: [2018, 1, 9, 1], fields: [...V5_HEAD, ...TAIL, "bool m_IsEditorScript"] },

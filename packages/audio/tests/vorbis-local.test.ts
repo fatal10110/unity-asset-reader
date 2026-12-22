@@ -103,42 +103,38 @@ function decode(ogg: Uint8Array, what: string): Int16Array {
   return new Int16Array(out.buffer.slice(out.byteOffset, out.byteOffset + out.length));
 }
 
-test(
-  "with the pinned table, tone-vorbis of every bundle is an Ogg ffmpeg decodes to sampleCount frames",
-  { skip: !TABLE || !FFMPEG ? "UAR_VORBIS_TABLE and UAR_FFMPEG not set" : false },
-  () => {
-    const table = loadTable(TABLE!);
-    for (const { fixture, audioData } of toneVorbisClips()) {
-      const { channels, sampleCount } = readFsb5(audioData).samples[0]!;
-      const pcm = decode(fsb5ToOgg(audioData, table), fixture);
-      assert.equal(pcm.length, sampleCount * channels, fixture);
-    }
-  },
-);
+test("with the pinned table, tone-vorbis of every bundle is an Ogg ffmpeg decodes to sampleCount frames", {
+  skip: !TABLE || !FFMPEG ? "UAR_VORBIS_TABLE and UAR_FFMPEG not set" : false,
+}, () => {
+  const table = loadTable(TABLE!);
+  for (const { fixture, audioData } of toneVorbisClips()) {
+    const { channels, sampleCount } = readFsb5(audioData).samples[0]!;
+    const pcm = decode(fsb5ToOgg(audioData, table), fixture);
+    assert.equal(pcm.length, sampleCount * channels, fixture);
+  }
+});
 
-test(
-  `the decoded PCM is within ${TOLERANCE} LSB of AssetStudio's ConvertToWav() WAV`,
-  {
-    skip:
-      !TABLE || !FFMPEG || !WAV_DIR
-        ? "UAR_VORBIS_TABLE, UAR_FFMPEG and UAR_VORBIS_WAV_DIR not set"
-        : false,
-  },
-  (t) => {
-    const table = loadTable(TABLE!);
-    let worst = 0;
-    for (const { fixture, audioData, wav } of toneVorbisClips()) {
-      const file = readFileSync(join(WAV_DIR!, `${fixture.replaceAll("/", "_")}.wav`));
-      assert.equal(file.length, wav.size, `${fixture}: WAV size`);
-      assert.equal(sha256(file), wav.sha256, `${fixture}: not AssetStudio's WAV`);
-      const expected = new Int16Array(file.buffer.slice(file.byteOffset + 44, file.byteOffset + file.length));
-      const pcm = decode(fsb5ToOgg(audioData, table), fixture);
-      assert.equal(pcm.length, expected.length, fixture);
-      let max = 0;
-      pcm.forEach((v, i) => (max = Math.max(max, Math.abs(v - expected[i]!))));
-      worst = Math.max(worst, max);
-      assert.ok(max <= TOLERANCE, `${fixture}: max difference ${max} LSB`);
-    }
-    t.diagnostic(`largest difference: ${worst} LSB`);
-  },
-);
+test(`the decoded PCM is within ${TOLERANCE} LSB of AssetStudio's ConvertToWav() WAV`, {
+  skip:
+    !TABLE || !FFMPEG || !WAV_DIR
+      ? "UAR_VORBIS_TABLE, UAR_FFMPEG and UAR_VORBIS_WAV_DIR not set"
+      : false,
+}, (t) => {
+  const table = loadTable(TABLE!);
+  let worst = 0;
+  for (const { fixture, audioData, wav } of toneVorbisClips()) {
+    const file = readFileSync(join(WAV_DIR!, `${fixture.replaceAll("/", "_")}.wav`));
+    assert.equal(file.length, wav.size, `${fixture}: WAV size`);
+    assert.equal(sha256(file), wav.sha256, `${fixture}: not AssetStudio's WAV`);
+    const expected = new Int16Array(
+      file.buffer.slice(file.byteOffset + 44, file.byteOffset + file.length),
+    );
+    const pcm = decode(fsb5ToOgg(audioData, table), fixture);
+    assert.equal(pcm.length, expected.length, fixture);
+    let max = 0;
+    pcm.forEach((v, i) => (max = Math.max(max, Math.abs(v - expected[i]!))));
+    worst = Math.max(worst, max);
+    assert.ok(max <= TOLERANCE, `${fixture}: max difference ${max} LSB`);
+  }
+  t.diagnostic(`largest difference: ${worst} LSB`);
+});

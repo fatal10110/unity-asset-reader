@@ -77,12 +77,7 @@ const HOST_LITTLE_ENDIAN = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
  * @internal for the feature packages of this repo, not a contract for applications
  */
 export type GltfComponentArray =
-  | Float32Array
-  | Int8Array
-  | Uint8Array
-  | Int16Array
-  | Uint16Array
-  | Uint32Array;
+  Float32Array | Int8Array | Uint8Array | Int16Array | Uint16Array | Uint32Array;
 
 /**
  * An accessor's element type: how many components make one element.
@@ -700,7 +695,11 @@ export class GltfWriter {
       }
       const ibm = matrices === undefined ? undefined : this.accessors[matrices]!;
       if (ibm && !(ibm.type === "MAT4" && ibm.componentType === FLOAT)) {
-        fail(`${where} inverseBindMatrices`, format(ibm), "inverse bind matrices are MAT4 of FLOAT");
+        fail(
+          `${where} inverseBindMatrices`,
+          format(ibm),
+          "inverse bind matrices are MAT4 of FLOAT",
+        );
       }
       const joints = new Map<number, number>();
       s.joints.forEach((joint, k) => {

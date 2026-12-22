@@ -27,7 +27,10 @@ interface Set {
 }
 
 const golden = JSON.parse(
-  readFileSync(new URL("../../fixtures/texture-layer-pixel-unity-goldens.json", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../../fixtures/texture-layer-pixel-unity-goldens.json", import.meta.url),
+    "utf8",
+  ),
 ) as {
   _generator: string;
   _comparison: string;
@@ -91,7 +94,11 @@ test("every level holds each face or slice at its size: 6 faces, the slices, or 
     for (const [name, t] of Object.entries(set.textures)) {
       const at = `${set.bundle} ${name}`;
       assert.equal(t.format, Number(name.split("_")[1]), at);
-      assert.equal(t.class, { cube: "Cubemap", array: "Texture2DArray", volume: "Texture3D" }[name.split("_")[0]!], at);
+      assert.equal(
+        t.class,
+        { cube: "Cubemap", array: "Texture2DArray", volume: "Texture3D" }[name.split("_")[0]!],
+        at,
+      );
       assert.equal(t.depth, t.class === "Cubemap" ? 6 : t.class === "Texture2DArray" ? 3 : 4, at);
       assert.equal(t.mipCount, Math.floor(Math.log2(Math.max(t.width, t.height))) + 1, at);
       assert.equal(t.levels.length, t.mipCount, at);
@@ -99,7 +106,8 @@ test("every level holds each face or slice at its size: 6 faces, the slices, or 
         const count = t.class === "Texture3D" ? Math.max(1, t.depth >> m) : t.depth;
         assert.equal(layers.length, count, `${at} level ${m}`);
         const size = Math.max(1, t.width >> m) * Math.max(1, t.height >> m) * 4;
-        for (const layer of layers) assert.equal(Buffer.from(layer, "base64").length, size, `${at} level ${m}`);
+        for (const layer of layers)
+          assert.equal(Buffer.from(layer, "base64").length, size, `${at} level ${m}`);
       });
     }
   }

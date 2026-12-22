@@ -119,8 +119,10 @@ test("half-scale variant reference pixels are bound to native atlas metadata and
   assert.equal(atlas.m_RenderDataMap.length, 2);
   const serialized = Object.values(golden(fixture).serialized!)[0]!;
   for (const [key, data] of atlas.m_RenderDataMap) {
-    const sprite = sprites.find((sprite) =>
-      JSON.stringify(normalize(sprite.m_RenderDataKey)) === JSON.stringify(normalize(key)))!;
+    const sprite = sprites.find(
+      (sprite) =>
+        JSON.stringify(normalize(sprite.m_RenderDataKey)) === JSON.stringify(normalize(key)),
+    )!;
     assert.ok(sprite);
     const reference = references[sprite.m_Name]!;
     assert.ok(reference, sprite.m_Name);
@@ -139,9 +141,14 @@ test("half-scale variant reference pixels are bound to native atlas metadata and
     assert.equal(reference.imageSha256, sha256(raw));
     assert.equal(reference.textureWidth, texture.m_Width);
     assert.equal(reference.textureHeight, texture.m_Height);
-    assert.deepEqual([reference.width, reference.height], sprite.m_Name === "r_a" ? [10, 8] : [34, 33]);
+    assert.deepEqual(
+      [reference.width, reference.height],
+      sprite.m_Name === "r_a" ? [10, 8] : [34, 33],
+    );
     checkPixels(reference);
-    const oracle = Object.values(serialized.sprites!).find((entry) => entry.name === sprite.m_Name)!;
+    const oracle = Object.values(serialized.sprites!).find(
+      (entry) => entry.name === sprite.m_Name,
+    )!;
     const attached = oracle as typeof oracle & {
       assetStudioCrossCheck?: Pick<Pixels, "width" | "height" | "rgbaSha256">;
     };

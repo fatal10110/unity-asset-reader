@@ -8,7 +8,18 @@ import { test } from "node:test";
 const root = join(import.meta.dirname, "../..");
 const read = (path) => readFileSync(join(root, path), "utf8");
 
-const PACKAGES = ["core", "texture", "node", "mesh", "audio", "spine", "shader", "animation", "cli", "decoder"];
+const PACKAGES = [
+  "core",
+  "texture",
+  "node",
+  "mesh",
+  "audio",
+  "spine",
+  "shader",
+  "animation",
+  "cli",
+  "decoder",
+];
 const manifest = (pkg) => JSON.parse(read(`packages/${pkg}/package.json`));
 
 /** The "Choose your packages" section of the root README, up to the next `##` heading. */
@@ -32,7 +43,9 @@ test("the package guide names all 10 packages by their npm names", () => {
 test("each package's guide entry links its README and says what it does not do", () => {
   const section = guide();
   const entries = section.split("\n- **[").slice(1);
-  const linked = entries.map((entry) => entry.match(/^[^\]]+\]\(packages\/(\w+)\/README\.md\)/)?.[1]);
+  const linked = entries.map(
+    (entry) => entry.match(/^[^\]]+\]\(packages\/(\w+)\/README\.md\)/)?.[1],
+  );
   assert.deepEqual([...linked].sort(), [...PACKAGES].sort());
   for (const [i, entry] of entries.entries()) {
     assert.match(entry, /does not/, `${linked[i]} entry says what it does not do`);

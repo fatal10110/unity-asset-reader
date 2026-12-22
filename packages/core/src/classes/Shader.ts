@@ -544,8 +544,8 @@ function since(
   ...backports: [number, number, number][]
 ): boolean {
   if (atLeast(v, ...mainline)) return true;
-  return backports.some(([major, minor, patch]) =>
-    v[0] === major && v[1] === minor && v[2] >= patch,
+  return backports.some(
+    ([major, minor, patch]) => v[0] === major && v[1] === minor && v[2] >= patch,
   );
 }
 
@@ -844,14 +844,19 @@ function readConstantBuffer(reader: ObjectReader, v: UnityVersion): ConstantBuff
     m_MatrixParams: readList(reader, "m_MatrixParams", (r) => readMatrix(r, v)),
     m_VectorParams: readList(reader, "m_VectorParams", (r) => readVector(r, v)),
   };
-  out.m_StructParams = readList(reader, "m_StructParams", (r) => ({
-    m_NameIndex: r.readInt32(),
-    ...readIndex(r, v),
-    m_ArraySize: r.readInt32(),
-    m_StructSize: r.readInt32(),
-    m_VectorMembers: readList(r, "m_VectorMembers", (m) => readVector(m, v)),
-    m_MatrixMembers: readList(r, "m_MatrixMembers", (m) => readMatrix(m, v)),
-  }) as StructParameter);
+  out.m_StructParams = readList(
+    reader,
+    "m_StructParams",
+    (r) =>
+      ({
+        m_NameIndex: r.readInt32(),
+        ...readIndex(r, v),
+        m_ArraySize: r.readInt32(),
+        m_StructSize: r.readInt32(),
+        m_VectorMembers: readList(r, "m_VectorMembers", (m) => readVector(m, v)),
+        m_MatrixMembers: readList(r, "m_MatrixMembers", (m) => readMatrix(m, v)),
+      }) as StructParameter,
+  );
   out.m_Size = reader.readInt32();
   if (hasProgramParameters(v)) out.m_IsPartialCB = readAlignedBool(reader);
   return out as ConstantBuffer;

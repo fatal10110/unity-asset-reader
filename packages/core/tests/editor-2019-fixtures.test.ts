@@ -10,7 +10,8 @@ const PREFIX = "editor/2019.4.41f2";
 test("2019 half-scale variant has two native downscaled entries", () => {
   const atlases = objectsOf(`${PREFIX}/variant/sprites`, ClassID.SpriteAtlas);
   assert.equal(atlases.length, 2);
-  const variant = atlases.map(({ reader }) => readSpriteAtlas(reader))
+  const variant = atlases
+    .map(({ reader }) => readSpriteAtlas(reader))
     .find((atlas) => atlas.m_IsVariant)!;
   assert.ok(variant);
   assert.equal(variant.m_RenderDataMap.length, 2);
@@ -31,8 +32,10 @@ test("2019 Android split alpha points to distinct ETC1 textures", () => {
       const alpha = env.resolve(data.alphaTexture, reader);
       assert.equal(color.status, "found");
       assert.equal(alpha.status, "found");
-      if (color.status !== "found" || alpha.status !== "found") assert.fail("missing atlas texture");
-      const ct = readTexture2D(color.object), at = readTexture2D(alpha.object);
+      if (color.status !== "found" || alpha.status !== "found")
+        assert.fail("missing atlas texture");
+      const ct = readTexture2D(color.object),
+        at = readTexture2D(alpha.object);
       assert.equal(ct.m_TextureFormat, 34); // ETC_RGB4
       assert.equal(at.m_TextureFormat, 34);
       assert.equal(ct.m_Width, at.m_Width);
@@ -44,10 +47,13 @@ test("2019 Android split alpha points to distinct ETC1 textures", () => {
 });
 
 test("2019 more-plain fixture contains all five requested unsigned formats", () => {
-  const textures = objectsOf(`${PREFIX}/more-plain/textures`, ClassID.Texture2D)
-    .map(({ reader }) => readTexture2D(reader));
-  assert.deepEqual(textures.map((texture) => texture.m_TextureFormat).sort((a, b) => a - b),
-    [62, 63, 72, 73, 74]);
+  const textures = objectsOf(`${PREFIX}/more-plain/textures`, ClassID.Texture2D).map(({ reader }) =>
+    readTexture2D(reader),
+  );
+  assert.deepEqual(
+    textures.map((texture) => texture.m_TextureFormat).sort((a, b) => a - b),
+    [62, 63, 72, 73, 74],
+  );
   for (const texture of textures) {
     assert.equal(texture.m_Width, 8);
     assert.equal(texture.m_Height, 5);

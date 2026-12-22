@@ -321,7 +321,10 @@ const REFUSED: { text: string; unity: UnityVersion; format: number; hint: string
 
 for (const { text, unity, format, hint } of REFUSED) {
   test(`NoTarget, Unity "${text}" at ${unity.join(".")}: UnsupportedError("Unity version")`, () => {
-    const bytes = bytesOf([["u32", 0], ["str", "x"]]);
+    const bytes = bytesOf([
+      ["u32", 0],
+      ["str", "x"],
+    ]);
     const reader = synthetic(bytes, BuildTarget.NoTarget, format, unity, text);
     assert.throws(
       () => readNamedObject(reader),
@@ -336,7 +339,10 @@ for (const { text, unity, format, hint } of REFUSED) {
 }
 
 test("a player file at an all-zero version still reads: it has no pointers to gate", () => {
-  const bytes = bytesOf([["str", "stripped"], ["i32", 0]]);
+  const bytes = bytesOf([
+    ["str", "stripped"],
+    ["i32", 0],
+  ]);
   const reader = synthetic(bytes, BuildTarget.StandaloneWindows64, 22, [0, 0, 0, 0], "0.0.0");
   assert.deepEqual(readNamedObject(reader), { m_Name: "stripped" });
 });
@@ -354,7 +360,14 @@ test("NoTarget, 2018.3+: two pointers are not enough (upstream reads only two)",
 });
 
 test("NoTarget: readObject reads the hide flags and nothing else", () => {
-  const reader = synthetic(bytesOf([["u32", 7], ["i32", 1]]), BuildTarget.NoTarget, ...PLAYER_6000);
+  const reader = synthetic(
+    bytesOf([
+      ["u32", 7],
+      ["i32", 1],
+    ]),
+    BuildTarget.NoTarget,
+    ...PLAYER_6000,
+  );
   assert.deepEqual(readObject(reader), { m_ObjectHideFlags: 7 });
   assert.equal(reader.position, 4);
 });
@@ -366,7 +379,10 @@ test("a player build has no header: readObject reads nothing", () => {
 });
 
 test("every reader starts from the object's first byte, as upstream's Reset() does", () => {
-  const bytes = bytesOf([["str", "twice"], ["i32", 0]]);
+  const bytes = bytesOf([
+    ["str", "twice"],
+    ["i32", 0],
+  ]);
   const reader = synthetic(bytes, BuildTarget.Android, ...PLAYER_6000);
   assert.equal(readNamedObject(reader).m_Name, "twice");
   reader.position = 8;
@@ -389,7 +405,15 @@ const NAME_AT: { label: string; platform: BuildTarget; header: Field[] }[] = [
   {
     label: "NoTarget",
     platform: BuildTarget.NoTarget,
-    header: [["u32", 0], ["i32", 0], ["i64", 0n], ["i32", 0], ["i64", 0n], ["i32", 0], ["i64", 0n]],
+    header: [
+      ["u32", 0],
+      ["i32", 0],
+      ["i64", 0n],
+      ["i32", 0],
+      ["i64", 0n],
+      ["i32", 0],
+      ["i64", 0n],
+    ],
   },
 ];
 
@@ -407,7 +431,10 @@ for (const { label, platform, header } of NAME_AT) {
     );
   };
 
-  test(`${label}: a negative m_Name length throws CorruptError, not ""`, refuses(-1, "is negative"));
+  test(
+    `${label}: a negative m_Name length throws CorruptError, not ""`,
+    refuses(-1, "is negative"),
+  );
   test(
     `${label}: an m_Name length past the object's end throws CorruptError, not ""`,
     refuses(5, "exceeds the 4 bytes left"),

@@ -402,7 +402,10 @@ const BLEND_SHAPES: Field[] = [
   "f32 m_RD.m_BlendShapes.fullWeights.0",
 ];
 const RECTS: Field[] = ["rect m_RD.textureRect", "v2 m_RD.textureRectOffset"];
-const PHYSICS: Field[] = [["n", "m_PhysicsShape", 1], ["n", "m_PhysicsShape.0", 2]];
+const PHYSICS: Field[] = [
+  ["n", "m_PhysicsShape", 1],
+  ["n", "m_PhysicsShape.0", 2],
+];
 PHYSICS.push("v2 m_PhysicsShape.0.0", "v2 m_PhysicsShape.0.1");
 const BONES = (v2021: boolean): Field[] => [
   ["n", "m_Bones", 1],
@@ -852,8 +855,7 @@ function modernObject(name: string, classId: number): typeof fromSprite {
 
 const U6000_6_4: UnityVersion = [6000, 6, 4, 1];
 const modernAtlas = modernObject("editor/6000.6.4f1/sprite/sprites", ClassID.SpriteAtlas);
-const modern = (bytes: Uint8Array) =>
-  synthetic(modernAtlas, bytes, U6000_6_4, "f", { format: 23 });
+const modern = (bytes: Uint8Array) => synthetic(modernAtlas, bytes, U6000_6_4, "f", { format: 23 });
 
 test("6000.6: every cut through the packed SpriteAtlas throws CorruptError", () => {
   // The packed atlas: 15 entries, each with its spriteInstanceData.

@@ -11,11 +11,7 @@
 import { BuildTarget } from "../serialized/BuildTarget.js";
 import type { ObjectReader, Quaternion, Vector3, XForm } from "../serialized/ObjectReader.js";
 import { typeTreeOf, type TypeTreeObject } from "../serialized/TypeTreeReader.js";
-import type {
-  AssetBundle,
-  AssetBundleScriptInfo,
-  AssetInfo,
-} from "./AssetBundle.js";
+import type { AssetBundle, AssetBundleScriptInfo, AssetInfo } from "./AssetBundle.js";
 import type {
   AnimationClip,
   AnimationClipBindingConstant,
@@ -109,12 +105,7 @@ import type { MonoScript, Hash128 } from "./MonoScript.js";
 import type { MovieTexture } from "./MovieTexture.js";
 import type { PPtr } from "./PPtr.js";
 import type { RectTransform } from "./RectTransform.js";
-import type {
-  MeshRenderer,
-  Renderer,
-  SkinnedMeshRenderer,
-  StaticBatchInfo,
-} from "./Renderer.js";
+import type { MeshRenderer, Renderer, SkinnedMeshRenderer, StaticBatchInfo } from "./Renderer.js";
 import type {
   CubemapData,
   MonoBehaviourData,

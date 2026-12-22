@@ -9,12 +9,7 @@ import { loadFixture } from "../../../fixtures/helpers.js";
 import { readBundle } from "../src/bundle/BundleFile.js";
 import { detectFileType, isResourceFileName } from "../src/bundle/detect.js";
 import { load, type Env, type LoadInput } from "../src/env.js";
-import {
-  CorruptError,
-  UnsupportedError,
-  type Failure,
-  type OnError,
-} from "../src/errors.js";
+import { CorruptError, UnsupportedError, type Failure, type OnError } from "../src/errors.js";
 import { open, type OpenSource, type ResponseLike } from "../src/open.js";
 
 const bundle = loadFixture("editor/6000.3.25f1/lz4/texture");
@@ -147,7 +142,10 @@ test("what the callback throws comes out as it is", () => {
     throw stop;
   };
   // Not taken for the failure of the container around the file.
-  assert.equal(thrown(() => load(game, { onError: throwStop })), stop);
+  assert.equal(
+    thrown(() => load(game, { onError: throwStop })),
+    stop,
+  );
   assert.equal(stop.message, "stop");
 
   // From the access that parses: nothing is kept, so the next one starts over.
@@ -163,7 +161,10 @@ test("what the callback throws comes out as it is", () => {
     },
   );
   assert.deepEqual(seen, []);
-  assert.equal(thrown(() => env.errors), stop);
+  assert.equal(
+    thrown(() => env.errors),
+    stop,
+  );
   failing = false;
   assertServesTexture(env);
   assert.deepEqual(seen, ["a.assets", "b.assets", "a.assets", "b.assets"]);
@@ -189,7 +190,8 @@ test("nested bundles that fail in their blocks info count against maxDecompresse
   // One byte more than its LZ4 blocks info holds: it is decompressed, then refused.
   const infoSize = header.uncompressedBlocksInfoSize + 1;
   const damaged = Uint8Array.from(bundle);
-  const sizeAt = "UnityFS\0".length + 4 + `${header.unityVersion}\0${header.unityRevision}\0`.length + 12;
+  const sizeAt =
+    "UnityFS\0".length + 4 + `${header.unityVersion}\0${header.unityRevision}\0`.length + 12;
   const view = new DataView(damaged.buffer);
   assert.equal(view.getUint32(sizeAt), header.uncompressedBlocksInfoSize);
   view.setUint32(sizeAt, infoSize);
@@ -209,7 +211,11 @@ test("nested bundles that fail in their blocks info count against maxDecompresse
   );
   assert.deepEqual(
     env.errors.map(({ where, error }) => [where.file, (error as UnsupportedError).kind]),
-    [["a.bundle", undefined], ["b.bundle", "decompressed size"], ["c.bundle", "decompressed size"]],
+    [
+      ["a.bundle", undefined],
+      ["b.bundle", "decompressed size"],
+      ["c.bundle", "decompressed size"],
+    ],
   );
   assert.ok(env.errors[0]!.error instanceof CorruptError);
   // Only the bundles over the limit are left out.
@@ -292,7 +298,10 @@ test("open(): a source that cannot be fetched, read or inflated is left out", as
 test("open(): an input after one left out keeps its own gzip count", async () => {
   const data = new Uint8Array(gzipSync(new Uint8Array(100)));
   const env = await open(
-    [{ name: "big.gz", data: new Uint8Array(gzipSync(new Uint8Array(200))) }, { name: "a.gz", data }],
+    [
+      { name: "big.gz", data: new Uint8Array(gzipSync(new Uint8Array(200))) },
+      { name: "a.gz", data },
+    ],
     { onError: "skip", maxDecompressedBytes: 150 },
   );
   assert.deepEqual(paths(env), ["a.gz"]);

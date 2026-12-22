@@ -22,7 +22,10 @@ test("open() unwraps the gzip fixture to the env load() gives for the bundle ins
   const expected = unwrapped();
 
   // The bundle's nodes carry their own names; the `.gz` one is not kept.
-  assert.deepEqual(env.files.map((f) => f.path), ["CAB-lz4", "CAB-lz4.resS"]);
+  assert.deepEqual(
+    env.files.map((f) => f.path),
+    ["CAB-lz4", "CAB-lz4.resS"],
+  );
   assert.deepEqual(env.files, expected.files);
   assert.deepEqual(golden(FIXTURE).files, golden("lz4.bundle").files);
   assert.deepEqual(

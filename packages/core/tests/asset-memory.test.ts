@@ -41,7 +41,10 @@ test("assets(...types) builds only the assets of those types, once", () => {
   const built = watchBuilds(env);
   const textures = [...env.assets("Texture2D")];
   assert.ok(textures.length > 0 && textures.length < env.objects.length);
-  assert.deepStrictEqual(built, textures.map(() => ClassID.Texture2D));
+  assert.deepStrictEqual(
+    built,
+    textures.map(() => ClassID.Texture2D),
+  );
 
   const again = [...env.assets("Texture2D")];
   again.forEach((asset, i) => assert.equal(asset, textures[i]));
@@ -49,7 +52,10 @@ test("assets(...types) builds only the assets of those types, once", () => {
 
   const all = [...env.assets()];
   assert.equal(built.length, env.objects.length);
-  assert.deepStrictEqual(all.map((asset) => asset.reader), env.objects);
+  assert.deepStrictEqual(
+    all.map((asset) => asset.reader),
+    env.objects,
+  );
   for (const texture of textures) assert.ok(all.includes(texture));
 });
 
@@ -64,7 +70,10 @@ test("env.get() and asset.path build only the AssetBundles and the asset asked f
   assert.equal(built.length, bundles.length + 1);
   assert.equal(found.path, path);
   assert.equal(built.length, bundles.length + 1);
-  assert.equal([...env.assets()].find((asset) => asset.reader === found.reader), found);
+  assert.equal(
+    [...env.assets()].find((asset) => asset.reader === found.reader),
+    found,
+  );
 });
 
 test("release() drops data: the next access reads an equal new object", () => {

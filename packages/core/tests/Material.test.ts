@@ -140,10 +140,14 @@ test("the Material checks cover formats 21 and 22, typed, notypetree and version
       seen.add(`${formatVersion} ${kind}`);
     }
   }
-  assert.deepEqual(
-    [...seen].sort(),
-    ["21 notypetree", "21 stripped", "21 typed", "22 notypetree", "22 stripped", "22 typed"],
-  );
+  assert.deepEqual([...seen].sort(), [
+    "21 notypetree",
+    "21 stripped",
+    "21 typed",
+    "22 notypetree",
+    "22 stripped",
+    "22 typed",
+  ]);
 });
 
 test("the three editors cover three layouts: 2019.4, 2020.3 and 6000.3", () => {
@@ -394,8 +398,10 @@ const V4_1 = ["name", "shader", "keywordList", "sheet"];
 const V4_3 = ["name", "shader", "keywordList", "queue", "sheet"];
 const V5_0 = ["name", "shader", "keywordString", "lightmap", "queue", "sheet"];
 const V5_1 = ["name", "shader", "keywordString", "lightmap", "queue", "tags", "sheet"];
-const V5_6 = ["name", "shader", "keywordString", "lightmap", "instancing", "queue", "tags"]
-  .concat(["passes", "sheet"]);
+const V5_6 = ["name", "shader", "keywordString", "lightmap", "instancing", "queue", "tags"].concat([
+  "passes",
+  "sheet",
+]);
 const V5_6_2 = V5_6.map((p) => (p === "instancing" ? "instancingGI" : p));
 const V2020_1 = [...V5_6_2, "stacks"];
 const V2021_1 = V2020_1.map((p) => (p === "sheet" ? "sheetInts" : p));
@@ -504,7 +510,10 @@ for (const { unity, pointers, pieces } of EDITOR_HEADERS) {
 }
 
 test("an editor file of 2022.1 or later is refused: Unity adds editor-only fields", () => {
-  for (const unity of [[2022, 1, 0, 1], [6000, 3, 25, 1]] as UnityVersion[]) {
+  for (const unity of [
+    [2022, 1, 0, 1],
+    [6000, 3, 25, 1],
+  ] as UnityVersion[]) {
     const reader = synthetic(FROM, FROM.bytes, unity, text(unity), BuildTarget.NoTarget);
     assert.throws(
       () => readMaterial(reader),

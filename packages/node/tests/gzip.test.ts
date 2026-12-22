@@ -35,7 +35,10 @@ test("loadPath() of a gzip-wrapped bundle gives the env of the bundle inside", (
   });
   const env = loadPath(join(root, FIXTURE));
   const expected = loadPath(join(root, "lz4.bundle"));
-  assert.deepEqual(env.files.map((f) => f.path), ["CAB-lz4", "CAB-lz4.resS"]);
+  assert.deepEqual(
+    env.files.map((f) => f.path),
+    ["CAB-lz4", "CAB-lz4.resS"],
+  );
   assert.deepEqual(env.files, expected.files);
   assert.equal(env.objects.length, expected.objects.length);
 });
@@ -48,29 +51,38 @@ test("loadPath() of a folder unwraps every wrapper, keeping a leaf's .gz name", 
   });
   const env = loadPath(root);
   // Inputs go in name order: `a.resS.gz` before the bundle.
-  assert.deepEqual(env.files.map((f) => f.path), ["a.resS.gz", "CAB-lz4", "CAB-lz4.resS"]);
+  assert.deepEqual(
+    env.files.map((f) => f.path),
+    ["a.resS.gz", "CAB-lz4", "CAB-lz4.resS"],
+  );
   assert.deepEqual(env.files[0]!.data, leaf);
 });
 
 test("loadPath() refuses a gzip file that does not inflate, naming it", () => {
   const data = loadFixture(FIXTURE);
   const root = folder("corrupt", { [FIXTURE]: data.subarray(0, data.length - 1) });
-  assert.throws(() => loadPath(root), (error: unknown) => {
-    assert.ok(error instanceof CorruptError);
-    assert.ok(error.message.startsWith(`${join(root, FIXTURE)}: gzip stream of `), error.message);
-    return true;
-  });
+  assert.throws(
+    () => loadPath(root),
+    (error: unknown) => {
+      assert.ok(error instanceof CorruptError);
+      assert.ok(error.message.startsWith(`${join(root, FIXTURE)}: gzip stream of `), error.message);
+      return true;
+    },
+  );
 });
 
 test("loadPath() refuses gzip nested past the depth cap", () => {
   let data: Uint8Array = gzipSync(Uint8Array.of(1, 2, 3));
   for (let i = 0; i < 16; i++) data = gzipSync(data);
   const root = folder("deep", { "deep.gz": data });
-  assert.throws(() => loadPath(root), (error: unknown) => {
-    assert.ok(error instanceof UnsupportedError);
-    assert.match(error.message, /deep\.gz: unsupported container nesting: 17/);
-    return true;
-  });
+  assert.throws(
+    () => loadPath(root),
+    (error: unknown) => {
+      assert.ok(error instanceof UnsupportedError);
+      assert.match(error.message, /deep\.gz: unsupported container nesting: 17/);
+      return true;
+    },
+  );
 });
 
 const MIB = 1024 * 1024;
@@ -103,8 +115,14 @@ test("a small double gzip past the limit is refused without inflating the rest",
 
   // With `onError` only that file is left out, reported by its path on disk.
   const env = loadPath(root, { ...options, onError: "skip" });
-  assert.deepEqual(env.files.map((f) => f.path), ["CAB-lz4", "CAB-lz4.resS"]);
-  assert.deepEqual(env.errors.map((f) => f.where), [{ file: path }]);
+  assert.deepEqual(
+    env.files.map((f) => f.path),
+    ["CAB-lz4", "CAB-lz4.resS"],
+  );
+  assert.deepEqual(
+    env.errors.map((f) => f.where),
+    [{ file: path }],
+  );
   assert.ok(over(path, MIB)(env.errors[0]!.error));
 });
 
@@ -139,15 +157,23 @@ test("the gzip layers count together, and with the bundle inside them", () => {
   const errors = (maxDecompressedBytes: number) =>
     loadPath(twice, { maxDecompressedBytes, onError: "skip" }).errors;
   assert.deepEqual(errors(layers + low), []);
-  assert.deepEqual(errors(layers + low - 1).map((f) => f.where), [{ file: twice }]);
+  assert.deepEqual(
+    errors(layers + low - 1).map((f) => f.where),
+    [{ file: twice }],
+  );
 
   // The two steps count the same way.
   const inputs = readPath(twice, { maxDecompressedBytes: layers });
-  assert.deepEqual(inputs.map((input) => input.unpackedBytes), [layers]);
+  assert.deepEqual(
+    inputs.map((input) => input.unpackedBytes),
+    [layers],
+  );
   assert.equal(load(inputs, { maxDecompressedBytes: layers + low }).files.length, 2);
   assert.throws(() => load(inputs, { maxDecompressedBytes: layers + low - 1 }), UnsupportedError);
   assert.throws(
-    () => readPath(twice, { maxDecompressedBytes: layers - 1 }), over(twice, layers - 1));
+    () => readPath(twice, { maxDecompressedBytes: layers - 1 }),
+    over(twice, layers - 1),
+  );
 });
 
 test("a limit of 0 takes a gzip of nothing, and refuses one byte", () => {
@@ -164,7 +190,11 @@ test("a file that is not unpacked does not count, and each file has its own limi
 });
 
 test("a maxDecompressedBytes that is no byte count is refused before anything is read", () => {
-  for (const [value, type] of [["1", TypeError], [-1, RangeError], [1.5, RangeError]] as const) {
+  for (const [value, type] of [
+    ["1", TypeError],
+    [-1, RangeError],
+    [1.5, RangeError],
+  ] as const) {
     const options = { maxDecompressedBytes: value as number };
     assert.throws(() => readPath(join(tmp, "missing"), options), type);
     assert.throws(() => loadPath(join(tmp, "missing"), { ...options, onError: "skip" }), type);
@@ -175,7 +205,10 @@ test("fixtures load the same with the default limit and with it passed", () => {
   for (const name of ["lzma.bundle", "lz4.bundle", FIXTURE, "unityweb-lzma.bundle"]) {
     const root = folder(`same-${name}`, { [name]: loadFixture(name) });
     const { files } = loadPath(root);
-    assert.deepEqual(files.map((f) => f.path), Object.keys(golden(name).files));
+    assert.deepEqual(
+      files.map((f) => f.path),
+      Object.keys(golden(name).files),
+    );
     assert.deepEqual(loadPath(root, { maxDecompressedBytes: 0x7fffffff }).files, files);
   }
 });

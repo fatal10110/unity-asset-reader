@@ -33,8 +33,12 @@ function gltfCubic(s: Sampled, d: number, t: number): number {
   const [a, b] = [s.samples[k]!, s.samples[k + 1]!];
   const td = b.time - a.time;
   const u = (t - a.time) / td;
-  return (2 * u ** 3 - 3 * u ** 2 + 1) * a.value[d]! + td * (u ** 3 - 2 * u ** 2 + u) * a.outTangent[d]! +
-    (-2 * u ** 3 + 3 * u ** 2) * b.value[d]! + td * (u ** 3 - u ** 2) * b.inTangent[d]!;
+  return (
+    (2 * u ** 3 - 3 * u ** 2 + 1) * a.value[d]! +
+    td * (u ** 3 - 2 * u ** 2 + u) * a.outTangent[d]! +
+    (-2 * u ** 3 + 3 * u ** 2) * b.value[d]! +
+    td * (u ** 3 - u ** 2) * b.inTangent[d]!
+  );
 }
 
 test("the samples are at the union of the components' key times, exact at every key", () => {
@@ -42,7 +46,10 @@ test("the samples are at the union of the components' key times, exact at every 
   const y = [key(0.5, -1, 0.5), key(1.5, 2, 4)];
   const s = sampleCurves([x, y]);
   assert.equal(s.interpolation, "CUBICSPLINE");
-  assert.deepEqual(s.samples.map((v) => v.time), [0, 0.5, 1, 1.5, 2]);
+  assert.deepEqual(
+    s.samples.map((v) => v.time),
+    [0, 0.5, 1, 1.5, 2],
+  );
   assert.deepEqual(s.samples[2]!.value[0], 3);
   assert.deepEqual([s.samples[2]!.inTangent[0], s.samples[2]!.outTangent[0]], [1, 1]);
   // y before its first key and after its last holds the end value, tangents 0.
@@ -76,7 +83,10 @@ test("a stepped segment between equal values holds them with zero tangents, no e
     [key(0, 1, Infinity, 0), key(1, 0.5, -1, 0)],
   ]);
   assert.equal(s.interpolation, "CUBICSPLINE");
-  assert.deepEqual(s.samples.map((v) => v.time), [0, 1]);
+  assert.deepEqual(
+    s.samples.map((v) => v.time),
+    [0, 1],
+  );
   assert.deepEqual([s.samples[0]!.outTangent[0], s.samples[1]!.inTangent[0]], [0, 0]);
   assert.equal(gltfCubic(s, 0, 0.5), 0);
 });
@@ -88,7 +98,10 @@ test("an interior stepped key holds the value and jumps one float32 step before 
   assert.equal(s.interpolation, "CUBICSPLINE");
   const end = floatBefore(1);
   assert.ok(end < 1 && Math.fround(end) === end && end > 0.99999);
-  assert.deepEqual(s.samples.map((v) => v.time), [0, 0.5, end, 1, 2]);
+  assert.deepEqual(
+    s.samples.map((v) => v.time),
+    [0, 0.5, end, 1, 2],
+  );
   assert.deepEqual(s.samples[2]!.value, [1]);
   assert.deepEqual([s.samples[1]!.outTangent[0], s.samples[2]!.inTangent[0]], [0, 0]);
   assert.deepEqual([s.samples[2]!.outTangent[0], s.samples[3]!.inTangent[0]], [0, 0]);
@@ -97,8 +110,13 @@ test("an interior stepped key holds the value and jumps one float32 step before 
   // The infinite slope never reaches the file.
   assert.ok(packSampler(s).output.every(Number.isFinite));
   // An infinite in slope on the next key steps the segment the same way.
-  const viaIn = sampleCurves([[key(0, 0, 1), key(0.5, 1, 1), key(1, 3, Infinity, 0), key(2, 4, 0)]]);
-  assert.deepEqual(viaIn.samples.map((v) => v.time), [0, 0.5, end, 1, 2]);
+  const viaIn = sampleCurves([
+    [key(0, 0, 1), key(0.5, 1, 1), key(1, 3, Infinity, 0), key(2, 4, 0)],
+  ]);
+  assert.deepEqual(
+    viaIn.samples.map((v) => v.time),
+    [0, 0.5, end, 1, 2],
+  );
 });
 
 test("a channel stepped at every key is a STEP sampler; one key too", () => {
@@ -107,9 +125,15 @@ test("a channel stepped at every key is a STEP sampler; one key too", () => {
     [key(0.25, 5, Infinity), key(1, 6, Infinity)],
   ]);
   assert.equal(s.interpolation, "STEP");
-  assert.deepEqual(s.samples.map((v) => [v.time, ...v.value]), [
-    [0, 1, 5], [0.25, 1, 5], [0.5, 2, 5], [1, 0, 6],
-  ]);
+  assert.deepEqual(
+    s.samples.map((v) => [v.time, ...v.value]),
+    [
+      [0, 1, 5],
+      [0.25, 1, 5],
+      [0.5, 2, 5],
+      [1, 0, 6],
+    ],
+  );
   const packed = packSampler(s);
   assert.deepEqual([...packed.input], [0, 0.25, 0.5, 1]);
   assert.deepEqual([...packed.output], [1, 5, 1, 5, 2, 5, 0, 6]);
@@ -125,17 +149,22 @@ test("weighted keys fall back to plain Hermite: their weights are not read", () 
 });
 
 test("CUBICSPLINE output is in tangents, values, out tangents per sample", () => {
-  const s = sampleCurves([[key(0, 1, 5, 2), key(1, 3, 4, 6)], [key(0, 10, 0), key(1, 20, 7)]]);
+  const s = sampleCurves([
+    [key(0, 1, 5, 2), key(1, 3, 4, 6)],
+    [key(0, 10, 0), key(1, 20, 7)],
+  ]);
   assert.deepEqual([...packSampler(s).output], [0, 0, 1, 10, 2, 0, 4, 7, 3, 20, 0, 0]);
 });
 
 test("a rotation evaluated between keys is normalized with its tangents", () => {
-  const s = normalizeRotation(sampleCurves([
-    [key(0, 0), key(1, 0.7071067690849304)],
-    [key(0, 0)],
-    [key(0, 0)],
-    [key(0, 1), key(0.5, 0.9), key(1, 0.7071067690849304)],
-  ]));
+  const s = normalizeRotation(
+    sampleCurves([
+      [key(0, 0), key(1, 0.7071067690849304)],
+      [key(0, 0)],
+      [key(0, 0)],
+      [key(0, 1), key(0.5, 0.9), key(1, 0.7071067690849304)],
+    ]),
+  );
   const mid = s.samples[1]!;
   assert.ok(!mid.keyed);
   assert.ok(Math.abs(Math.hypot(...mid.value) - 1) < 1e-12);
@@ -161,7 +190,11 @@ test("euler angles convert as Quaternion.Euler: z, then x, then y", () => {
   const rate = [10, 20, -30];
   const [, dq] = eulerToQuaternion(e, rate);
   const step = 1e-6;
-  const at = (t: number) => eulerToQuaternion(e.map((v, i) => v + rate[i]! * t), [0, 0, 0])[0];
+  const at = (t: number) =>
+    eulerToQuaternion(
+      e.map((v, i) => v + rate[i]! * t),
+      [0, 0, 0],
+    )[0];
   const [plus, minus] = [at(step), at(-step)];
   dq.forEach((d, i) => assert.ok(Math.abs(d - (plus[i]! - minus[i]!) / (2 * step)) < 1e-6));
 });
@@ -170,37 +203,79 @@ test("euler and stepped curves export to a validator-clean scene", async () => {
   const env = fixtureEnv("editor/2019.4.41f2/scene/lz4/scene");
   const root = env.objects.find((o) => {
     if (o.type !== 1 || o.read<GameObject>().m_Name !== "scene") return false;
-    return env.objects.some((a) => a.type === 95 && a.read<Animator>().m_GameObject.m_PathID === o.pathId);
+    return env.objects.some(
+      (a) => a.type === 95 && a.read<Animator>().m_GameObject.m_PathID === o.pathId,
+    );
   })!;
   const v = (x: number, y: number, z: number) => ({ x, y, z });
-  const k = <T>(time: number, value: T, inSlope: T, outSlope: T) => ({ time, value, inSlope, outSlope });
+  const k = <T>(time: number, value: T, inSlope: T, outSlope: T) => ({
+    time,
+    value,
+    inSlope,
+    outSlope,
+  });
   const inf = v(Infinity, Infinity, Infinity);
   const zero = v(0, 0, 0);
   const curves: Curves = {
     rotation: [],
-    euler: [{ path: "Armature/Hips", keyframes: [k(0, v(0, 0, 0), zero, v(0, 90, 0)), k(1, v(0, 90, 30), v(0, 90, 0), zero)] }],
-    position: [{ path: "Armature", keyframes: [k(0, v(1, 2, 3), inf, inf), k(0.5, v(4, 5, 6), inf, inf)] }],
+    euler: [
+      {
+        path: "Armature/Hips",
+        keyframes: [k(0, v(0, 0, 0), zero, v(0, 90, 0)), k(1, v(0, 90, 30), v(0, 90, 0), zero)],
+      },
+    ],
+    position: [
+      { path: "Armature", keyframes: [k(0, v(1, 2, 3), inf, inf), k(0.5, v(4, 5, 6), inf, inf)] },
+    ],
     scale: [],
     float: [
-      { path: "Prop", attribute: "m_IsActive", classId: 1, keyframes: [k(0, 1, 0, 0), k(1, 0, 0, 0)] },
-      { path: "", attribute: "Spine Front-Back", classId: 95, keyframes: [k(0, 1, 0, 0), k(1, 0, 0, 0)] },
+      {
+        path: "Prop",
+        attribute: "m_IsActive",
+        classId: 1,
+        keyframes: [k(0, 1, 0, 0), k(1, 0, 0, 0)],
+      },
+      {
+        path: "",
+        attribute: "Spine Front-Back",
+        classId: 95,
+        keyframes: [k(0, 1, 0, 0), k(1, 0, 0, 0)],
+      },
     ],
     pptr: [],
   };
-  const glb = writeScene(new Scene(env), root, [{ name: "synthetic", curves }, { name: "synthetic", curves }]);
+  const glb = writeScene(new Scene(env), root, [
+    { name: "synthetic", curves },
+    { name: "synthetic", curves },
+  ]);
   const report = await gltfValidator.validateBytes(glb);
-  assert.deepEqual(report.issues.messages.filter((m) => m.severity === 0), []);
+  assert.deepEqual(
+    report.issues.messages.filter((m) => m.severity === 0),
+    [],
+  );
   const length = new DataView(glb.buffer, glb.byteOffset).getUint32(12, true);
   const json = JSON.parse(new TextDecoder().decode(glb.subarray(20, 20 + length)));
   // A repeated name gets _1, as ConvertAnimations names it.
-  assert.deepEqual(json.animations.map((a: { name: string }) => a.name), ["synthetic", "synthetic_1"]);
+  assert.deepEqual(
+    json.animations.map((a: { name: string }) => a.name),
+    ["synthetic", "synthetic_1"],
+  );
   const [anim] = json.animations;
   // The muscle and m_IsActive curves have no channel; the euler curve is a rotation.
   assert.deepEqual(
-    anim.channels.map((c: { target: { node: number; path: string } }) => [json.nodes[c.target.node].name, c.target.path]),
-    [["Armature", "translation"], ["Hips", "rotation"]],
+    anim.channels.map((c: { target: { node: number; path: string } }) => [
+      json.nodes[c.target.node].name,
+      c.target.path,
+    ]),
+    [
+      ["Armature", "translation"],
+      ["Hips", "rotation"],
+    ],
   );
-  assert.deepEqual(anim.samplers.map((s: { interpolation: string }) => s.interpolation), ["STEP", "CUBICSPLINE"]);
+  assert.deepEqual(
+    anim.samplers.map((s: { interpolation: string }) => s.interpolation),
+    ["STEP", "CUBICSPLINE"],
+  );
   const floats = (index: number): number[] => {
     const a = json.accessors[index];
     const view = json.bufferViews[a.bufferView];

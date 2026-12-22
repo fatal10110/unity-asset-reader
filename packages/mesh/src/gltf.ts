@@ -194,8 +194,7 @@ export function meshToGltf(mesh: MeshData): Uint8Array {
   // forbids in indices (glTF 2.0 spec, Meshes), and one above would wrap, so
   // such a mesh goes 32-bit.
   const wide =
-    mesh.m_IndexFormat !== 0 ||
-    mesh.indices.some((part) => part.some((index) => index >= 0xffff));
+    mesh.m_IndexFormat !== 0 || mesh.indices.some((part) => part.some((index) => index >= 0xffff));
   const primitives: { attributes: Record<string, number>; indices: number }[] = [];
   mesh.indices.forEach((triangles, i) => {
     // glTF has no empty accessor, so a submesh without triangles is left out.

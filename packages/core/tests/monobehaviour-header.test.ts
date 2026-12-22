@@ -73,7 +73,11 @@ for (const name of ALL) {
 
 const FROM = objectBytes("editor/6000.3.25f1/lz4/main", ClassID.MonoBehaviour);
 
-const POINTERS_2018_3 = ["m_CorrespondingSourceObject", "m_PrefabInstance", "m_PrefabAsset"] as const;
+const POINTERS_2018_3 = [
+  "m_CorrespondingSourceObject",
+  "m_PrefabInstance",
+  "m_PrefabAsset",
+] as const;
 const FLAGS = ["m_ObjectHideFlags", "m_EditorHideFlags"] as const;
 
 /** The editor-only names in the header of each version, as `readEditorExtension()` gates them. */

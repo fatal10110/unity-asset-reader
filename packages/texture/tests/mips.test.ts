@@ -44,7 +44,10 @@ interface EditorTexture {
 }
 
 const pixels = JSON.parse(
-  readFileSync(new URL("../../../fixtures/texture-pixel-unity-goldens.json", import.meta.url), "utf8"),
+  readFileSync(
+    new URL("../../../fixtures/texture-pixel-unity-goldens.json", import.meta.url),
+    "utf8",
+  ),
 ) as {
   editors: Record<
     string,
@@ -134,33 +137,36 @@ test("the mips bundles hold every format of section 29, in all four fixture edit
   }
 });
 
-wasmTest("every mip level = the editor's GetPixels32(mip), as plan section 5 compares", async () => {
-  // A compressed format's bound is its largest error at level 0 against the
-  // editor, over every fixture of it (the owner's rule on #331); uncompressed
-  // levels match exactly.
-  const bound = new Map<number, number>();
-  for (const t of MIPS) {
-    const { out, want } = await level(t, 0);
-    const format = t.input.m_TextureFormat;
-    bound.set(format, Math.max(bound.get(format) ?? 0, maxError(out.data, want)));
-  }
-  for (const format of UNCOMPRESSED) assert.equal(bound.get(format), 0);
-  for (const t of MIPS) {
-    for (let mip = 1; mip < t.editor.mipCount; mip++) {
-      const { out, want } = await level(t, mip);
-      assert.deepEqual(
-        [out.width, out.height],
-        [Math.max(1, t.input.m_Width >> mip), Math.max(1, t.input.m_Height >> mip)],
-        `${t.where} level ${mip}`,
-      );
-      const error = maxError(out.data, want);
-      assert.ok(
-        error <= bound.get(t.input.m_TextureFormat)!,
-        `${t.where} level ${mip}: error ${error}, level 0 bound ${bound.get(t.input.m_TextureFormat)}`,
-      );
+wasmTest(
+  "every mip level = the editor's GetPixels32(mip), as plan section 5 compares",
+  async () => {
+    // A compressed format's bound is its largest error at level 0 against the
+    // editor, over every fixture of it (the owner's rule on #331); uncompressed
+    // levels match exactly.
+    const bound = new Map<number, number>();
+    for (const t of MIPS) {
+      const { out, want } = await level(t, 0);
+      const format = t.input.m_TextureFormat;
+      bound.set(format, Math.max(bound.get(format) ?? 0, maxError(out.data, want)));
     }
-  }
-});
+    for (const format of UNCOMPRESSED) assert.equal(bound.get(format), 0);
+    for (const t of MIPS) {
+      for (let mip = 1; mip < t.editor.mipCount; mip++) {
+        const { out, want } = await level(t, mip);
+        assert.deepEqual(
+          [out.width, out.height],
+          [Math.max(1, t.input.m_Width >> mip), Math.max(1, t.input.m_Height >> mip)],
+          `${t.where} level ${mip}`,
+        );
+        const error = maxError(out.data, want);
+        assert.ok(
+          error <= bound.get(t.input.m_TextureFormat)!,
+          `${t.where} level ${mip}: error ${error}, level 0 bound ${bound.get(t.input.m_TextureFormat)}`,
+        );
+      }
+    }
+  },
+);
 
 wasmTest("mip 0 is the default", async () => {
   const t = MIPS.find((x) => x.input.m_TextureFormat === TextureFormat.BC7)!;
@@ -199,8 +205,10 @@ wasmTest("the last level ends where the image data ends, for every block format"
       decodeTexture2D(short, { mip: last }),
       (e: Error) =>
         e instanceof CorruptError &&
-        e.message.endsWith(`mip level ${last} (1 x 1) of ${t.m_Width} x ${t.m_Height} ends at ` +
-          `byte ${t.imageData.length}`),
+        e.message.endsWith(
+          `mip level ${last} (1 x 1) of ${t.m_Width} x ${t.m_Height} ends at ` +
+            `byte ${t.imageData.length}`,
+        ),
       t.m_Name,
     );
   }
@@ -273,7 +281,8 @@ test("options.mip that is not a whole number from 0: TypeError or RangeError", a
   for (const mip of ["1", null, 1n]) {
     await assert.rejects(
       decodeTexture2D(rgba32(), { mip } as never),
-      (e: Error) => e instanceof TypeError && /^decodeTexture2D: options\.mip must be a number/.test(e.message),
+      (e: Error) =>
+        e instanceof TypeError && /^decodeTexture2D: options\.mip must be a number/.test(e.message),
       String(mip),
     );
   }
@@ -309,16 +318,19 @@ wasmTest("Crunch decodes level 0 only: a later level is an UnsupportedError", as
   }
 });
 
-wasmTest("Switch and Xbox 360 decode level 0 only: a later level is an UnsupportedError", async () => {
-  for (const platform of [BuildTarget.Switch, BuildTarget.XBOX360]) {
-    await decodeTexture2D(rgba32({ platform }), { mip: 0 });
-    await assert.rejects(
-      decodeTexture2D(rgba32({ platform }), { mip: 1 }),
-      (e: Error) =>
-        e instanceof UnsupportedError &&
-        e.kind === "texture platform" &&
-        /mip levels past the first of a (Switch|Xbox 360) texture/.test(e.message),
-      String(platform),
-    );
-  }
-});
+wasmTest(
+  "Switch and Xbox 360 decode level 0 only: a later level is an UnsupportedError",
+  async () => {
+    for (const platform of [BuildTarget.Switch, BuildTarget.XBOX360]) {
+      await decodeTexture2D(rgba32({ platform }), { mip: 0 });
+      await assert.rejects(
+        decodeTexture2D(rgba32({ platform }), { mip: 1 }),
+        (e: Error) =>
+          e instanceof UnsupportedError &&
+          e.kind === "texture platform" &&
+          /mip levels past the first of a (Switch|Xbox 360) texture/.test(e.message),
+        String(platform),
+      );
+    }
+  },
+);

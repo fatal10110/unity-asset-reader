@@ -173,8 +173,10 @@ test("m_Name's length past the object's end throws CorruptError, not an empty na
 test("a negative m_Name length throws CorruptError, not an empty name", () => {
   // The script's fields follow, so no end check would catch it.
   const { bytes } = build(LAYOUT.slice(0, 4));
-  const reader = synthetic(FROM, withTail(bytes, 0xff, 0xff, 0xff, 0xff, 7, 0, 0, 0), [
-    6000, 3, 25, 1,
-  ]);
+  const reader = synthetic(
+    FROM,
+    withTail(bytes, 0xff, 0xff, 0xff, 0xff, 7, 0, 0, 0),
+    [6000, 3, 25, 1],
+  );
   assert.throws(() => readMonoBehaviour(reader), /m_Name byte count -1 at offset 28 is negative/);
 });

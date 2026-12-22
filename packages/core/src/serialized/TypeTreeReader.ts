@@ -52,13 +52,7 @@ const SPARE_VALUES = 1024;
  *   name in type tree order, e.g. `{ m_FileID: number, m_PathID: bigint }`
  */
 export type TypeTreeValue =
-  | number
-  | bigint
-  | boolean
-  | string
-  | Uint8Array
-  | TypeTreeValue[]
-  | TypeTreeObject;
+  number | bigint | boolean | string | Uint8Array | TypeTreeValue[] | TypeTreeObject;
 
 /** A class read by {@link readTypeTree}: field name to value, in type tree order. */
 export interface TypeTreeObject {

@@ -40,7 +40,12 @@ const WITH_STAGES = Object.entries(goldens.fixtures).flatMap(([fixture, files]) 
   Object.entries(files).flatMap(([file, objects]) =>
     Object.entries(objects)
       .filter(([, entry]) => entry.shader?.spirv)
-      .map(([pathId, entry]) => ({ fixture, file, pathId: BigInt(pathId), stages: entry.shader!.spirv! })),
+      .map(([pathId, entry]) => ({
+        fixture,
+        file,
+        pathId: BigInt(pathId),
+        stages: entry.shader!.spirv!,
+      })),
   ),
 );
 
@@ -152,7 +157,11 @@ test("smol-v's refusals: bad magic, SPIR-V version, encoding version, size or tr
   assert.equal(decodeSmolvV1(header(0x01010000, 0)), undefined, "decoded size 0");
   assert.equal(decodeSmolvV1(header(0x01010000, 16)), undefined, "decoded size below the header");
   assert.equal(decodeSmolvV1(header(0x01010000, 24)), undefined, "decodes short of its size");
-  assert.equal(decodeSmolvV1(header(0x01010000, 20).subarray(0, 23)), undefined, "truncated header");
+  assert.equal(
+    decodeSmolvV1(header(0x01010000, 20).subarray(0, 23)),
+    undefined,
+    "truncated header",
+  );
   // OpName (5), two words, the second raw: cut off after the length and opcode.
   const cut = new Uint8Array([...header(0x01010000, 28), (1 << 4) | 5]);
   assert.equal(decodeSmolvV1(cut), undefined, "instruction past the end");
@@ -168,7 +177,8 @@ test("a 2020.3 stage cut short is AssetStudio's failed-decode error, not a parti
   assert.ok(stageWords(program.code, offset, size).length > 20);
   assert.throws(
     () => stageWords(program.code, offset, size - 1),
-    (error) => error instanceof DisassemblyError && error.message === "Unable to decode SMOL-V shader",
+    (error) =>
+      error instanceof DisassemblyError && error.message === "Unable to decode SMOL-V shader",
   );
 });
 

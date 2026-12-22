@@ -391,8 +391,14 @@ test(`${VARIANT}: a half-scale packed sprite is AssetStudio's cut, to the byte`,
   // r_a lies outside the unscaled 32x32 texture: only the resize makes it cuttable.
   const r = half.find((p) => p.golden.name === "r_a")!;
   assert.throws(
-    () => cutSprite(r.image!, r.location.sprite, { ...r.location.rect, downscaleMultiplier: 1 },
-      r.location.version, false),
+    () =>
+      cutSprite(
+        r.image!,
+        r.location.sprite,
+        { ...r.location.rect, downscaleMultiplier: 1 },
+        r.location.version,
+        false,
+      ),
     CorruptError,
   );
 });
@@ -531,8 +537,12 @@ for (const fixture of ALL) {
         continue;
       }
       const key = (x: Packed) => `${x.packed.atlas.pathId} ${x.packed.index}`;
-      const p = packed.find((x) => x.packed.atlas.pathId === image.pathId &&
-        x.golden.name === image.name && !seen.includes(key(x)));
+      const p = packed.find(
+        (x) =>
+          x.packed.atlas.pathId === image.pathId &&
+          x.golden.name === image.name &&
+          !seen.includes(key(x)),
+      );
       assert.ok(p, `${fixture}: ${image.name} is not a packed sprite`);
       seen.push(key(p));
       const hash = sha256(reverseRows(image.rgba, image.width));

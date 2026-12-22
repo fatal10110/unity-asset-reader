@@ -465,11 +465,7 @@ test("a file breaking a glTF rule throws UnsupportedError from toGlb()", () => {
       },
       /node 0 skin: 0 \(a node with a skin needs a mesh\)/,
     ],
-    [
-      "a skin without joints",
-      (g) => g.addSkin({ joints: [] }),
-      /skin 0 joints: empty list/,
-    ],
+    ["a skin without joints", (g) => g.addSkin({ joints: [] }), /skin 0 joints: empty list/],
     [
       "inverse bind matrices not one per joint",
       (g) => {
@@ -628,11 +624,14 @@ test("a file breaking a glTF rule throws UnsupportedError from toGlb()", () => {
   for (const [what, build, message] of cases) {
     const gltf = new GltfWriter("bad");
     build(gltf, quad(gltf));
-    assert.throws(() => gltf.toGlb(), (error: unknown) => {
-      assert.ok(error instanceof UnsupportedError, what);
-      assert.match(error.message, message, what);
-      return true;
-    });
+    assert.throws(
+      () => gltf.toGlb(),
+      (error: unknown) => {
+        assert.ok(error instanceof UnsupportedError, what);
+        assert.match(error.message, message, what);
+        return true;
+      },
+    );
   }
 });
 

@@ -348,7 +348,11 @@ function nameForms(job: Job): string[] {
   const { fileName, pathId } = job.asset.reader;
   let name = "";
   try {
-    name = job.name().replace(UNSAFE, "_").replace(/[. ]+$/, "").replace(DEVICE, "_$&");
+    name = job
+      .name()
+      .replace(UNSAFE, "_")
+      .replace(/[. ]+$/, "")
+      .replace(DEVICE, "_$&");
   } catch {
     // Reported when its turn comes; it writes no file.
   }

@@ -47,7 +47,13 @@ export function written(dir: string): Map<string, Uint8Array> {
   for (const entry of readdirSync(dir, { withFileTypes: true, recursive: true })) {
     if (!entry.isFile()) continue;
     const path = join(entry.parentPath, entry.name);
-    files.set(path.slice(dir.length + 1).split("\\").join("/"), new Uint8Array(readFileSync(path)));
+    files.set(
+      path
+        .slice(dir.length + 1)
+        .split("\\")
+        .join("/"),
+      new Uint8Array(readFileSync(path)),
+    );
   }
   return files;
 }

@@ -59,11 +59,16 @@ export function hermite(a: ScalarKey, b: ScalarKey, t: number): [number, number]
   const s2 = s * s;
   const s3 = s2 * s;
   const value =
-    (2 * s3 - 3 * s2 + 1) * a.value + (s3 - 2 * s2 + s) * m0 +
-    (-2 * s3 + 3 * s2) * b.value + (s3 - s2) * m1;
+    (2 * s3 - 3 * s2 + 1) * a.value +
+    (s3 - 2 * s2 + s) * m0 +
+    (-2 * s3 + 3 * s2) * b.value +
+    (s3 - s2) * m1;
   const slope =
-    ((6 * s2 - 6 * s) * a.value + (3 * s2 - 4 * s + 1) * m0 +
-      (-6 * s2 + 6 * s) * b.value + (3 * s2 - 2 * s) * m1) / dt;
+    ((6 * s2 - 6 * s) * a.value +
+      (3 * s2 - 4 * s + 1) * m0 +
+      (-6 * s2 + 6 * s) * b.value +
+      (3 * s2 - 2 * s) * m1) /
+    dt;
   return [value, slope];
 }
 
@@ -177,9 +182,10 @@ export function sampleCurves(components: ScalarKey[][]): Sampled {
 export function packSampler(sampled: Sampled): { input: Float32Array; output: Float32Array } {
   const { samples, interpolation } = sampled;
   const input = Float32Array.from(samples, (s) => s.time);
-  const parts = interpolation !== "CUBICSPLINE"
-    ? samples.map((s) => s.value)
-    : samples.flatMap((s) => [s.inTangent, s.value, s.outTangent]);
+  const parts =
+    interpolation !== "CUBICSPLINE"
+      ? samples.map((s) => s.value)
+      : samples.flatMap((s) => [s.inTangent, s.value, s.outTangent]);
   return { input, output: Float32Array.from(parts.flat()) };
 }
 
@@ -227,16 +233,17 @@ export function eulerToQuaternion(degrees: number[], rates: number[]): [Quat, Qu
   const axis = (d: number, angle: number, rate: number): [Quat, Quat] => {
     const half = (angle * toRad) / 2;
     const q: Quat = [0, 0, 0, Math.cos(half)];
-    const dq: Quat = [0, 0, 0, -Math.sin(half) * rate * toRad / 2];
+    const dq: Quat = [0, 0, 0, (-Math.sin(half) * rate * toRad) / 2];
     q[d] = Math.sin(half);
-    dq[d] = Math.cos(half) * rate * toRad / 2;
+    dq[d] = (Math.cos(half) * rate * toRad) / 2;
     return [q, dq];
   };
   const [qx, dx] = axis(0, degrees[0]!, rates[0]!);
   const [qy, dy] = axis(1, degrees[1]!, rates[1]!);
   const [qz, dz] = axis(2, degrees[2]!, rates[2]!);
   const q = multiply(multiply(qy, qx), qz);
-  const sum = (a: Quat, b: Quat, c: Quat): Quat => [0, 1, 2, 3].map((i) => a[i]! + b[i]! + c[i]!) as Quat;
+  const sum = (a: Quat, b: Quat, c: Quat): Quat =>
+    [0, 1, 2, 3].map((i) => a[i]! + b[i]! + c[i]!) as Quat;
   const dq = sum(
     multiply(multiply(dy, qx), qz),
     multiply(multiply(qy, dx), qz),
