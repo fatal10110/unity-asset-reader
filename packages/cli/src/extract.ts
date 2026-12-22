@@ -1,16 +1,20 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { TextDecoder, TextEncoder } from "node:util";
 import {
   readTypeTree,
+  sceneRoots,
   UnsupportedError,
   type Asset,
   type AudioClipData,
   type Env,
+  type Failure,
+  type Font,
   type MeshData,
   type ObjectReader,
   type Shader,
   type TextAsset,
+  type VideoClipData,
 } from "unity-asset-reader";
 import {
   Fsb5Codec,
@@ -21,6 +25,7 @@ import {
 } from "unity-asset-reader-audio";
 import { meshToGltf, meshToObj } from "unity-asset-reader-mesh";
 import { shaderToText } from "unity-asset-reader-shader";
+import { spineSkeletons } from "unity-asset-reader-spine";
 import {
   decodeImage,
   encodePng,
@@ -30,6 +35,7 @@ import {
 } from "unity-asset-reader-texture";
 
 import type { Io } from "./main.js";
+import { clipPlayersBelow, sceneGlb } from "./scene.js";
 import { describeError, fileIndexer, jsonReplacer, UsageError, where } from "./util.js";
 
 /** The mesh file format `extract` writes: Wavefront OBJ or binary glTF. */
@@ -42,8 +48,15 @@ export type VorbisHeaders = ReadonlyMap<number, VorbisSetupHeader>;
 export interface ExtractOptions {
   /** The directory to write into. */
   output: string;
-  /** The classes to write; {@link DEFAULT_TYPES} when undefined. */
+  /**
+   * The classes to write. When undefined, {@link DEFAULT_TYPES}, or none with
+   * `scene` or `spine`.
+   */
   types: ReadonlySet<string> | undefined;
+  /** Whether to write the GameObject hierarchies, as `.glb`. */
+  scene: boolean;
+  /** Whether to write the Spine skeletons, a folder each. */
+  spine: boolean;
   /** The file format of meshes. */
   mesh: MeshFormat;
   /** Setup headers for Vorbis AudioClips; without them those are skipped. */
@@ -58,7 +71,7 @@ export interface ExtractOptions {
  */
 export type Status = "written" | "skipped" | "unsupported" | "failed";
 
-/** One asset in the `--manifest` file. The fields `ls --json` has too are named as there. */
+/** One asset, or one Spine file, in the `--manifest` file. The fields `ls --json` has too are named as there. */
 export interface ManifestEntry {
   /** The file written, relative to the output directory, with `/`; `""` when none was. */
   output: string;
@@ -72,7 +85,10 @@ export interface ManifestEntry {
   fileIndex: number;
 }
 
-/** The classes `extract` writes without `--type`: the ones with an exporter of their own. */
+/**
+ * The classes `extract` writes when nothing is selected. Font and VideoClip have
+ * an exporter too, but only `--type` selects them.
+ */
 export const DEFAULT_TYPES: ReadonlySet<string> = new Set([
   "Texture2D",
   "Sprite",
@@ -125,8 +141,15 @@ type Exported = { ext: string; bytes: Uint8Array } | { skip: string };
 
 /** One file to write. */
 interface Job {
-  /** The class, which is also the folder. */
+  /** The class. */
   type: string;
+  /** The folder it goes into, the class when left out. */
+  folder?: string;
+  /**
+   * Its whole path, for a Spine file, which others name. Left out, the path is
+   * made from the folder, the name and the extension.
+   */
+  file?: string;
   /** What reports call it. */
   label: string;
   /** The asset, or the atlas holding the packed sprite. */
@@ -141,7 +164,8 @@ const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
 
 /**
  * `extract`: write each selected asset as a file under `<output>/<class>/`,
- * in `env.assets()` order. An asset that is not supported or fails is reported
+ * in `env.assets()` order, then the scenes under `Scene/` and the Spine
+ * skeletons under `Spine/<skeleton>/`. An asset that is not supported or fails is reported
  * and the rest are still written; a Vorbis AudioClip without setup headers is
  * reported as skipped. Prints each file written (relative to `output`) to
  * `io.out`, the other assets and a summary to `io.err`, then writes the
@@ -157,7 +181,18 @@ const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
 export async function extract(env: Env, options: ExtractOptions, io: Io): Promise<number> {
   const tally: Record<Status, number> = { written: 0, skipped: 0, unsupported: 0, failed: 0 };
   const jobs = [...listJobs(env, options)];
-  const names = uniqueNames(jobs.map(nameForms));
+  if (options.scene) {
+    try {
+      jobs.push(...sceneJobs(env));
+    } catch (error) {
+      // No GameObject to name: a Transform is damaged, so the roots are not known.
+      const status = errorStatus(error);
+      tally[status]++;
+      io.err(`${status}: scenes: ${describeError(error)}\n`);
+    }
+  }
+  if (options.spine) jobs.push(...spineJobs(env));
+  const names = uniqueNames(jobs.map((job) => (job.file ? [job.file] : jobNames(job))));
   const manifest: ManifestEntry[] = [];
   const fileIndex = fileIndexer(env);
   let pathsRead = true;
@@ -174,9 +209,10 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
         status = "skipped";
         io.err(`skipped: ${what}: ${result.skip}\n`);
       } else {
-        const file = `${names[i]!}.${result.ext}`;
-        mkdirSync(join(options.output, job.type), { recursive: true });
-        writeFileSync(join(options.output, file), result.bytes);
+        const file = job.file ?? `${names[i]!}.${result.ext}`;
+        const path = join(options.output, file);
+        mkdirSync(dirname(path), { recursive: true });
+        writeFileSync(path, result.bytes);
         status = "written";
         output = file;
         io.out(`${file}\n`);
@@ -223,9 +259,9 @@ function errorStatus(error: unknown): "unsupported" | "failed" {
   return error instanceof UnsupportedError ? "unsupported" : "failed";
 }
 
-/** The files to write, in `env.assets()` order. */
+/** The files of the selected classes, in `env.assets()` order. */
 function* listJobs(env: Env, options: ExtractOptions): Generator<Job> {
-  const types = options.types ?? DEFAULT_TYPES;
+  const types = options.types ?? (options.scene || options.spine ? new Set() : DEFAULT_TYPES);
   // The atlases sprites cut from, decoded once per run. Only sprites fill it, so a
   // run does not hold every Texture2D it wrote in memory.
   const atlases = new Map<ObjectReader, RgbaImage>();
@@ -261,6 +297,123 @@ function* listJobs(env: Env, options: ExtractOptions): Generator<Job> {
       export: () => exportAsset(asset, options, atlases),
     };
   }
+}
+
+/**
+ * `--scene`: a `.glb` per root GameObject, and one per GameObject below it that
+ * plays clips of its own.
+ *
+ * @throws when the roots cannot be told (`sceneRoots`)
+ */
+function* sceneJobs(env: Env): Generator<Job> {
+  const assets = new Map([...env.assets("GameObject")].map((asset) => [asset.reader, asset]));
+  for (const root of sceneRoots(env)) {
+    for (const gameObject of [root, ...clipPlayersBelow(env, root)]) {
+      const asset = assets.get(gameObject)!;
+      yield {
+        type: asset.typeName,
+        folder: "Scene",
+        label: "scene",
+        asset,
+        name: () => asset.name,
+        export: () => {
+          const bytes = sceneGlb(env, gameObject);
+          return bytes ? { ext: "glb", bytes } : { skip: "no mesh, and no clip it plays" };
+        },
+      };
+    }
+  }
+}
+
+/**
+ * `--spine`: the files of each skeleton, in a folder of its own, called as the
+ * spine package's README calls them: the pages as the atlas text names them, so
+ * that a Spine runtime finds them next to it.
+ */
+function* spineJobs(env: Env): Generator<Job> {
+  const failures: Failure[] = [];
+  const skeletons = spineSkeletons(env, { onError: (failure) => failures.push(failure) });
+  const behaviours = [...env.assets("MonoBehaviour")];
+  for (const { where: at, error } of failures) {
+    // ponytail: of two loaded files of one name, this takes the first; needs the
+    // reader in spineSkeletons()' failures to tell them apart.
+    const asset = behaviours.find(({ file, pathId }) => file === at.file && pathId === at.pathId)!;
+    const fail = (): never => {
+      throw error;
+    };
+    const label = "Spine skeleton";
+    yield {
+      type: asset.typeName,
+      folder: "Spine",
+      label,
+      asset,
+      name: () => asset.name,
+      export: fail,
+    };
+  }
+
+  const folders = uniqueNames(
+    skeletons.map(({ name, skeleton }) => nameForms("Spine", () => name, skeleton.reader)),
+  );
+  for (const [i, { skeleton, atlases }] of skeletons.entries()) {
+    const files = new Map<string, Asset>();
+    // Nothing for an asset the folder has already, as for a page two atlases share.
+    const file = function* (
+      label: string,
+      name: string,
+      asset: Asset,
+      write: Job["export"],
+    ): Generator<Job> {
+      const safe = safeName(name);
+      const other = files.get(safe.toLowerCase());
+      if (other === asset) return;
+      const job = { type: asset.typeName, label, asset, name: () => name };
+      if (other) {
+        // Renaming it would break the atlas text's reference to it.
+        yield {
+          ...job,
+          folder: "Spine",
+          export: () => {
+            throw new Error(`${folders[i]!} has another ${safe} (${where(other.reader)})`);
+          },
+        };
+        return;
+      }
+      files.set(safe.toLowerCase(), asset);
+      yield { ...job, file: `${folders[i]!}/${safe}`, export: write };
+    };
+    const text = (asset: Asset<"TextAsset">) => (): Exported => ({
+      ext: "",
+      bytes: asset.reader.read<TextAsset>().m_Script,
+    });
+
+    yield* file("Spine skeleton", skeletonFile(skeleton), skeleton, text(skeleton));
+    for (const { atlas, namedPages } of atlases) {
+      yield* file("Spine atlas", `${atlas.name}.txt`, atlas, text(atlas));
+      for (const { name, texture } of namedPages) {
+        const page = basename(name.replaceAll("\\", "/"));
+        yield* file("Spine page", page, texture ?? atlas, () => {
+          if (texture) return image(texture, new Map());
+          throw new Error(`atlas "${atlas.name}" names this page, but none of its textures is it`);
+        });
+      }
+    }
+  }
+}
+
+/** A skeleton's file name: `.json` for Spine's JSON export, `.skel.bytes` for its binary one. */
+function skeletonFile(skeleton: Asset<"TextAsset">): string {
+  let name = "";
+  try {
+    name = skeleton.name;
+    // The decoder drops a byte order mark.
+    const text = strictUtf8.decode(skeleton.reader.read<TextAsset>().m_Script);
+    if (text.trimStart().startsWith("{")) return `${name}.json`;
+  } catch {
+    // Binary; or it cannot be read, which its export reports.
+  }
+  // Unity drops the last extension only: "hero.skel.bytes" is called "hero.skel".
+  return /\.skel$/i.test(name) ? `${name}.bytes` : `${name}.skel.bytes`;
 }
 
 /**
@@ -312,11 +465,28 @@ async function exportAsset(
     }
     case "Shader":
       return { ext: "txt", bytes: utf8.encode(shaderToText(reader.read<Shader>())) };
+    case "Font": {
+      // As AssetStudio's ExportFont: the font file, .otf by its magic, .ttf otherwise.
+      const bytes = reader.read<Font>().m_FontData;
+      if (bytes.length === 0) return { skip: "no font file in it, only its texture" };
+      return { ext: isOpenType(bytes) ? "otf" : "ttf", bytes };
+    }
+    case "VideoClip": {
+      // As AssetStudio's ExportVideoClip: the video file, with the extension it was imported with.
+      const { videoData: bytes, m_OriginalPath } = reader.read<VideoClipData>();
+      if (bytes.length === 0) return { skip: "no video data" };
+      return { ext: /\.(\w+)$/.exec(m_OriginalPath)?.[1] ?? "bytes", bytes };
+    }
     default: {
       const text = JSON.stringify(readTypeTree(reader), jsonReplacer, 2);
       return { ext: "json", bytes: utf8.encode(`${text}\n`) };
     }
   }
+}
+
+/** Whether a font file has the magic of an OpenType font with CFF outlines, "OTTO". */
+function isOpenType(bytes: Uint8Array): boolean {
+  return bytes[0] === 0x4f && bytes[1] === 0x54 && bytes[2] === 0x54 && bytes[3] === 0x4f;
 }
 
 /** Whether bytes are valid UTF-8. */
@@ -339,27 +509,36 @@ const UNSAFE = /[\u0000-\u001f<>:"/\\|?*]/g;
  */
 const DEVICE = /^(con|prn|aux|nul|conin\$|conout\$|(com|lpt)[1-9\u00b9\u00b2\u00b3]) *(\.|$)/i;
 
+/** A name as a file name every system takes; `""` when nothing is left of it. */
+function safeName(name: string): string {
+  return name
+    .replace(UNSAFE, "_")
+    .replace(/[. ]+$/, "")
+    .replace(DEVICE, "_$&");
+}
+
 /**
- * The paths a job's file can have, without the extension, the preferred one
- * first: `<class>/<name>`, then with the path id, then with the name of the
- * file it was read from too. Without a name, the path id stands for it.
+ * The paths a file can have, without the extension, the preferred one first:
+ * `<folder>/<name>`, then with the path id, then with the name of the file its
+ * object was read from too. Without a name, the path id stands for it.
  */
-function nameForms(job: Job): string[] {
-  const { fileName, pathId } = job.asset.reader;
+function nameForms(folder: string, read: () => string, reader: ObjectReader): string[] {
+  const { fileName, pathId } = reader;
   let name = "";
   try {
-    name = job
-      .name()
-      .replace(UNSAFE, "_")
-      .replace(/[. ]+$/, "")
-      .replace(DEVICE, "_$&");
+    name = safeName(read());
   } catch {
     // Reported when its turn comes; it writes no file.
   }
   const withId = name === "" ? `${pathId}` : `${name}_${pathId}`;
   const forms = [withId, `${withId}_${fileName.replace(UNSAFE, "_")}`];
   if (name !== "") forms.unshift(name);
-  return forms.map((form) => `${job.type}/${form}`);
+  return forms.map((form) => `${folder}/${form}`);
+}
+
+/** The {@link nameForms} of a job's file. */
+function jobNames(job: Job): string[] {
+  return nameForms(job.folder ?? job.type, job.name, job.asset.reader);
 }
 
 /**

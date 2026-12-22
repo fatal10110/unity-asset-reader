@@ -49,8 +49,15 @@ Commands:
                                object counts per class
   extract <input> -o <dir>     write the assets as files, into <dir>/<class>/
     --type <T,...>             only these classes (default: Texture2D, Sprite,
-                               TextAsset, AudioClip, Mesh, Shader); any other
-                               class is written as type tree JSON
+                               TextAsset, AudioClip, Mesh, Shader). Font and
+                               VideoClip give the font and video files; any
+                               other class is written as type tree JSON
+    --scene                    each root GameObject with its hierarchy, meshes
+                               and clips, as <dir>/Scene/<name>.glb
+    --spine                    each Spine skeleton with its atlases and pages, in
+                               a folder of its own, <dir>/Spine/<name>/. With
+                               --scene or --spine, a class is only written when
+                               --type names it
     --mesh <obj|glb>           mesh format (default: obj). Some OBJ readers refuse
                                a mesh without UVs or normals, as its faces name
                                them all the same; use glb for those
@@ -90,6 +97,8 @@ const OPTIONS = {
   type: { type: "string" },
   json: { type: "boolean" },
   output: { type: "string", short: "o" },
+  scene: { type: "boolean" },
+  spine: { type: "boolean" },
   mesh: { type: "string" },
   "vorbis-headers": { type: "string" },
   manifest: { type: "string" },
@@ -111,7 +120,16 @@ type Option = keyof typeof OPTIONS;
 const COMMAND_OPTIONS: Record<Command, Option[]> = {
   ls: ["type", "json", "skip-errors"],
   info: ["skip-errors"],
-  extract: ["type", "output", "mesh", "vorbis-headers", "manifest", "skip-errors"],
+  extract: [
+    "type",
+    "scene",
+    "spine",
+    "output",
+    "mesh",
+    "vorbis-headers",
+    "manifest",
+    "skip-errors",
+  ],
   dump: ["path-id", "file", "file-index", "skip-errors"],
   diff: ["json"],
 };
@@ -261,7 +279,15 @@ async function run(argv: string[], io: Io): Promise<number> {
     case "extract":
       status = await extract(
         env,
-        { output: values.output!, types, mesh, vorbisHeaders, manifest: values.manifest },
+        {
+          output: values.output!,
+          types,
+          scene: values.scene === true,
+          spine: values.spine === true,
+          mesh,
+          vorbisHeaders,
+          manifest: values.manifest,
+        },
         io,
       );
       break;

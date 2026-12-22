@@ -114,8 +114,8 @@ packages/
   animation/            npm: unity-asset-reader-animation  isomorphic, sync; deps: core (peer)   (M6, #304)
     src/         converter.ts (AnimationClipConverter) streamed.ts tos.ts custom.ts muscle.ts crc.ts index.ts
     tests/
-  cli/                  npm: unity-asset-reader-cli      Node only, bin; deps: core, node, texture, audio, mesh, shader (regular, D7)   (#338)
-    src/         cli.ts (bin) main.ts (ls, info, dump) extract.ts util.ts
+  cli/                  npm: unity-asset-reader-cli      Node only, bin; deps: core and every feature package (regular, D7)   (#338, #401)
+    src/         cli.ts (bin) main.ts (ls, info, dump) extract.ts scene.ts util.ts
     tests/
   decoder/              npm: texture2ddecoder-wasm       standalone WASM texture decoder, own version line
     src/ tests/ scripts/ examples/ texture2ddecoder/ (submodule) wasm_bindings.cpp
@@ -1016,3 +1016,18 @@ The first three bullets are the owner's decisions; the PR for #392 fixes the res
 - The name, the exports, the functions, the `wasm/` layout and the 1.x version line do not change
   (D7).
 - `check:types` now covers the decoder too. R13 updated.
+
+**Revision 2026-12-22f** (#401): the CLI writes animated scenes, Spine skeletons, fonts and videos.
+
+- It takes `unity-asset-reader-animation` and `unity-asset-reader-spine` as regular `dependencies`
+  too, as 2026-11-10b set for the others. No third-party runtime dependency; `gltf-validator` is a
+  dev dependency, as in the packages whose tests use it.
+- `extract` without options writes the same six classes. `--scene`, `--spine` and
+  `--type Font,VideoClip` select the rest.
+- `--scene` writes a `.glb` per root GameObject, and per GameObject below it that plays clips of its
+  own, with the clips AssetStudio's `ModelConverter` collects for it. An override controller's own
+  clips are added to those of the controller it overrides, where AssetStudio takes only the latter.
+- Font and video files are AssetStudio's (`ExportFont`, `ExportVideoClip`), so they are checked
+  against its export goldens, and so are the parts of a Spine skeleton. No Spine runtime is a
+  dependency: the tests check that an atlas's pages lie next to it under the names it gives.
+- §2 updated.

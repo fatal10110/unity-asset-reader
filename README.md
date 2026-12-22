@@ -142,7 +142,8 @@ What each package does, and what it leaves out:
 - **[Command line](packages/cli/README.md)** (`unity-asset-reader-cli`): `ls`, `info`,
   `extract` and `dump` for one bundle, file or folder, and `diff` for two builds, built on the
   packages above. `extract`
-  writes images as PNG, audio as WAV or Ogg, meshes as OBJ or glTF, shaders and text as text.
+  writes images as PNG, audio as WAV or Ogg, meshes as OBJ or glTF, shaders and text as text,
+  and, when asked, animated scenes as glTF, Spine skeletons, fonts and videos.
   It does not take several paths or globs (pass their folder), and does not export what the
   packages above do not (Direct3D shaders, MPEG audio, Vorbis audio without its setup headers).
 - **[Standalone decoder](packages/decoder/README.md)** (`texture2ddecoder-wasm`): decodes
