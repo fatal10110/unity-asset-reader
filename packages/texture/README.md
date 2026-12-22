@@ -365,7 +365,7 @@ What is supported, and what it is tested on (sprites built by 2019.4.41f2, 6000.
 | Packer rotation `Rotate90` | Undone as AssetStudio does; no fixture ([#160](https://github.com/fatal10110/unity-asset-reader/issues/160)) |
 | Pixels outside a tight mesh | Transparent with `decodeSprite`'s `{ tightMesh: true }` |
 | Alpha texture (Android ETC1 split alpha, 2019.4.41f2 atlases) | Its red channel is the sprite's alpha, as UnityPy merges it; one of another size than its texture is refused |
-| Variant atlas (`downscaleMultiplier` other than 1) | Texture resized as AssetStudio resizes it (ImageSharp 2.1.3 bicubic), then cut; matches AssetStudio's image to the byte (2019.4 half-scale fixture). The 6000.6 half-scale fixture is checked for size and closeness only ([#230](https://github.com/fatal10110/unity-asset-reader/issues/230)) |
+| Variant atlas (`downscaleMultiplier` other than 1) | Texture resized as AssetStudio resizes it (ImageSharp 2.1.3 bicubic), then cut; a result with a side over 16384 pixels (and over the texture's), or over 128 times the texture's pixels, throws `CorruptError`; matches AssetStudio's image to the byte (2019.4 half-scale fixture). The 6000.6 half-scale fixture is checked for size and closeness only ([#230](https://github.com/fatal10110/unity-asset-reader/issues/230)) |
 
 ## API reference
 

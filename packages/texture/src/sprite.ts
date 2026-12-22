@@ -251,8 +251,10 @@ export interface SpriteSource {
  *   data (or, for a {@link PackedSprite}, has no packed sprite at its index), a
  *   pointer is null or points at nothing or at the wrong class, the
  *   `downscaleMultiplier` resizes the texture to less than a pixel, the
- *   rectangle does not lie in the (resized) texture, or, with `tightMesh`,
- *   the mesh does not hold together
+ *   rectangle does not lie in the (resized) texture, the resized sprite is
+ *   too large (a side over 16384 pixels and over the texture's, or more than
+ *   128 times the texture's pixels: Unity's variant atlases scale by 0.1 at
+ *   least), or, with `tightMesh`, the mesh does not hold together
  * @example
  * await initTexture();
  * for (const obj of env.objects) {
@@ -565,9 +567,8 @@ export function cutSprite(
   version: UnityVersion,
   tightMesh: boolean,
 ): RgbaImage {
-  const { textureRect: tr, settingsRaw } = rect;
-  const size = scaledSize(rect, image.width, image.height);
-  const { x, y, width, height } = cutRect(tr, size.width, size.height);
+  const { settingsRaw } = rect;
+  const { size, x, y, width, height } = locateCut(rect, image.width, image.height);
 
   // Rows bottom first, as upstream holds them until its final flip. A
   // variant atlas is resized first; ImageSharp copies a same-size resize.
@@ -592,19 +593,66 @@ export function cutSprite(
  * texture, resized first for a variant atlas, with a `Rotate90` packing
  * turned back. Internal: for `imageInfo`.
  *
- * @throws {CorruptError} when the texture resizes to less than a pixel, or
- *   the rectangle does not lie in it
+ * @throws {CorruptError} when the texture resizes to less than a pixel, the
+ *   rectangle does not lie in it, or the result is past the size cap
  */
 export function spriteSize(
   rect: SpriteRect,
   textureWidth: number,
   textureHeight: number,
 ): { width: number; height: number } {
-  const scaled = scaledSize(rect, textureWidth, textureHeight);
-  const { width, height } = cutRect(rect.textureRect, scaled.width, scaled.height);
+  const { width, height } = locateCut(rect, textureWidth, textureHeight);
   const packed = (rect.settingsRaw & 1) === 1;
   const turned = packed && ((rect.settingsRaw >> 2) & 0xf) === SpritePackingRotation.Rotate90;
   return turned ? { width: height, height: width } : { width, height };
+}
+
+/** Unity's largest texture side (its `SystemInfo.maxTextureSize` page). */
+const MAX_SIDE = 16384;
+
+/**
+ * The most pixels a resized sprite may have per pixel of its texture. A
+ * variant atlas' scale is 0.1 to 1 (Unity's Variant Sprite Atlas manual
+ * page), so a whole atlas grows 100 times at most; the rest is room for the
+ * rounding of its sides.
+ */
+const MAX_GROWTH = 128;
+
+/**
+ * The size a sprite's texture is resized to, and where the sprite is in it.
+ * Upstream resizes to any size; here the result is capped, as a small
+ * `downscaleMultiplier` makes gigabytes of a few bytes (#376).
+ *
+ * @throws {CorruptError} what {@link scaledSize} and {@link cutRect} throw,
+ *   and when the result has more than {@link MAX_GROWTH} times the texture's
+ *   pixels, or a side over both {@link MAX_SIDE} and the texture's
+ */
+function locateCut(
+  rect: SpriteRect,
+  textureWidth: number,
+  textureHeight: number,
+): {
+  size: { width: number; height: number };
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+} {
+  const size = scaledSize(rect, textureWidth, textureHeight);
+  const cut = cutRect(rect.textureRect, size.width, size.height);
+  const { width, height } = cut;
+  if (
+    width > Math.max(MAX_SIDE, textureWidth) ||
+    height > Math.max(MAX_SIDE, textureHeight) ||
+    width * height > textureWidth * textureHeight * MAX_GROWTH
+  ) {
+    throw new CorruptError(
+      `sprite downscaleMultiplier ${rect.downscaleMultiplier} makes a ${width} x ${height} ` +
+        `sprite of its ${textureWidth} x ${textureHeight} texture, expected sides up to ` +
+        `${MAX_SIDE} and at most ${MAX_GROWTH} times the texture's pixels`,
+    );
+  }
+  return { size, ...cut };
 }
 
 /**
@@ -778,8 +826,8 @@ function meshMask(
  * @throws {UnsupportedError} for positions that are not 32-bit floats, a
  *   vertex format upstream does not know, or a 6000.6 `m_IndexFormat` that
  *   is not `UInt16`
- * @throws {CorruptError} for an index past its vertices, or a read past the
- *   vertex or index data
+ * @throws {CorruptError} for positions of 0 components, an index past its
+ *   vertices, or a read past the vertex or index data
  */
 function meshTriangles(sprite: SpriteShape, version: UnityVersion): Point[][] {
   const rd = sprite.m_RD;
@@ -810,6 +858,13 @@ function meshTriangles(sprite: SpriteShape, version: UnityVersion): Point[][] {
       "upstream reads sprite positions as 32-bit floats only",
     );
   }
+  // Vertices of no bytes would be any number of them in any data (#376).
+  if ((channel.dimension & 0xf) === 0) {
+    throw new CorruptError(
+      `sprite position channel has dimension ${channel.dimension}, which is 0 components, ` +
+        `expected 3`,
+    );
+  }
   // 6000.6's packed sprites say how their indices are stored; every fixture's are UInt16 (0).
   const indexFormat = rd.m_IndexFormat ?? 0;
   if (indexFormat !== 0) {
@@ -824,15 +879,19 @@ function meshTriangles(sprite: SpriteShape, version: UnityVersion): Point[][] {
   const indexData = view(rd.m_IndexBuffer);
   for (const subMesh of rd.m_SubMeshes) {
     const vertices: Point[] = [];
-    for (let v = 0; v < subMesh.vertexCount; v++) {
-      const at = stream.offset + (subMesh.firstVertex + v) * stream.stride + channel.offset;
-      // Upstream reads three floats per vertex and keeps x and y.
-      if (at + 12 > vertexData.byteLength) {
-        throw new CorruptError(
-          `sprite vertex ${subMesh.firstVertex + v} at byte ${at} runs past the ` +
-            `${vertexData.byteLength} bytes of m_DataSize`,
-        );
-      }
+    const vertexAt = (v: number) =>
+      stream.offset + (subMesh.firstVertex + v) * stream.stride + channel.offset;
+    // The last vertex, before any is read: the count may be far past the data.
+    // Upstream reads three floats per vertex and keeps x and y.
+    const last = subMesh.vertexCount - 1;
+    if (last >= 0 && vertexAt(last) + 12 > vertexData.byteLength) {
+      throw new CorruptError(
+        `sprite vertex ${subMesh.firstVertex + last} at byte ${vertexAt(last)} runs past the ` +
+          `${vertexData.byteLength} bytes of m_DataSize`,
+      );
+    }
+    for (let v = 0; v <= last; v++) {
+      const at = vertexAt(v);
       vertices.push([vertexData.getFloat32(at, true), vertexData.getFloat32(at + 4, true)]);
     }
     const count = Math.floor(subMesh.indexCount / 3);

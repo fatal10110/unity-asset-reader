@@ -387,6 +387,18 @@ WASM.
 
 ## unity-asset-reader-texture
 
+### 2.0.1 - Unreleased
+
+- **Three crafted inputs throw `CorruptError` instead of running out of memory** (#376):
+  - `decodeTexture2DArray` with a depth the image data cannot hold. An array or Cubemap whose
+    slices or faces have no bytes or no pixels is refused too; one of 0 x 0 pixels used to decode
+    to empty images.
+  - `decodeSprite`'s `tightMesh` with a vertex count past the mesh's data, or a position channel
+    of dimension 0.
+  - A sprite whose `downscaleMultiplier` makes it larger than 128 times its texture's pixels, or
+    gives it a side over 16384 pixels and over the texture's. `decodeSprite`, `decodeImage` and
+    `imageInfo` refuse it.
+
 ### 2.0.0 - 2026-11-26
 
 - **Breaking: peer** `unity-asset-reader@^2`: this version uses core's `crc32`, `diff()` entries
