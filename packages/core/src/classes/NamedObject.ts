@@ -23,9 +23,8 @@ export interface NamedObject extends EditorExtension {
  *
  * `m_Name` is read strictly, like every string field of the class readers: a
  * negative length or one past the object's end throws instead of reading as
- * `""`, as the lenient `readAlignedString` (upstream's, and `readTypeTree()`'s)
- * does. A class reader must not pass a corrupt object off as a nameless one
- * (R9).
+ * `""`, as upstream's `ReadAlignedString` does. A class reader must not pass a
+ * corrupt object off as a nameless one (R9).
  *
  * @param reader the object's reader, rewound first and left just past
  *   `m_Name` and its padding

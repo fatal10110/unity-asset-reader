@@ -10,6 +10,7 @@ import { readSerializedFile, type SerializedFile } from "../src/serialized/Seria
 import type { TypeTreeNode } from "../src/serialized/TypeTree.js";
 import {
   readTypeTree,
+  readTypeTreeName,
   type TypeTreeObject,
   type TypeTreeValue,
 } from "../src/serialized/TypeTreeReader.js";
@@ -565,6 +566,26 @@ test("throws CorruptError when the data ends before the tree does", () => {
   const { sf, reader, bytes } = rawObject("editor/6000.3.25f1/lzma/main");
   const cut = bytes.subarray(0, bytes.length - 3);
   assert.throws(() => readerOver(cut, sf, reader).readTypeTree(), CorruptError);
+});
+
+test("throws CorruptError for a string with a negative or too large length", () => {
+  const { sf, reader, bytes } = rawObject("editor/6000.3.25f1/lzma/shared", ClassID.TextAsset);
+  // m_Name, the object's first field, so its length is the first 4 bytes.
+  const size = bytes.length;
+  const cases = [
+    [-1, "string length -1 at offset 0 is negative"],
+    [size, `string length ${size} at offset 0 exceeds the ${size - 4} bytes left`],
+  ] as const;
+  for (const [length, message] of cases) {
+    const bad = Uint8Array.from(bytes);
+    new DataView(bad.buffer).setInt32(0, length, true);
+    for (const read of [readTypeTree, readTypeTreeName]) {
+      assert.throws(
+        () => read(readerOver(bad, sf, reader)),
+        (err: unknown) => err instanceof CorruptError && err.message === message,
+      );
+    }
+  }
 });
 
 test("throws CorruptError, not TypeError, when a tree ends in an Array with no children", () => {
