@@ -5,7 +5,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
-import { ClassID, CorruptError, load } from "unity-asset-reader";
+import { gzipSync } from "node:zlib";
+import { ClassID, CorruptError, load, UnsupportedError } from "unity-asset-reader";
 
 import { assertMatchesGolden, golden, loadFixture } from "../../../fixtures/helpers.js";
 import { loadPath } from "../src/index.js";
@@ -111,6 +112,22 @@ test("transitive, repeated and cyclic externals are loaded once, ignoring case",
   const env = loadPath(join(root, "first.assets"));
   assert.deepEqual(env.files.map((f) => f.path), ["first.assets", "second.assets", "third.assets"]);
   assert.equal(env.objects.length, 3);
+});
+
+test("maxDecompressedBytes holds for an external as well", () => {
+  const external = serialized([]);
+  const root = folder("limited", {
+    "main.assets": serialized(["other.assets"]),
+    "other.assets": gzipSync(external),
+  });
+  const path = join(root, "main.assets");
+  assert.equal(loadPath(path, { maxDecompressedBytes: external.length }).files.length, 2);
+  assert.throws(
+    () => loadPath(path, { maxDecompressedBytes: external.length - 1 }),
+    (error: unknown) =>
+      error instanceof UnsupportedError && error.kind === "decompressed size" &&
+      error.message.startsWith(`${join(root, "other.assets")}: `),
+  );
 });
 
 test("split primary files, externals and their sidecars are merged", () => {

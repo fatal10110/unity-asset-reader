@@ -56,9 +56,11 @@ versioning policy below explains when they ship in a minor version.
   to, over all its gzip layers and nested bundles. Pass a low one for files you do not trust. An
   input over it throws an `UnsupportedError` (`kind` `"decompressed size"`) before the bytes are
   allocated.
-  - The default is 2147483647 bytes, which was the limit of each single bundle. An input whose
-    gzip layers and nested bundles only together exceed it used to load and now needs a higher
-    `maxDecompressedBytes`.
+  - The default is 2147483647 bytes, which was the limit of each single bundle. An input that
+    unpacks to more than that in total, in one gzip layer or over all its layers and bundles, used
+    to load and now needs a higher `maxDecompressedBytes`.
+  - An input's `unpackedBytes` (#428) counts what the caller unpacked before `load()`, as
+    `unity-asset-reader-node` does with gzip.
 - **`load()` and `open()` take `onError`** (#383): `"skip"` or a function leaves out a file that
   cannot be read, instead of failing every file loaded with it. `env.errors` lists the files left
   out, each with its name, the containers it came out of and the error. The default is still
@@ -631,13 +633,21 @@ First release. Peer: `unity-asset-reader@^1`; depends on `texture2ddecoder-wasm@
 - **`loadPath(fileOrDir, { onError })`** (#384): `"skip"` or a function leaves out a file or
   subfolder that cannot be read, instead of failing the whole call. `env.errors` lists what was left
   out, each with its path on disk and the error. The default is still `"throw"`.
+- **`loadPath()` and `readPath()` take `maxDecompressedBytes`** (#428), the most bytes one file may
+  unpack to, over all its gzip layers and everything `load()` unpacks from it. Pass a low one for
+  files you do not trust. A file over it throws an `UnsupportedError` (`kind`
+  `"decompressed size"`) that names it, and inflating stops there. gzip had no limit before.
+  - The default is 2147483647 bytes, as in core. A file that unpacks to more than that in total, in
+    one gzip layer or over all its layers and bundles, used to load and now needs a higher
+    `maxDecompressedBytes`.
+  - `PathInput` has a new field, `unpackedBytes`: the size of the gzip layers inflated.
 - **A `.resS` or `.resource` file that starts like a gzip file loads** (#384). `loadPath()` tried to
   unwrap it because of two bytes that are asset data. One named `.resS.gz` is still unwrapped.
 - **A file of 2 GiB or more throws an `UnsupportedError`** (`kind` `"file size"`) that names the file
   and the limit (#384), instead of Node's error without the name. Every other error names its file
   too.
 - **A folder with more than about 120,000 files no longer overflows the stack** (#384).
-- Needs `unity-asset-reader` 2.1.0 (`onError`, `isResourceFileName()`).
+- Needs `unity-asset-reader` 2.1.0 (`onError`, `isResourceFileName()`, `unpackedBytes`).
 - **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
   resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
   `index.d.ts`. The exported types are the same.
@@ -1017,6 +1027,9 @@ see the entries marked **Behavior change**.
 
 Needs `unity-asset-reader-node` 2.1.0 (`readPath()`).
 
+- **A file that unpacks to more than 2147483647 bytes in total is refused** (#428). **Behavior
+  change**: gzip had no limit. The error names `maxDecompressedBytes`, an option of `loadPath()`;
+  the command line has no flag for it.
 - **A closed pipe no longer crashes it** (#385): `ls ... | head -1` stops printing and exits
   quietly, and `diff ... | head` still exits 1 only when the builds differ.
 - **`ls` shows a file index and `dump` takes it** (#385): the new last column `FileIndex`

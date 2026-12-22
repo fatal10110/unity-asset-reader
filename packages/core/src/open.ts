@@ -111,7 +111,8 @@ declare const fetch: ((input: string | RequestLike) => Promise<ResponseLike>) | 
  *   prefixed with the URL (other fetch errors are rethrown untouched)
  * @throws {TypeError} when a source is none of the above, or a URL is given
  *   and there is neither `options.fetch` nor a global `fetch`; both whatever
- *   `options.onError` is, which covers every other failure of one source
+ *   `options.onError` is, as for any bad argument `load()` refuses. `onError`
+ *   covers every other failure of one source
  * @throws {CorruptError} when a gzip-wrapped file does not inflate (see
  *   {@link gunzip}), naming the file
  * @throws {UnsupportedError} when a file is wrapped in gzip more than 16 times,
@@ -142,7 +143,8 @@ export async function open(
       if (!tolerant || (noFetch && isFetched(source))) throw error;
       return leaveOut(sourceName(source, index), error);
     }
-    const { name, data } = toInput(input, index);
+    const { name, data, unpackedBytes } = toInput(input, index);
+    opened[index]!.budget.used = unpackedBytes;
     try {
       return { name, data: await unwrapGzip(name, data, opened[index]!.budget) };
     } catch (error) {

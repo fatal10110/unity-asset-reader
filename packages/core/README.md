@@ -326,7 +326,9 @@ const env = await open(file, { maxDecompressedBytes: 256 * 1024 * 1024 });
 - There is no limit on several inputs together.
 - A higher limit lets nested containers add up to more. One bundle still unpacks to at most
   2147483647 bytes.
-- `gunzip()`, `unzlib()` and `readBundle()`, called directly, do not take the option.
+- `gunzip()`, `unzlib()` and `readBundle()`, called directly, do not take the option. If you unpack
+  a file yourself before `load()`, pass how many bytes that took as the input's `unpackedBytes`, and
+  they count too.
 
 ### Run it in a Worker
 
@@ -672,7 +674,7 @@ bundled `index.d.ts`, so your editor shows it on hover.
 | `ResponseLike`, `RequestLike`, `BlobLike`, `URLLike` | The parts of the WHATWG types `open()` uses, which `Response`, `Request`, `Blob`, `File` and `URL` fit |
 | `Env` | `files`, `errors` (the files left out, see [Errors](#errors)), `objects`, `assets(...types)`, `get(path)`, `resolve(pptr, from)`, `readResource(ref, from)` |
 | `LoadSource` | One input of `load()`: bytes, a `LoadInput`, or `{ data }` without a name (called `input <index>`) |
-| `LoadInput` | `{ name, data }`: one named file for `load()`; `data` is a `Uint8Array` or `ArrayBuffer` |
+| `LoadInput` | `{ name, data }`: one named file for `load()`; `data` is a `Uint8Array` or `ArrayBuffer`. `unpackedBytes` (optional): what you already unpacked to get it, counted against `maxDecompressedBytes` |
 | `LoadOptions` | `unityVersion`: fallback editor version for files that record none or have a stripped version; `typeTrees`: type trees for the MonoBehaviours of files built without them, by script ([details](#scripts-in-files-built-without-type-trees)); `maxDecompressedBytes`: the most one input may unpack to ([details](#limit-what-a-file-may-unpack-to)); `onError`: what to do with a file that cannot be read ([details](#errors)) |
 | `LoadedFile` | `{ path, data }`: one unpacked file |
 | `ResourceRef` | `{ path, offset, size }`: a byte range of a resource file (a `StreamingInfo`) |
