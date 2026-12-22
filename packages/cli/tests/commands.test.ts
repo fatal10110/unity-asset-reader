@@ -22,13 +22,16 @@ function replacer(_key: string, value: unknown): unknown {
 test("ls --json lists every object as env.assets() gives it", () => {
   const run = cli("ls", LZ4_DIR, "--json");
   assert.equal(run.status, 0, run.stderr);
-  const expected = [...loadPath(LZ4_DIR).assets()].map((asset) => ({
+  const env = loadPath(LZ4_DIR);
+  const expected = [...env.assets()].map((asset) => ({
     type: asset.typeName,
     name: asset.name,
     path: asset.path ?? "",
     pathId: asset.pathId.toString(),
     size: asset.byteSize,
     file: asset.file,
+    // One SerializedFile per bundle: each name is in env.files once.
+    fileIndex: env.files.findIndex((file) => file.path === asset.file),
   }));
   assert.ok(expected.length > 20);
   assert.ok(expected.some((row) => row.path !== ""), "no container path to compare");
@@ -39,7 +42,7 @@ test("ls --type keeps those classes, one table row each under a header", () => {
   const run = cli("ls", LZ4_DIR, "--type", "AudioClip,TextAsset");
   assert.equal(run.status, 0, run.stderr);
   const [header, ...rows] = run.stdout.trimEnd().split("\n");
-  assert.match(header!, /^Type +Name +Path +PathID +Size +File$/);
+  assert.match(header!, /^Type +Name +Path +PathID +Size +File +FileIndex$/);
   const env = loadPath(LZ4_DIR);
   const kept = [...env.assets("AudioClip", "TextAsset")];
   assert.equal(rows.length, kept.length);
@@ -151,11 +154,18 @@ test("usage errors exit 2 with a message, before the input is read", () => {
     [["ls", LZ4_DIR, "-o", dir], /ls does not take --output/],
     [["ls", LZ4_DIR, "--bogus"], /--bogus/],
     [["ls", LZ4_DIR, "--type", ","], /--type needs at least one class name/],
+    [["ls", LZ4_DIR, "--type", "texture2d"], /--type: unknown class "texture2d"/],
+    [["ls", LZ4_DIR, "--type", "Mesh,toString,Meshes"], /unknown class "toString", "Meshes";/],
+    // Class 28 has a name, and 126's other name is the one its objects get.
+    [["ls", LZ4_DIR, "--type", "class 28,NavMeshAreas"], /class "class 28", "NavMeshAreas"/],
+    [["extract", LZ4_DIR, "-o", dir, "--type", "texture2d"], /unknown class "texture2d"/],
     [["extract", LZ4_DIR], /extract needs -o <dir>/],
     [["extract", LZ4_DIR, "-o", dir, "--mesh", "fbx"], /--mesh takes obj or glb/],
     [["extract", LZ4_DIR, "-o", dir, "--vorbis-headers", badHeaders], /key "x" is not a CRC-32/],
     [["dump", LZ4_DIR], /dump needs --path-id/],
     [["dump", LZ4_DIR, "--path-id", "0x10"], /--path-id takes an integer/],
+    [["dump", LZ4_DIR, "--path-id", "1", "--file-index", "x"], /--file-index takes a number/],
+    [["ls", LZ4_DIR, "--file-index", "0"], /ls does not take --file-index/],
   ];
   for (const [args, message] of cases) {
     const run = cli(...args);
@@ -168,6 +178,21 @@ test("usage errors exit 2 with a message, before the input is read", () => {
   const help = cli("--help");
   assert.equal(help.status, 0);
   assert.match(help.stdout, /^Usage: unity-asset-reader-cli <command> <file-or-dir>/);
+  assert.deepEqual(cli("help"), help);
+});
+
+test("--version prints the package's version", () => {
+  const manifest = readFileSync(new URL("../package.json", import.meta.url), "utf8");
+  const { version } = JSON.parse(manifest) as { version: string };
+  assert.deepEqual(cli("--version"), { status: 0, stdout: `${version}\n`, stderr: "" });
+});
+
+test("--type takes a known class the input does not hold, and an unnamed one by its id", () => {
+  for (const type of ["Tilemap", "NavMeshProjectSettings", "class 1234567"]) {
+    const run = cli("ls", TEXTURE_BUNDLE, "--type", type, "--json");
+    assert.equal(run.status, 0, run.stderr);
+    assert.deepEqual(JSON.parse(run.stdout), []);
+  }
 });
 
 test("an input that cannot be read exits 1", () => {
