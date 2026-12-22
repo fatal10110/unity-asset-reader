@@ -823,27 +823,30 @@ function meshMask(
  * reads it), whatever the sub-mesh's topology. A 6000.6 packed sprite's mesh
  * is read the same way.
  *
+ * One triangle at a time, and a vertex only when an index names it, so that
+ * sub-meshes over the same data do not multiply it in memory (#409). Sub-meshes
+ * may share vertices, but their indices together must fit `m_IndexBuffer`:
+ * upstream has no such limit.
+ *
  * @throws {UnsupportedError} for positions that are not 32-bit floats, a
  *   vertex format upstream does not know, or a 6000.6 `m_IndexFormat` that
  *   is not `UInt16`
  * @throws {CorruptError} for positions of 0 components, an index past its
- *   vertices, or a read past the vertex or index data
+ *   vertices, a read past the vertex or index data, or sub-meshes with more
+ *   indices in all than `m_IndexBuffer` holds
  */
-function meshTriangles(sprite: SpriteShape, version: UnityVersion): Point[][] {
+function* meshTriangles(sprite: SpriteShape, version: UnityVersion): Generator<Point[]> {
   const rd = sprite.m_RD;
-  const triangles: Point[][] = [];
   if (rd.vertices && rd.indices) {
     const { vertices, indices } = rd;
     for (let i = 0; i + 2 < indices.length; i += 3) {
-      triangles.push(
-        [indices[i]!, indices[i + 1]!, indices[i + 2]!].map((index): Point => {
-          const vertex = vertices[index];
-          if (!vertex) throw new CorruptError(`sprite mesh index ${index} is past its vertices`);
-          return [vertex.pos.x, vertex.pos.y];
-        }),
-      );
+      yield [indices[i]!, indices[i + 1]!, indices[i + 2]!].map((index): Point => {
+        const vertex = vertices[index];
+        if (!vertex) throw new CorruptError(`sprite mesh index ${index} is past its vertices`);
+        return [vertex.pos.x, vertex.pos.y];
+      });
     }
-    return triangles;
+    return;
   }
 
   const vd = rd.m_VertexData;
@@ -877,8 +880,8 @@ function meshTriangles(sprite: SpriteShape, version: UnityVersion): Point[][] {
   const stream = streamLayout(vd.m_Channels, vd.m_VertexCount, version)[channel.stream]!;
   const vertexData = view(vd.m_DataSize);
   const indexData = view(rd.m_IndexBuffer);
+  let indexBytes = 0;
   for (const subMesh of rd.m_SubMeshes) {
-    const vertices: Point[] = [];
     const vertexAt = (v: number) =>
       stream.offset + (subMesh.firstVertex + v) * stream.stride + channel.offset;
     // The last vertex, before any is read: the count may be far past the data.
@@ -890,10 +893,6 @@ function meshTriangles(sprite: SpriteShape, version: UnityVersion): Point[][] {
           `${vertexData.byteLength} bytes of m_DataSize`,
       );
     }
-    for (let v = 0; v <= last; v++) {
-      const at = vertexAt(v);
-      vertices.push([vertexData.getFloat32(at, true), vertexData.getFloat32(at + 4, true)]);
-    }
     const count = Math.floor(subMesh.indexCount / 3);
     if (subMesh.firstByte + count * 6 > indexData.byteLength) {
       throw new CorruptError(
@@ -901,23 +900,30 @@ function meshTriangles(sprite: SpriteShape, version: UnityVersion): Point[][] {
           `${indexData.byteLength} bytes of m_IndexBuffer`,
       );
     }
+    indexBytes += count * 6;
+    if (indexBytes > indexData.byteLength) {
+      throw new CorruptError(
+        `sprite sub-meshes have ${indexBytes} bytes of indices or more in all, expected at most ` +
+          `the ${indexData.byteLength} bytes of m_IndexBuffer`,
+      );
+    }
     for (let t = 0; t < count; t++) {
       const triangle: Point[] = [];
       for (let k = 0; k < 3; k++) {
         const index = indexData.getUint16(subMesh.firstByte + (t * 3 + k) * 2, true);
-        const vertex = vertices[index - subMesh.firstVertex];
-        if (!vertex) {
+        const v = index - subMesh.firstVertex;
+        if (v < 0 || v > last) {
           throw new CorruptError(
             `sprite mesh index ${index} is outside its sub-mesh's vertices ` +
               `${subMesh.firstVertex}..${subMesh.firstVertex + subMesh.vertexCount - 1}`,
           );
         }
-        triangle.push(vertex);
+        const at = vertexAt(v);
+        triangle.push([vertexData.getFloat32(at, true), vertexData.getFloat32(at + 4, true)]);
       }
-      triangles.push(triangle);
+      yield triangle;
     }
   }
-  return triangles;
 }
 
 /** A `DataView` over exactly `bytes`. */

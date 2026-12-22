@@ -1,4 +1,4 @@
-// Hostile dimensions and counts (#376): each input below used to allocate
+// Hostile dimensions and counts (#376, #409): each input below used to allocate
 // without bound (V8 aborts on it, uncatchable) and must throw CorruptError.
 // All are built by hand; no golden is involved.
 
@@ -112,6 +112,64 @@ test("a sprite vertexCount past the vertex data throws CorruptError", () => {
   assert.throws(() => cutMesh(1, 3, 1), corrupt(/vertex 1 at byte 12 runs past the 12 bytes/));
   // What the data holds is read: one vertex, or none.
   for (const count of [0, 1]) assert.equal(cutMesh(count, 3).width, 4);
+});
+
+/** Cut a sprite with a sub-mesh of `indexCount` indices at each of `starts`, all over `points`. */
+function cutSubMeshes(
+  starts: number[],
+  indexCount: number,
+  indices: Uint16Array,
+  points: [number, number][],
+): RgbaImage {
+  const sprite = {
+    m_Rect: { x: 0, y: 0, width: 4, height: 4 },
+    m_Pivot: { x: 0, y: 0 },
+    m_PixelsToUnits: 1,
+    m_RD: {
+      m_SubMeshes: starts.map((start) => ({
+        firstByte: start * 2,
+        indexCount,
+        firstVertex: 0,
+        vertexCount: points.length,
+      })),
+      m_IndexBuffer: new Uint8Array(indices.buffer),
+      m_VertexData: {
+        m_VertexCount: points.length,
+        m_Channels: [{ stream: 0, offset: 0, format: 0, dimension: 3 }],
+        m_DataSize: new Uint8Array(new Float32Array(points.flatMap((p) => [...p, 0])).buffer),
+      },
+    },
+  } as unknown as Sprite;
+  return cutSprite(IMAGE, sprite, RECT, [2020, 3, 1, 1], true);
+}
+
+/** The lower left half of the image, as a triangle. */
+const HALF: [number, number][] = [[0, 0], [4, 0], [0, 4]];
+
+test("many sub-meshes over one index range throw CorruptError", () => {
+  // The issue's input: it ran out of a 2 GB heap.
+  const indices = Uint16Array.from({ length: 150_000 }, (_, i) => i % 3);
+  assert.throws(
+    () => cutSubMeshes(new Array(2000).fill(0), 150_000, indices, HALF),
+    corrupt(/sub-meshes have 600000 bytes of indices or more in all, .* the 300000 bytes/),
+  );
+  // Two over one triangle are one too many; one is what the buffer holds.
+  const one = Uint16Array.of(0, 1, 2);
+  assert.throws(() => cutSubMeshes([0, 0], 3, one, HALF), corrupt(/have 12 bytes .* the 6 bytes/));
+  assert.equal(cutSubMeshes([0], 3, one, HALF).width, 4);
+});
+
+test("many sub-meshes over one vertex range read only the vertices they index", (t) => {
+  // 100 sub-meshes that share 1000 vertices, one triangle each.
+  const points = Array.from({ length: 1000 }, (_, i) => HALF[i % 3]!);
+  const indices = Uint16Array.from({ length: 300 }, (_, i) => i % 3);
+  const starts = Array.from({ length: 100 }, (_, i) => i * 3);
+  const read = t.mock.method(DataView.prototype, "getFloat32");
+  const shared = cutSubMeshes(starts, 3, indices, points);
+  assert.equal(read.mock.callCount(), 100 * 3 * 2); // x and y of each corner
+  // Sharing is not refused, and cuts what one sub-mesh does.
+  assert.deepEqual(shared, cutSubMeshes([0], 3, indices, points));
+  assert.ok(shared.data.includes(0) && shared.data.includes(255));
 });
 
 // --- the variant atlas resize ----------------------------------------------------------
