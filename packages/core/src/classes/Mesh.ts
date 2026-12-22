@@ -407,9 +407,12 @@ function readBool(reader: ObjectReader): boolean {
  *   them, bone indices in a float format, and a submesh of lines or points
  *   (upstream throws for each); and as `readMesh` does
  * @throws {CorruptError} when a vertex attribute, an index or a packed vector
- *   runs past the bytes that hold it, a packed vector has fewer signs or bone
- *   indices than it needs, or its bone weights run past the vertex count; and
- *   as `readMesh` does
+ *   runs past the bytes that hold it, an index points past the vertices, a
+ *   packed vector has fewer signs or bone indices than it needs, or its bone
+ *   weights are fewer than the vertices or run past them; when the mesh claims
+ *   far more than its bytes hold (more than 32 vertex channels, over a million
+ *   items of 0 bits in a packed vector, submeshes that read over four million
+ *   indices again); and as `readMesh` does
  */
 export function readMeshData(
   reader: ObjectReader,
@@ -466,6 +469,27 @@ const FORMAT_SIZE = [
 /** The first integer `VertexFormat` (upstream `MeshHelper.IsIntFormat`). */
 const FIRST_INT_FORMAT = 6;
 
+/** The channels a stream's 32-bit `channelMask` can name; upstream throws on reading one above. */
+const MAX_CHANNELS = 32;
+
+/**
+ * The most items a packed vector of `m_BitSize` 0 may have. They take no bytes,
+ * so `m_Data` does not bound them.
+ *
+ * ponytail: a cap, as it is not known whether Unity writes such vectors; raise
+ * it if a real mesh ever has more.
+ */
+const MAX_ZERO_BIT_ITEMS = 2 ** 20;
+
+/**
+ * The most indices a mesh's submeshes may read beyond the length of the index
+ * buffer. Submeshes may share a range of it, but each one reading all of it
+ * makes the triangles grow with the square of the file.
+ *
+ * ponytail: a cap; raise it if a real mesh ever shares more.
+ */
+const MAX_SHARED_INDICES = 2 ** 22;
+
 /** Upstream `Vector3.kEpsilon`, below which `Normalize` gives the zero vector. */
 const EPSILON = Math.fround(0.00001);
 
@@ -520,7 +544,13 @@ class Decoder {
   /** Upstream `VertexData.GetStreams`: each stream's channels, start and stride. */
   private streams(): VertexStream[] {
     const { m_VertexCount: count, m_Channels: channels } = this.mesh.m_VertexData;
-    const streamCount = Math.max(-1, ...channels.map((c) => c.stream)) + 1;
+    if (channels.length > MAX_CHANNELS) {
+      throw new CorruptError(
+        `${this.owner}: ${channels.length} vertex channels, and at most ${MAX_CHANNELS} are read`,
+      );
+    }
+    let streamCount = 0;
+    for (const { stream } of channels) streamCount = Math.max(streamCount, stream + 1);
     const out: VertexStream[] = [];
     let offset = 0;
     for (let s = 0; s < streamCount; s++) {
@@ -736,6 +766,14 @@ class Decoder {
    * one more bone index.
    */
   private decompressSkin(packed: CompressedMesh): void {
+    // Every vertex takes at least one weight, which also bounds a vertex count
+    // that no vertex data backs.
+    if (packed.m_Weights.m_NumItems < this.vertexCount) {
+      throw new CorruptError(
+        `${this.owner} m_CompressedMesh: ${this.vertexCount} vertices need at least as many ` +
+          `weights, and m_Weights has ${packed.m_Weights.m_NumItems}`,
+      );
+    }
     const weights = this.unpackInts(packed.m_Weights, "m_Weights");
     const bones = this.unpackInts(packed.m_BoneIndices, "m_BoneIndices");
     const skin = (this.skin = newSkin(this.vertexCount));
@@ -825,7 +863,7 @@ class Decoder {
 
   /**
    * Items `start` to `start + count` must lie inside `m_Data` (upstream throws
-   * on the first that does not).
+   * on the first that does not). Items of 0 bits always do, so they are capped.
    */
   private checkBits(
     vector: PackedFloatVector | PackedIntVector,
@@ -833,6 +871,12 @@ class Decoder {
     start: number,
     count: number,
   ): void {
+    if (vector.m_BitSize === 0 && start + count > MAX_ZERO_BIT_ITEMS) {
+      throw new CorruptError(
+        `${this.owner} m_CompressedMesh.${field}: ${start + count} items of 0 bits, and at most ` +
+          `${MAX_ZERO_BIT_ITEMS} are read`,
+      );
+    }
     const need = Math.ceil((vector.m_BitSize * (start + count)) / 8);
     if (need > vector.m_Data.length) {
       throw new CorruptError(
@@ -846,42 +890,52 @@ class Decoder {
    * Upstream `GetTriangles`: each submesh's indices as a triangle list. A
    * strip drops its degenerate triangles and flips every other one's winding;
    * quads split along their first diagonal. Unlike upstream's, each index is
-   * offset by its submesh's `baseVertex`.
+   * offset by its submesh's `baseVertex`, and must point at a vertex.
    *
-   * @throws {CorruptError} for an index a `baseVertex` offsets past the
-   * mesh's vertices.
+   * @throws {CorruptError} for an index past the mesh's vertices, a submesh
+   * past the index buffer, and submeshes that together read more than
+   * `MAX_SHARED_INDICES` indices beyond the buffer's length.
    */
   triangles(): Uint32Array[] {
-    return this.mesh.m_SubMeshes.map((subMesh, i) => this.offsetTriangles(subMesh, i));
+    const subMeshes = this.mesh.m_SubMeshes;
+    // Before any triangle is made: the sum can be far above what the file holds.
+    let total = 0;
+    subMeshes.forEach((subMesh, i) => (total += this.indexRange(subMesh, i).reads));
+    if (total > this.indexBuffer.length + MAX_SHARED_INDICES) {
+      throw new CorruptError(
+        `${this.owner}: ${subMeshes.length} submeshes read ${total} indices from an index buffer ` +
+          `of ${this.indexBuffer.length}`,
+      );
+    }
+    return subMeshes.map((subMesh, i) => this.offsetTriangles(subMesh, i));
   }
 
   /**
    * One submesh's triangles, each index plus the submesh's `baseVertex`,
    * which Unity adds when it draws (2017.3+, so always set at the 2019.1 floor).
+   * Upstream writes an index past the vertices as it is; here it throws (R9).
    */
   private offsetTriangles(subMesh: SubMesh, i: number): Uint32Array {
     const triangles = this.subMeshTriangles(subMesh, i);
     const base = subMesh.baseVertex ?? 0;
-    // Without an offset, upstream's indices as they are, unchecked as upstream's.
-    if (base === 0) return triangles;
-    // A copy: a triangle list is a view of the index buffer.
-    const out = new Uint32Array(triangles.length);
+    // Offset in a copy: a triangle list is a view of the index buffer.
+    const out = base === 0 ? triangles : new Uint32Array(triangles.length);
     for (let k = 0; k < triangles.length; k++) {
       const index = triangles[k]! + base;
       if (index >= this.vertexCount) {
+        const sum = base === 0 ? "" : ` (${triangles[k]} + baseVertex ${base})`;
         throw new CorruptError(
-          `${this.owner} submesh ${i}: index ${index} (${triangles[k]} + baseVertex ${base}) ` +
-            `is past the ${this.vertexCount} vertices`,
+          `${this.owner} submesh ${i}: index ${index}${sum} is past the ` +
+            `${this.vertexCount} vertices`,
         );
       }
-      out[k] = index;
+      if (base !== 0) out[k] = index;
     }
     return out;
   }
 
-  /** One submesh's part of upstream's `GetTriangles`. */
-  private subMeshTriangles(subMesh: SubMesh, i: number): Uint32Array {
-    const buffer = this.indexBuffer;
+  /** Where a submesh's indices start in the index buffer, and how many its topology reads. */
+  private indexRange(subMesh: SubMesh, i: number): { first: number; reads: number } {
     // UInt32 division, as upstream's: firstByte over the index size.
     const first = Math.floor(subMesh.firstByte / (this.mesh.m_IndexFormat === 0 ? 2 : 4));
     const { indexCount, topology } = subMesh;
@@ -899,12 +953,20 @@ class Decoder {
         `${this.owner} submesh ${i}: only triangles, strips and quads make faces`,
       );
     }
-    if (reads > 0 && first + reads > buffer.length) {
+    if (reads > 0 && first + reads > this.indexBuffer.length) {
       throw new CorruptError(
         `${this.owner} submesh ${i}: indices ${first} to ${first + reads} run past the ` +
-          `${buffer.length} of the index buffer`,
+          `${this.indexBuffer.length} of the index buffer`,
       );
     }
+    return { first, reads };
+  }
+
+  /** One submesh's part of upstream's `GetTriangles`. */
+  private subMeshTriangles(subMesh: SubMesh, i: number): Uint32Array {
+    const buffer = this.indexBuffer;
+    const { topology } = subMesh;
+    const { first, reads } = this.indexRange(subMesh, i);
     const at = (k: number): number => buffer[first + k]!;
     if (topology === GfxPrimitiveType.Triangles) return buffer.subarray(first, first + reads);
     if (topology === GfxPrimitiveType.Quads) {

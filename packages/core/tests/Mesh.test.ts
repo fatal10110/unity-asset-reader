@@ -17,8 +17,8 @@ import { load, type Env } from "../src/env.js";
 import { CorruptError, ResourceNotFoundError, UnsupportedError } from "../src/errors.js";
 import { BuildTarget } from "../src/serialized/BuildTarget.js";
 import { ClassID } from "../src/serialized/ClassID.js";
-import type { ObjectReader } from "../src/serialized/ObjectReader.js";
-import type { UnityVersion } from "../src/serialized/SerializedFile.js";
+import { ObjectReader } from "../src/serialized/ObjectReader.js";
+import { readSerializedFile, type UnityVersion } from "../src/serialized/SerializedFile.js";
 import type { TypeTreeNode } from "../src/serialized/TypeTree.js";
 import { fixturesWith, objectBytes, typedTwin } from "./class-readers.js";
 import { build, readerOf, template, versionRefusal, withTail, type Writer } from "./media.js";
@@ -711,7 +711,14 @@ function trianglesOf(
   wide = false,
 ): Uint32Array {
   const indexBuffer = bytesOf(...indices.map((i): [string, number] => [wide ? "u32" : "u16", i]));
-  const { reader } = handBuilt({ indexFormat: wide ? 1 : 0, indexBuffer, subMeshes: [subMesh] });
+  // No channels: the vertex count alone bounds the indices.
+  const vertexCount = Math.max(...indices) + 1;
+  const { reader } = handBuilt({
+    vertexCount,
+    indexFormat: wide ? 1 : 0,
+    indexBuffer,
+    subMeshes: [subMesh],
+  });
   const [triangles, ...more] = reader.read<MeshData>().indices;
   assert.equal(more.length, 0);
   return triangles!;
@@ -729,6 +736,7 @@ test("indices: 16 and 32 bits, from the submesh's first byte", () => {
   );
   // Several submeshes, each its own triangles.
   const { reader } = handBuilt({
+    vertexCount: 4,
     indexBuffer: bytesOf(...[0, 1, 2, 2, 1, 3].map((i): [string, number] => ["u16", i])),
     subMeshes: [
       { firstByte: 0, indexCount: 3, topology: 0 },
@@ -812,6 +820,25 @@ test("indices: a strip's and quads' faces are offset too", () => {
   assert.deepStrictEqual(offset(2, [0, 1, 2, 3]), Uint32Array.of(10, 11, 12, 10, 12, 13));
 });
 
+test("indices: an index past the vertices throws CorruptError without a baseVertex (#373)", () => {
+  for (const topology of [0, 1, 2]) {
+    const { reader } = handBuilt({
+      vertexCount: 3,
+      indexBuffer: bytesOf(...[0, 1, 2, 7].map((i): [string, number] => ["u16", i])),
+      subMeshes: [
+        { firstByte: topology === 0 ? 2 : 0, indexCount: topology === 0 ? 3 : 4, topology },
+      ],
+    });
+    assert.throws(
+      () => reader.read<MeshData>(),
+      (err: unknown) =>
+        err instanceof CorruptError &&
+        /^Mesh -?\d+ submesh 0: index 7 is past the 3 vertices$/.test(err.message),
+      `topology ${topology}`,
+    );
+  }
+});
+
 test("indices: an index baseVertex offsets past the vertices throws CorruptError", () => {
   const { reader } = handBuilt({
     vertexCount: 3,
@@ -851,7 +878,7 @@ const COMPRESSED: MeshInput = {
     // Vertex 0: 31 (whole); vertex 1: 10 + 10 + 5, the fourth 6 / 31.
     m_Weights: { bits: 5, items: [31, 10, 10, 5] },
     m_BoneIndices: { bits: 4, items: [2, 1, 3, 4, 15] },
-    m_Triangles: { bits: 2, items: [0, 1, 2, 2, 1, 0] },
+    m_Triangles: { bits: 2, items: [0, 1, 1, 1, 0, 0] },
   },
   // Not read: the packed triangles replace the index buffer.
   indexBuffer: bytesOf(["u16", 9], ["u16", 9], ["u16", 9]),
@@ -875,7 +902,7 @@ test("compressed mesh: every packed vector unpacked as upstream's DecompressComp
     { weight: [1, 0, 0, 0], boneIndex: [2, 0, 0, 0] },
     { weight: [f(10 / 31), f(10 / 31), f(5 / 31), f(6 / 31)], boneIndex: [1, 3, 4, 15] },
   ]);
-  assert.deepStrictEqual(data.indices, [Uint32Array.of(0, 1, 2), Uint32Array.of(2, 1, 0)]);
+  assert.deepStrictEqual(data.indices, [Uint32Array.of(0, 1, 1), Uint32Array.of(1, 0, 0)]);
 });
 
 test("compressed mesh: m_UVInfo lays out the UV channels and their dimensions", () => {
@@ -979,6 +1006,128 @@ test("compressed mesh: packed data short of its items, or too few signs: Corrupt
   }
 });
 
+// --- hostile counts (#373) --------------------------------------------------------------
+
+/** `read()` throws a `CorruptError` matching `message`, with under 64 MB of new buffers. */
+function refusedCheaply(input: MeshInput, message: RegExp, label: string): void {
+  const { reader } = handBuilt(input);
+  const before = process.memoryUsage().arrayBuffers;
+  assert.throws(
+    () => reader.read(),
+    (err: unknown) => err instanceof CorruptError && message.test(err.message),
+    label,
+  );
+  assert.ok(process.memoryUsage().arrayBuffers - before < 64 * 2 ** 20, `${label}: allocation`);
+}
+
+test("hostile counts: items of 0 bits are capped, not refused", () => {
+  const fields = ["m_Vertices", "m_UV", "m_Normals", "m_Tangents", "m_FloatColors", "m_Triangles"];
+  for (const field of fields) {
+    for (const numItems of [2 ** 20 + 4, 50_000_000, 0x7f000000, 0xffffffff]) {
+      refusedCheaply(
+        { vertexCount: 2 ** 30, compressed: { [field]: { bits: 0, items: [], numItems } } },
+        /^Mesh -?\d+ m_CompressedMesh\.\w+: \d+ items of 0 bits, and at most 1048576 are read$/,
+        `${field} ${numItems}`,
+      );
+    }
+  }
+  // Under the cap they are read: all zero.
+  const { reader } = handBuilt({
+    vertexCount: 1,
+    compressed: { m_Triangles: { bits: 0, items: [], numItems: 6 } },
+    subMeshes: [{ firstByte: 0, indexCount: 6, topology: 0 }],
+  });
+  assert.deepStrictEqual(reader.read<MeshData>().indices, [new Uint32Array(6)]);
+});
+
+test("hostile counts: a vertex count the packed weights cannot cover", () => {
+  for (const vertexCount of [2, 5_000_000, 0xffffffff]) {
+    refusedCheaply(
+      {
+        vertexCount,
+        compressed: {
+          m_Weights: { bits: 5, items: [31] },
+          m_BoneIndices: { bits: 1, items: [0] },
+        },
+      },
+      /^Mesh -?\d+ m_CompressedMesh: \d+ vertices need at least as many weights, and m_Weights has 1$/,
+      `${vertexCount} vertices`,
+    );
+  }
+});
+
+test("hostile counts: submeshes that each read the whole index buffer", () => {
+  const indexCount = 39_999;
+  const mesh = (count: number, topology: number, baseVertex: number): MeshInput => ({
+    vertexCount: 2,
+    indexBuffer: new Uint8Array(indexCount * 2),
+    subMeshes: Array.from({ length: count }, () => ({
+      firstByte: 0,
+      indexCount,
+      topology,
+      baseVertex,
+    })),
+  });
+  for (const [topology, baseVertex] of [[0, 0], [0, 1], [1, 0]] as const) {
+    refusedCheaply(
+      mesh(2000, topology, baseVertex),
+      /^Mesh -?\d+: 2000 submeshes read 79998000 indices from an index buffer of 39999$/,
+      `topology ${topology}, baseVertex ${baseVertex}`,
+    );
+  }
+  // Submeshes may share a range.
+  assert.equal(handBuilt(mesh(10, 0, 1)).reader.read<MeshData>().indices.length, 10);
+});
+
+test("hostile counts: 200,000 vertex channels", () => {
+  refusedCheaply(
+    { channels: Array.from({ length: 200_000 }, (): Channel => [0, 0, 0, 0]) },
+    /^Mesh -?\d+: 200000 vertex channels, and at most 32 are read$/,
+    "channels",
+  );
+});
+
+test("hostile counts: random mutations of the fixture meshes only throw library errors", () => {
+  // 60 mutations of 1 to 3 bytes for each Mesh object, from a fixed seed (mulberry32).
+  let seed = 373;
+  const random = (below: number): number => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) % below;
+  };
+  let mutations = 0;
+  for (const name of fixturesWith(ClassID.Mesh)) {
+    const path = Object.keys(golden(name).serialized!)[0]!;
+    const { data } = loadName(name).files.find((file) => file.path === path)!;
+    const sf = readSerializedFile(data);
+    for (const info of sf.objects.filter((o) => o.classId === ClassID.Mesh)) {
+      for (let i = 0; i < 60; i++, mutations++) {
+        const bytes = data.slice(info.byteStart, info.byteStart + info.byteSize);
+        const changes: string[] = [];
+        for (let n = 1 + random(3); n > 0; n--) {
+          const at = random(bytes.length);
+          bytes[at] = random(256);
+          changes.push(`${at}=${bytes[at]}`);
+        }
+        const what = `${name} ${info.pathId}: ${changes.join(" ")}`;
+        const start = performance.now();
+        try {
+          new ObjectReader(bytes, sf, { ...info, byteStart: 0 }).read();
+        } catch (err) {
+          // A mutated m_StreamData.path names a file that is not there.
+          const known = [CorruptError, UnsupportedError, ResourceNotFoundError];
+          assert.ok(known.some((type) => err instanceof type), `${what}: ${err}`);
+        }
+        // #373 asks for 200 ms; the slack is for a busy CI machine.
+        const elapsed = performance.now() - start;
+        assert.ok(elapsed < 2000, `${what}: ${elapsed} ms`);
+      }
+    }
+  }
+  assert.ok(mutations >= 2820, `${mutations} mutations`);
+});
+
 // --- m_StreamData: the vertices in a .resS ----------------------------------------------
 
 /**
@@ -1004,7 +1153,8 @@ function streamedFixture(vertexCount = 3): {
       c.dimension,
     ]),
     indexBuffer: fixture.m_IndexBuffer,
-    subMeshes: [{ firstByte: 0, indexCount: 3, topology: 0 }],
+    // Without vertices no index is valid.
+    subMeshes: [{ firstByte: 0, indexCount: vertexCount === 0 ? 0 : 3, topology: 0 }],
     streamData: { offset: 16, size: vertices.length, path },
   });
   const short = build((w) => meshLayout(w, U2020, input("archive:/CAB-mesh/CAB-mesh.resS")));
