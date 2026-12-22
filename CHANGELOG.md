@@ -54,6 +54,14 @@ versioning policy below explains when they ship in a minor version.
   - The default is 2147483647 bytes, which was the limit of each single bundle. An input whose
     gzip layers and nested bundles only together exceed it used to load and now needs a higher
     `maxDecompressedBytes`.
+- **`load()` and `open()` take `onError`** (#383): `"skip"` or a function leaves out a file that
+  cannot be read, instead of failing every file loaded with it. `env.errors` lists the files left
+  out, each with its name, the containers it came out of and the error. The default is still
+  `"throw"`.
+- **A `.resS` or `.resource` input that starts like a gzip or zip file loads** (#383). `load()` and
+  `open()` refused it because of two or four bytes that are asset data. So `open()` no longer
+  unwraps gzip from a file with such a name; one named `.resS.gz` still is unwrapped.
+- **`isResourceFileName(name)`** (#383) tells whether a name marks a resource file.
 - **LZ4 and LZMA sizes no real block has are refused** (#374): an LZ4 block declaring more than 255
   times its compressed size (`CorruptError`), and an LZMA dictionary above 2147483647 bytes
   (`UnsupportedError`). A smaller LZMA dictionary is no longer allocated beyond the output's size.

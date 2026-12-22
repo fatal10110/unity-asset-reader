@@ -2,7 +2,7 @@
 // stock bundle, so two always-throwing symbols are not public API.
 export { NodeFlags, readBundle } from "./bundle/BundleFile.js";
 export type { BundleFile, BundleHeader, StorageBlock, StreamFile } from "./bundle/BundleFile.js";
-export { detectContainer, detectFileType } from "./bundle/detect.js";
+export { detectContainer, detectFileType, isResourceFileName } from "./bundle/detect.js";
 export type { FileType, SupportedFileType } from "./bundle/detect.js";
 export { readWebFile } from "./bundle/WebFile.js";
 export type { WebFile } from "./bundle/WebFile.js";

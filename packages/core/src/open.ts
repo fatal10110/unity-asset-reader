@@ -1,15 +1,18 @@
-import { detectFileType } from "./bundle/detect.js";
+import { detectFileType, isResourceFileName } from "./bundle/detect.js";
 import { readLimitOption, type Budget } from "./codec/budget.js";
 import { gunzipWithin } from "./codec/inflate.js";
 import {
   MAX_DEPTH,
+  fileFailure,
   loadWithin,
   toInput,
   type Env,
+  type LoadInput,
   type LoadOptions,
   type LoadSource,
+  type OpenedInput,
 } from "./env.js";
-import { UnsupportedError } from "./errors.js";
+import { UnsupportedError, failureReporter } from "./errors.js";
 
 // The package compiles with `lib: ["ES2020"]` and no DOM or node types (R4),
 // so the WHATWG types `open()` takes are declared here by the members it
@@ -86,7 +89,9 @@ declare const fetch: ((input: string | RequestLike) => Promise<ResponseLike>) | 
  * with {@link gunzip}, again while the result is gzip too, and the result
  * keeps the file's name: a wrapped bundle's files carry their own names, and
  * a wrapped SerializedFile or resource keeps the `.gz` one, as upstream, which
- * sniffs the inflated bytes under the same path, names it.
+ * sniffs the inflated bytes under the same path, names it. A file named
+ * `.resS` or `.resource` is not unwrapped: it is raw bytes, which may start
+ * with that magic by chance.
  *
  * Every source is fetched or read at once, and the files are passed to
  * `load()` in the order given, so `load()`'s "first one loaded" rules follow
@@ -105,7 +110,8 @@ declare const fetch: ((input: string | RequestLike) => Promise<ResponseLike>) | 
  *   naming the URL and the status; and a failed `fetch`'s own error, its
  *   message prefixed with the URL
  * @throws {TypeError} when a source is none of the above, or a URL is given
- *   and there is neither `options.fetch` nor a global `fetch`
+ *   and there is neither `options.fetch` nor a global `fetch`; both whatever
+ *   `options.onError` is, which covers every other failure of one source
  * @throws {CorruptError} when a gzip-wrapped file does not inflate (see
  *   {@link gunzip}), naming the file
  * @throws {UnsupportedError} when a file is wrapped in gzip more than 16 times,
@@ -118,20 +124,59 @@ export async function open(
 ): Promise<Env> {
   const list: readonly OpenSource[] = isList(sources) ? sources : [sources];
   const limit = readLimitOption(options.maxDecompressedBytes);
-  const budgets = list.map((): Budget => ({ limit, used: 0 }));
-  const inputs = await Promise.all(list.map(async (source, index) => {
-    const { name, data } = toInput(await read(source, index, options), index);
-    return { name, data: await unwrapGzip(name, data, budgets[index]!) };
+  const tolerant = failureReporter(options.onError, "open") !== undefined;
+  const noFetch = !options.fetch && typeof fetch !== "function";
+  const opened = list.map((): OpenedInput => ({ budget: { limit, used: 0 } }));
+  const inputs = await Promise.all(list.map(async (source, index): Promise<LoadInput> => {
+    // `loadWithin()` reports it in its place among the inputs and skips the empty bytes.
+    const leaveOut = (name: string, error: unknown): LoadInput => {
+      opened[index]!.failure = fileFailure("", name, error);
+      return { name, data: new Uint8Array() };
+    };
+    // What `read` throws at once, and `toInput`, is a bad argument, not a file that failed.
+    const reading = read(source, index, options);
+    let input: LoadSource;
+    try {
+      input = await reading;
+    } catch (error) {
+      if (!tolerant || (noFetch && isFetched(source))) throw error;
+      return leaveOut(sourceName(source, index), error);
+    }
+    const { name, data } = toInput(input, index);
+    try {
+      return { name, data: await unwrapGzip(name, data, opened[index]!.budget) };
+    } catch (error) {
+      if (!tolerant) throw error;
+      return leaveOut(name, error);
+    }
   }));
-  return loadWithin(inputs, options, budgets);
+  return loadWithin(inputs, options, opened);
 }
 
-/** Inflate `data` for as long as it is gzip-wrapped, naming the file in any error. */
+/** Whether {@link read} fetches `source`: a URL or a `Request`. */
+function isFetched(source: OpenSource): boolean {
+  return typeof source === "string" || "href" in source || "method" in source;
+}
+
+/** The name {@link read} would have given a source that it could not read. */
+function sourceName(source: OpenSource, index: number): string {
+  const { pathname, url, name } = (
+    typeof source === "string" ? { url: source } : source
+  ) as Partial<URLLike & RequestLike & BlobLike>;
+  const path = pathname ?? url;
+  return (path === undefined ? name : fileName(path)) || `input ${index}`;
+}
+
+/**
+ * Inflate `data` for as long as it is gzip-wrapped, naming the file in any
+ * error. A resource file's bytes are its own, whatever they start with.
+ */
 async function unwrapGzip(
   name: string,
   data: Uint8Array,
   budget: Budget,
 ): Promise<Uint8Array> {
+  if (isResourceFileName(name)) return data;
   for (let depth = 1; detectFileType(data) === "gzip"; depth++) {
     try {
       // A gzip quine inflates to itself; this ends it the way `load()` ends
@@ -154,8 +199,17 @@ function isList(sources: OpenSource | readonly OpenSource[]): sources is readonl
   return Array.isArray(sources);
 }
 
-/** One source as `load()` takes it. */
-async function read(source: OpenSource, index: number, options: OpenOptions): Promise<LoadSource> {
+/**
+ * One source as `load()` takes it.
+ *
+ * Not `async`: a source that is none of the accepted kinds throws at once,
+ * while one that cannot be fetched or read rejects.
+ */
+function read(
+  source: OpenSource,
+  index: number,
+  options: OpenOptions,
+): LoadSource | Promise<LoadSource> {
   if (typeof source === "string") return fetched(source, source, options);
   if (typeof source !== "object" || source === null) throw notASource(index);
   // Bytes and `{ name, data }` go to `load()`, which checks them itself.
@@ -173,10 +227,14 @@ async function read(source: OpenSource, index: number, options: OpenOptions): Pr
     return fetched(request, request.url, options);
   }
   if (has(source, "size", "number") && has(source, "arrayBuffer", "function")) {
-    const blob = source as BlobLike;
-    return named(blob.name, new Uint8Array(await blob.arrayBuffer()));
+    return fromBlob(source as BlobLike);
   }
   throw notASource(index);
+}
+
+/** A `Blob`'s bytes, under a `File`'s name. */
+async function fromBlob(blob: BlobLike): Promise<LoadSource> {
+  return named(blob.name, new Uint8Array(await blob.arrayBuffer()));
 }
 
 /** Fetch `input` and read the response, naming the file after `url`. */
