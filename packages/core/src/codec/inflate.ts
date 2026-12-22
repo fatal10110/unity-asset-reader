@@ -53,13 +53,18 @@ export function gunzip(data: Uint8Array): Promise<Uint8Array> {
 
 /**
  * {@link gunzip} for `open()`: counts the output against `budget` while it
- * arrives, and stops the stream at the first chunk that does not fit.
+ * arrives, and stops the stream at the first chunk that does not fit, or that
+ * arrives once `call` is over.
  *
  * @throws {UnsupportedError} (as a rejection) when the output does not fit
  * @throws {CorruptError} as {@link gunzip}
  */
-export function gunzipWithin(data: Uint8Array, budget: Budget): Promise<Uint8Array> {
-  return inflate(data, "gzip", "gzip", budget);
+export function gunzipWithin(
+  data: Uint8Array,
+  budget: Budget,
+  call?: { readonly over: boolean },
+): Promise<Uint8Array> {
+  return inflate(data, "gzip", "gzip", budget, call);
 }
 
 /**
@@ -84,12 +89,14 @@ export function unzlib(data: Uint8Array): Promise<Uint8Array> {
  * backpressure, so writing everything first would stall on a large input.
  *
  * @param budget what the output is counted against; unlimited without one
+ * @param call the call the output is for; once it is over, nobody wants the rest
  */
 async function inflate(
   data: Uint8Array,
   format: "gzip" | "deflate",
   label: string,
   budget?: Budget,
+  call?: { readonly over: boolean },
 ): Promise<Uint8Array> {
   // Outside the `try`: a platform without the stream is not corrupt input.
   const stream = new DecompressionStream(format);
@@ -104,6 +111,7 @@ async function inflate(
     written.catch(() => {});
     for (;;) {
       const { done, value } = await reader.read();
+      if (call?.over) throw new Error("the call that wanted the output is over");
       if (done) break;
       if (value) {
         if (budget) spend(budget, value.length);
@@ -113,8 +121,9 @@ async function inflate(
     }
     await written;
   } catch (cause) {
-    // Over the budget, which is not corruption: stop inflating the rest.
-    if (cause instanceof UnsupportedError) {
+    // Over the budget, or not wanted any more, which is not corruption: stop
+    // inflating the rest.
+    if (cause instanceof UnsupportedError || call?.over) {
       reader.cancel().catch(() => {});
       throw cause;
     }
@@ -122,6 +131,11 @@ async function inflate(
       `${label} stream of ${data.length} bytes failed to inflate: ${reason(cause)}`,
     );
   }
+  return concat(chunks, size);
+}
+
+/** `chunks`, `size` bytes in all, as one array: the chunk itself when there is only one. */
+export function concat(chunks: readonly Uint8Array[], size: number): Uint8Array {
   if (chunks.length === 1) return chunks[0]!;
   const out = new Uint8Array(size);
   let at = 0;

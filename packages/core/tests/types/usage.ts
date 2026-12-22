@@ -62,7 +62,16 @@ export async function usage(
   const env = load(bytes); // Uint8Array | ArrayBuffer; name optional
   const env2 = load([bundleBytes, { name: "sharedassets0.assets.resS", data: resS }]);
   // URL | string | Request | Response | Blob/File | bytes | { name, data } | array
-  const env3 = await open(url);
+  // #400: a platform's own AbortSignal fits, and a fetch passes it on
+  const env3 = await open(url, {
+    signal: AbortSignal.timeout(60_000),
+    onProgress: ({ step, done, total }) => {
+      expectType<Equal<typeof step, "fetch" | "unpack">>();
+      expectType<Equal<typeof done, number>>();
+      expectType<Equal<typeof total, number | undefined>>();
+    },
+    fetch: (input, init) => fetch(input as string, { ...init, headers: {} }),
+  });
 
   const rows: UsageResult["rows"] = [];
   for (const asset of env.assets()) {

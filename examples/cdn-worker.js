@@ -1,5 +1,16 @@
-// The reader side of cdn.html, run as a module Worker. The parse path is sync
-// (plan D4), so a big bundle parsed here never freezes the page.
+// A small reader Worker to copy: it loads files and answers `list`, `get` and
+// `decode` messages, moving buffers instead of copying them. cdn.html uses it.
+// The parse path is sync (plan D4), so a big bundle parsed here never freezes
+// the page.
+//
+// Every message is `{ id, type, ...args }`, answered by `{ id, ok: true, result }`
+// or `{ id, ok: false, error }`. An asset is named by `index`, its place in
+// `list`, or by `path`, its path in the Unity project ("Assets/UI/Icon.png").
+//
+//   load   { files: [{ name, data: ArrayBuffer }] }  -> { count }
+//   list   {}                                        -> { assets: [{ index, ... }] }
+//   get    { index } or { path }                     -> { type, name, data }
+//   decode { index } or { path }                     -> { name, width, height, rgba }
 //
 // Import maps do not reach into Workers, so the packages are imported from
 // jsDelivr's `/+esm` endpoint, which rewrites their bare imports (`lzma1`,
@@ -37,57 +48,90 @@ const ready = (async () => {
 })();
 
 let env;
+/** `env.assets()` of the last load, which `index` refers to. */
+let assets = [];
 
-/** One row of the object list: what every object has, plus a Texture2D's header. */
-function describe(lib, obj, index) {
-  const row = {
-    index,
-    className: lib.classIdName(obj.type) ?? `class ${obj.type}`,
-    pathId: String(obj.pathId), // bigint (D9); a string crosses postMessage everywhere
-    size: obj.byteSize,
-  };
-  if (obj.type !== lib.ClassID.Texture2D) return row;
-  try {
-    const texture = obj.read();
-    const format =
-      Object.keys(lib.TextureFormat).find((k) => lib.TextureFormat[k] === texture.m_TextureFormat) ??
-      String(texture.m_TextureFormat);
-    row.texture = {
-      name: texture.m_Name,
-      format,
-      width: texture.m_Width,
-      height: texture.m_Height,
-    };
-  } catch (error) {
-    row.texture = { error: String(error.message ?? error) };
+/** The asset a message names. */
+function find({ index, path }) {
+  const asset = path === undefined ? assets[index] : env?.get(path);
+  if (asset === undefined) {
+    throw new Error(`no asset ${path ?? `number ${index}`} in the loaded files`);
   }
-  return row;
+  return asset;
 }
 
+/** An asset's name for the list, which one damaged asset must not fail. */
+function nameOf(asset) {
+  try {
+    return asset.name;
+  } catch (error) {
+    return `(${error.message})`;
+  }
+}
+
+/**
+ * A copy of an asset's data that can be posted. Its byte arrays are views into
+ * the unpacked bundle, and posting a view sends the whole buffer behind it, so
+ * each is copied out on its own; the copies' buffers go into `transfer`.
+ */
+function detach(value, transfer) {
+  if (ArrayBuffer.isView(value)) {
+    const own = value.slice();
+    transfer.push(own.buffer);
+    return own;
+  }
+  if (Array.isArray(value)) return value.map((item) => detach(item, transfer));
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [key, detach(item, transfer)]),
+  );
+}
+
+/** What each message does. `transfer` lists the buffers of the result to move to the page. */
 const handlers = {
-  /** Unpack and parse the picked files; list their objects. */
+  /** Unpack and parse files, which replace those of the last load. */
   async load(lib, { files }) {
     // open(), not load(): it unwraps a gzip-wrapped file, which load() refuses.
-    env = await lib.open(files.map(({ name, data }) => ({ name, data: new Uint8Array(data) })));
-    return { objects: env.objects.map((obj, index) => describe(lib, obj, index)) };
+    env = await lib.open(files);
+    assets = [...env.assets()];
+    return { result: { count: assets.length } };
   },
-  /** Decode one Texture2D of the last load to RGBA, top row first. */
-  async decode(lib, { index }) {
-    const obj = env?.objects[index];
-    if (obj === undefined || obj.type !== lib.ClassID.Texture2D) {
-      throw new Error(`object ${index} is not a Texture2D of the loaded files`);
-    }
-    const texture = obj.read();
-    const { data, width, height } = await lib.decodeTexture2D(texture);
-    // Transfer, not copy; only a view of a bigger buffer would carry extra bytes along.
-    const rgba = data.byteLength === data.buffer.byteLength ? data : data.slice();
-    return { name: texture.m_Name, width, height, rgba: rgba.buffer, transfer: [rgba.buffer] };
+  /** What every asset is, without reading its data. */
+  list(lib) {
+    const rows = assets.map((asset, index) => ({
+      index,
+      type: asset.typeName,
+      name: nameOf(asset),
+      path: asset.path,
+      pathId: String(asset.pathId), // bigint (D9); a string is easier to show
+      size: asset.byteSize,
+      isImage: lib.isImage(asset), // whether `decode` takes it
+    }));
+    return { result: { assets: rows } };
+  },
+  /** One asset's fields. 64-bit values stay bigint, which postMessage carries. */
+  get(_lib, args) {
+    const asset = find(args);
+    const transfer = [];
+    const data = detach(asset.data, transfer);
+    return { result: { type: asset.typeName, name: asset.name, data }, transfer };
+  },
+  /** The pixels of a Texture2D or a Sprite: RGBA, top row first. */
+  async decode(lib, args) {
+    const asset = find(args);
+    if (!lib.isImage(asset)) throw new Error(`${asset.typeName} ${asset.name} is not an image`);
+    const { width, height, rgba } = await lib.decodeImage(asset);
+    // The pixels are not part of the bundle's bytes, so they can go themselves; a
+    // view of a bigger buffer would carry the rest along.
+    const own = rgba.byteLength === rgba.buffer.byteLength ? rgba : rgba.slice();
+    return { result: { name: asset.name, width, height, rgba: own }, transfer: [own.buffer] };
   },
 };
 
 self.onmessage = async ({ data: { id, type, ...args } }) => {
   try {
-    const { transfer = [], ...result } = await handlers[type](await ready, args);
+    if (!Object.hasOwn(handlers, type)) throw new Error(`unknown message type ${type}`);
+    const { result, transfer = [] } = await handlers[type](await ready, args);
     self.postMessage({ id, ok: true, result }, transfer);
   } catch (error) {
     self.postMessage({ id, ok: false, error: String(error?.message ?? error) });

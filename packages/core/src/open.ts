@@ -1,6 +1,6 @@
 import { detectFileType, isResourceFileName } from "./bundle/detect.js";
 import { readLimitOption, type Budget } from "./codec/budget.js";
-import { gunzipWithin } from "./codec/inflate.js";
+import { concat, gunzipWithin } from "./codec/inflate.js";
 import {
   MAX_DEPTH,
   fileFailure,
@@ -13,7 +13,7 @@ import {
   type LoadSource,
   type OpenedInput,
 } from "./env.js";
-import { UnsupportedError, failureReporter } from "./errors.js";
+import { UnsupportedError, failureReporter, type FailureWhere } from "./errors.js";
 
 // The package compiles with `lib: ["ES2020"]` and no DOM or node types (R4),
 // so the WHATWG types `open()` takes are declared here by the members it
@@ -45,6 +45,18 @@ export interface BlobLike {
   arrayBuffer(): Promise<ArrayBuffer>;
 }
 
+/**
+ * The parts of a WHATWG `AbortSignal` that {@link open} uses. A platform's own
+ * fits, from `new AbortController()` or `AbortSignal.timeout(ms)`.
+ */
+export interface AbortSignalLike {
+  readonly aborted: boolean;
+  /** What an aborted call rejects with: an `AbortError` unless `abort(reason)` was given one. */
+  readonly reason: unknown;
+  addEventListener(type: "abort", listener: () => void): void;
+  removeEventListener(type: "abort", listener: () => void): void;
+}
+
 /** The parts of a WHATWG `URL` that {@link open} uses. */
 export interface URLLike {
   readonly href: string;
@@ -67,18 +79,75 @@ export interface URLLike {
  */
 export type OpenSource = string | URLLike | RequestLike | ResponseLike | BlobLike | LoadSource;
 
+/** One step of an {@link open} call, as {@link OpenOptions.onProgress} gets it. */
+export interface OpenProgress {
+  /**
+   * What `done` and `total` count: `"fetch"` the bytes of a source that arrived,
+   * `"unpack"` the storage blocks of a bundle that were unpacked.
+   */
+  step: "fetch" | "unpack";
+  /** The source's place among the sources. */
+  index: number;
+  /** The file's name: the source's, or for a nested bundle its own. */
+  file: string;
+  /** The containers a nested bundle came out of, as in {@link FailureWhere.container}. */
+  container?: string;
+  done: number;
+  /**
+   * Absent while the size of a download is not known: the response has no
+   * `Content-Length`, or it is compressed (`Content-Encoding`) and the length is
+   * not that of the bytes. In the last report of a file it equals `done`.
+   */
+  total?: number;
+}
+
 /** Options of {@link open}. */
 export interface OpenOptions extends LoadOptions {
   /**
    * The `fetch` to use instead of the global one: to add headers or
    * credentials, or where there is no global `fetch`. It is called with the
    * URL as a string, or with the `Request` passed to {@link open}.
+   *
+   * With {@link signal}, a URL comes with a second argument, `{ signal }`: pass
+   * it on to end the request itself on an abort. A function that takes only
+   * the first works too: `open()` then rejects as soon, and drops the response.
    */
-  fetch?(input: string | RequestLike): Promise<ResponseLike>;
+  // biome-ignore lint/suspicious/noExplicitAny: a fetch with any second parameter fits, as before
+  fetch?(input: string | RequestLike, init?: any): Promise<ResponseLike>;
+  /**
+   * Ends the call when it aborts: `open()` rejects with the signal's `reason`
+   * (an `AbortError` by default), whatever {@link onError} is, because an abort
+   * is not one file's failure. Nothing is fetched when it has aborted already.
+   *
+   * It takes effect while the files are fetched, read and inflated. Parsing is
+   * sync (D4), so no abort arrives during the `load()` at the end; run `open()`
+   * in a Worker, and terminate it, to stop that too. One that a callback makes
+   * meanwhile rejects the call once `load()` is done.
+   *
+   * A `Request` is fetched with its own signal: when this one aborts, `open()`
+   * rejects at once and cancels the response's body when it arrives.
+   */
+  signal?: AbortSignalLike;
+  /**
+   * Called as the bytes of each URL, `Request`, `Response` and `Blob` arrive,
+   * and after each storage block unpacked from a bundle, nested ones included.
+   * Bytes passed in are not fetched, and inflating gzip is not reported.
+   *
+   * The blocks are unpacked in the sync `load()`, so a page shows their
+   * progress only when `open()` runs in a Worker that posts it. A bundle that is
+   * one block (the usual LZMA shape) is reported once, when it is unpacked. A
+   * `Blob`, and a response whose `body` is not a WHATWG stream, is reported once
+   * it is read.
+   *
+   * It is called synchronously, and not again once the call has settled. What
+   * it throws ends the call, whatever {@link onError} is: `open()` rejects with
+   * it.
+   */
+  onProgress?(progress: OpenProgress): void;
 }
 
 /** The global `fetch`, when the platform has one (every one {@link open} targets does). */
-declare const fetch: ((input: string | RequestLike) => Promise<ResponseLike>) | undefined;
+declare const fetch: OpenOptions["fetch"];
 
 /**
  * Fetch or read files, unwrap the gzip-wrapped ones, then {@link load} them:
@@ -103,17 +172,23 @@ declare const fetch: ((input: string | RequestLike) => Promise<ResponseLike>) | 
  * const env = await open("https://cdn.example.com/ui.bundle");
  * const env2 = await open([fileInput.files[0], "/assets/sharedassets0.assets.resS"]);
  * const env3 = await open(url, { fetch: (input) => fetch(input, { headers }) });
+ * const env4 = await open(url, { signal: AbortSignal.timeout(30_000), onProgress: console.log });
  *
  * @param sources one source or several (see {@link OpenSource})
- * @param options a `fetch` of your own and {@link LoadOptions} passed to `load()`
+ * @param options a `fetch` of your own, a `signal` that ends the call, an
+ *   `onProgress` function, and {@link LoadOptions} passed to `load()`
  * @returns the `Env` that `load()` returns for the files
  * @throws {Error} when a response is not OK (its status outside 200-299),
  *   naming the URL and the status; and a `TypeError` from `fetch` or from
  *   reading the response's body (a dropped connection), its message prefixed
  *   with the URL and the original as `cause` (aborts, timeouts and other errors
  *   are rethrown untouched)
- * @throws {TypeError} when a source is none of the above, or a URL is given
- *   and there is neither `options.fetch` nor a global `fetch`; both whatever
+ * @throws the `reason` of `options.signal`, an `AbortError` by default, once it
+ *   aborts, and what `options.onProgress` throws; both whatever
+ *   `options.onError` is
+ * @throws {TypeError} when `options.signal` is not an `AbortSignal` or
+ *   `options.onProgress` not a function, and when a source is none of the above, or a URL is given
+ *   and there is neither `options.fetch` nor a global `fetch`; all whatever
  *   `options.onError` is, as for any bad argument `load()` refuses. `onError`
  *   covers every other failure of one source
  * @throws {CorruptError} when a gzip-wrapped file does not inflate (see
@@ -129,9 +204,41 @@ export async function open(
   const list: readonly OpenSource[] = isList(sources) ? sources : [sources];
   const limit = readLimitOption(options.maxDecompressedBytes);
   const tolerant = failureReporter(options.onError, "open") !== undefined;
+  const { signal } = options;
+  const call = watchCall(options);
+  throwIfAborted(signal);
+  const opened = list.map(
+    (_, index): OpenedInput => ({ budget: { limit, used: 0 }, ...call?.blocksOf(index) }),
+  );
+  if (!call) return loadWithin(await readAll(list, options, tolerant, opened), options, opened);
+
+  try {
+    call.start();
+    const reading = readAll(list, options, tolerant, opened, call);
+    const inputs = await Promise.race([call.ended, reading]);
+    throwIfAborted(signal);
+    const env = loadWithin(inputs, options, opened);
+    throwIfAborted(signal);
+    return env;
+  } catch (error) {
+    // The abort may have made something else fail first.
+    throwIfAborted(signal);
+    throw error;
+  } finally {
+    call.end();
+  }
+}
+
+/** Get the bytes of every source at once, unwrapping gzip. */
+function readAll(
+  list: readonly OpenSource[],
+  options: OpenOptions,
+  tolerant: boolean,
+  opened: readonly OpenedInput[],
+  call?: Call,
+): Promise<LoadInput[]> {
   const noFetch = !options.fetch && typeof fetch !== "function";
-  const opened = list.map((): OpenedInput => ({ budget: { limit, used: 0 } }));
-  const inputs = await Promise.all(
+  return Promise.all(
     list.map(async (source, index): Promise<LoadInput> => {
       // `loadWithin()` reports it in its place among the inputs and skips the empty bytes.
       const leaveOut = (name: string, error: unknown): LoadInput => {
@@ -139,7 +246,7 @@ export async function open(
         return { name, data: new Uint8Array() };
       };
       // What `read` throws at once, and `toInput`, is a bad argument, not a file that failed.
-      const reading = read(source, index, options);
+      const reading = read(source, index, options, call?.download(source, index));
       let input: LoadSource;
       try {
         input = await reading;
@@ -150,14 +257,121 @@ export async function open(
       const { name, data, unpackedBytes } = toInput(input, index);
       opened[index]!.budget.used = unpackedBytes;
       try {
-        return { name, data: await unwrapGzip(name, data, opened[index]!.budget) };
+        return { name, data: await unwrapGzip(name, data, opened[index]!.budget, call) };
       } catch (error) {
         if (!tolerant) throw error;
         return leaveOut(name, error);
       }
     }),
   );
-  return loadWithin(inputs, options, opened);
+}
+
+/** @throws the signal's `reason` once it has aborted */
+function throwIfAborted(signal: AbortSignalLike | undefined): void {
+  if (signal?.aborted) throw signal.reason;
+}
+
+/**
+ * The {@link Call} for `options.signal` and `options.onProgress`, or `undefined`
+ * without either.
+ *
+ * @throws {TypeError} when one of them is something else
+ */
+function watchCall({ signal, onProgress }: OpenOptions): Call | undefined {
+  if (signal !== undefined && !isSignal(signal)) {
+    throw new TypeError("open: signal must be an AbortSignal");
+  }
+  if (onProgress !== undefined && typeof onProgress !== "function") {
+    throw new TypeError("open: onProgress must be a function");
+  }
+  return signal || onProgress ? new Call(signal, onProgress) : undefined;
+}
+
+function isSignal(value: unknown): value is AbortSignalLike {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    has(value, "aborted", "boolean") &&
+    has(value, "addEventListener", "function")
+  );
+}
+
+/**
+ * One {@link open} call that has a signal or a progress function: ends what is
+ * still running for it when it is over, whether it aborted, failed or is done.
+ */
+class Call {
+  /** Rejects when the signal aborts or the progress function throws; never resolves. */
+  readonly ended: Promise<never>;
+  /** Whether the call is over: nobody wants what is still running for it. */
+  over = false;
+  /** Cancels a response's body, for each one being read. */
+  readonly cancels = new Set<() => void>();
+  private reject!: (reason: unknown) => void;
+
+  constructor(
+    private readonly signal: AbortSignalLike | undefined,
+    private readonly onProgress: OpenOptions["onProgress"],
+  ) {
+    this.ended = new Promise((_, reject) => {
+      this.reject = reject;
+    });
+    // It may reject while `load()` runs, when nothing waits for it any more.
+    this.ended.catch(() => {});
+  }
+
+  private readonly onAbort = (): void => this.end(this.signal?.reason);
+
+  start(): void {
+    this.signal?.addEventListener("abort", this.onAbort);
+  }
+
+  end(reason?: unknown): void {
+    if (this.over) return;
+    this.over = true;
+    this.signal?.removeEventListener("abort", this.onAbort);
+    this.reject(reason);
+    for (const cancel of this.cancels) cancel();
+  }
+
+  private report(progress: OpenProgress): void {
+    if (this.over) return;
+    try {
+      this.onProgress?.(progress);
+    } catch (error) {
+      this.end(error);
+      throw error;
+    }
+  }
+
+  /** The {@link Download} of one source. */
+  download(source: OpenSource, index: number): Download {
+    return {
+      call: this,
+      report: (done, total) => {
+        const file = sourceName(source, index);
+        const progress: OpenProgress = { step: "fetch", index, file, done };
+        if (total !== undefined) progress.total = total;
+        this.report(progress);
+      },
+    };
+  }
+
+  /** The {@link OpenedInput.onBlock} of one source, when there is progress to report. */
+  blocksOf(index: number): Pick<OpenedInput, "onBlock"> {
+    if (!this.onProgress) return {};
+    return {
+      onBlock: (where, done, total) =>
+        this.report({ step: "unpack", index, ...where, done, total }),
+    };
+  }
+}
+
+/** The reading of one source for a {@link Call}. */
+interface Download {
+  readonly call: Call;
+  /** Report the bytes read so far, and how many there are when that is known. */
+  report(done: number, total?: number): void;
 }
 
 /** Whether {@link read} fetches `source`: a URL or a `Request`. */
@@ -178,7 +392,12 @@ function sourceName(source: OpenSource, index: number): string {
  * Inflate `data` for as long as it is gzip-wrapped, naming the file in any
  * error. A resource file's bytes are its own, whatever they start with.
  */
-async function unwrapGzip(name: string, data: Uint8Array, budget: Budget): Promise<Uint8Array> {
+async function unwrapGzip(
+  name: string,
+  data: Uint8Array,
+  budget: Budget,
+  call: Call | undefined,
+): Promise<Uint8Array> {
   if (isResourceFileName(name)) return data;
   for (let depth = 1; detectFileType(data) === "gzip"; depth++) {
     try {
@@ -188,7 +407,7 @@ async function unwrapGzip(name: string, data: Uint8Array, budget: Budget): Promi
         const limit = `above the ${MAX_DEPTH} level limit`;
         throw new UnsupportedError("container nesting", depth, limit);
       }
-      data = await gunzipWithin(data, budget);
+      data = await gunzipWithin(data, budget, call);
     } catch (error) {
       if (error instanceof Error) error.message = `${name}: ${error.message}`;
       throw error;
@@ -212,32 +431,36 @@ function read(
   source: OpenSource,
   index: number,
   options: OpenOptions,
+  download: Download | undefined,
 ): LoadSource | Promise<LoadSource> {
-  if (typeof source === "string") return fetched(source, source, options);
+  if (typeof source === "string") return fetched(source, source, options, download);
   if (typeof source !== "object" || source === null) throw notASource(index);
   // Bytes and `{ name, data }` go to `load()`, which checks them itself.
   if (isUint8Array(source) || "data" in source || isArrayBuffer(source)) return source;
   // A `URL` is the only one with `href`; `Request` and `Response` have `url`.
   if (has(source, "href", "string") && has(source, "pathname", "string")) {
     const url = source as URLLike;
-    return fetched(url.href, url.pathname, options);
+    return fetched(url.href, url.pathname, options, download);
   }
   if (has(source, "ok", "boolean") && has(source, "status", "number")) {
-    return fromResponse(source as ResponseLike, (source as ResponseLike).url);
+    const response = source as ResponseLike;
+    return fromResponse(response, response.url, response.url, download);
   }
   if (has(source, "url", "string") && has(source, "method", "string")) {
     const request = source as RequestLike;
-    return fetched(request, request.url, options);
+    return fetched(request, request.url, options, download);
   }
   if (has(source, "size", "number") && has(source, "arrayBuffer", "function")) {
-    return fromBlob(source as BlobLike);
+    return fromBlob(source as BlobLike, download);
   }
   throw notASource(index);
 }
 
 /** A `Blob`'s bytes, under a `File`'s name. */
-async function fromBlob(blob: BlobLike): Promise<LoadSource> {
-  return named(blob.name, new Uint8Array(await blob.arrayBuffer()));
+async function fromBlob(blob: BlobLike, download: Download | undefined): Promise<LoadSource> {
+  const data = new Uint8Array(await blob.arrayBuffer());
+  download?.report(data.length, data.length);
+  return named(blob.name, data);
 }
 
 /** Fetch `input` and read the response, naming the file after `url`. */
@@ -245,6 +468,7 @@ async function fetched(
   input: string | RequestLike,
   url: string,
   options: OpenOptions,
+  download: Download | undefined,
 ): Promise<LoadSource> {
   const href = typeof input === "string" ? input : input.url;
   const fetchFn = options.fetch ?? (typeof fetch === "function" ? fetch : undefined);
@@ -253,11 +477,15 @@ async function fetched(
   }
   let response: ResponseLike;
   try {
-    response = await fetchFn(input);
+    // A `Request` has a signal of its own, which one passed here would replace.
+    const { signal } = options;
+    response = await (signal && typeof input === "string"
+      ? fetchFn(input, { signal })
+      : fetchFn(input));
   } catch (error) {
     throw namingUrl(error, href);
   }
-  return fromResponse(response, url, href);
+  return fromResponse(response, url, href, download);
 }
 
 /**
@@ -285,22 +513,97 @@ function namingUrl(error: unknown, href: string): unknown {
  * A response's body as a named file.
  *
  * @param url where the file's name comes from
- * @param href what an error names; the response's own `url` by default
+ * @param href what an error names; empty for a response without a URL
  * @throws {Error} when the response is not OK
  * @throws what reading the body throws, a `TypeError` naming `href`
  */
-async function fromResponse(response: ResponseLike, url: string, href = url): Promise<LoadSource> {
+async function fromResponse(
+  response: ResponseLike,
+  url: string,
+  href: string,
+  download: Download | undefined,
+): Promise<LoadSource> {
   if (!response.ok) {
     const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ""}`;
     throw new Error(`${href || "response"}: HTTP ${status}`);
   }
-  let body: ArrayBuffer;
+  let body: Uint8Array;
   try {
-    body = await response.arrayBuffer();
+    body = download
+      ? await readBody(response, download)
+      : new Uint8Array(await response.arrayBuffer());
   } catch (error) {
     throw namingUrl(error, href);
   }
-  return named(fileName(url), new Uint8Array(body));
+  return named(fileName(url), body);
+}
+
+/**
+ * What {@link readBody} uses of a `Response` beyond {@link ResponseLike}, each
+ * when it is there. Not members of that type: a response of another library may
+ * have a `body` or `headers` of its own kind.
+ */
+interface StreamedResponse {
+  readonly headers?: { get?(name: string): string | null };
+  readonly bodyUsed?: boolean;
+  readonly body?: {
+    getReader?(): {
+      read(): Promise<{ done: boolean; value?: unknown }>;
+      cancel(): Promise<void>;
+    };
+  } | null;
+}
+
+/**
+ * A response's body, reported while it arrives and cancelled when the call is
+ * over; in one go when it has no WHATWG stream to read.
+ */
+async function readBody(response: ResponseLike, download: Download): Promise<Uint8Array> {
+  const { call } = download;
+  const { body, bodyUsed } = response as StreamedResponse;
+  // Of a used body the stream would give the rest, or nothing, as if that were
+  // all; `arrayBuffer()` refuses it.
+  if (bodyUsed || typeof body?.getReader !== "function") {
+    const data = new Uint8Array(await response.arrayBuffer());
+    download.report(data.length, data.length);
+    return data;
+  }
+
+  const reader = body.getReader();
+  const cancel = (): void => void reader.cancel().catch(() => {});
+  const total = contentLength(response);
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  call.cancels.add(cancel);
+  try {
+    for (;;) {
+      // A cancelled stream reads as one that ended; the bytes are not all there.
+      if (call.over) throw new Error("open() is over");
+      const { done, value } = await reader.read();
+      if (call.over) throw new Error("open() is over");
+      if (done) break;
+      if (!isUint8Array(value)) throw new TypeError("the response's body is not a stream of bytes");
+      chunks.push(value);
+      size += value.length;
+      // A length exceeded is not that of these bytes.
+      download.report(size, total !== undefined && size <= total ? total : undefined);
+    }
+  } catch (error) {
+    cancel();
+    throw error;
+  } finally {
+    call.cancels.delete(cancel);
+  }
+  if (size !== total || size === 0) download.report(size, size);
+  return concat(chunks, size);
+}
+
+/** The size of the body as it is read, when the headers tell. */
+function contentLength(response: ResponseLike): number | undefined {
+  const { headers } = response as StreamedResponse;
+  if (typeof headers?.get !== "function" || headers.get("content-encoding")) return undefined;
+  const length = headers.get("content-length");
+  return length && /^\d+$/.test(length) ? Number(length) : undefined;
 }
 
 /** `{ name, data }`, leaving an empty or missing name to `load()`'s default. */

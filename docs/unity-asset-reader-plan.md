@@ -233,7 +233,8 @@ env.get('Assets/UI/Icon.png')                  // by container path, case-insens
   becomes `input <index>`. Loose files still need their real names (resource and externals lookup).
 - `open()` is the async way in. It only gets the bytes (global `fetch` or `options.fetch`,
   `Blob.arrayBuffer()`), names each file after its URL's last path segment or `File.name`, throws on
-  a non-OK response, then calls `load()`. Parsing stays sync (D4).
+  a non-OK response, then calls `load()`. Parsing stays sync (D4). `signal` and `onProgress` are
+  under "Cancel and progress".
 - #184 gives `data` TypeScript-style field names; #185 adds the texture functions on top of `Asset`.
 
 ### Partial results (2026-12-22)
@@ -298,6 +299,33 @@ interface FailureWhere {
 
 `decodeMesh` is a function because `obj.read()` takes no options: it returns the `MeshData` that
 `obj.read()` returns.
+
+### Cancel and progress (2026-12-22g)
+
+Two options of `open()` only (#400); without them it behaves as before.
+
+```ts
+signal?: AbortSignalLike                        // the parts of an AbortSignal it uses (D3)
+onProgress?: (progress: OpenProgress) => void
+interface OpenProgress {
+  step: 'fetch' | 'unpack'    // done and total count bytes, or a bundle's storage blocks
+  index: number               // of the source
+  file: string; container?: string   // as in FailureWhere
+  done: number
+  total?: number              // absent while a download's size is not known
+}
+```
+
+- **An abort rejects with the signal's reason** (an `AbortError` by default) in every `onError` mode:
+  it is not one item's failure. It takes effect while bytes are fetched and between async steps, not
+  inside the sync `load()` (D4). One made by a callback during `load()` rejects once that is done.
+- **`fetch` gets `{ signal }`** as a second argument with a URL. A custom `fetch` that takes one
+  argument keeps working. A `Request` has its own signal and is fetched alone; `open()` still rejects
+  at once.
+- **`onProgress` is sync**, is not called again once the call has settled, and what it throws ends the
+  call in every `onError` mode, as it is. Inflating gzip is not reported.
+- **No worker package.** `examples/cdn-worker.js` is the recipe: it answers `list`, `get` and `decode`
+  with transferred buffers.
 
 ## 4. Milestones
 
@@ -1031,3 +1059,12 @@ The first three bullets are the owner's decisions; the PR for #392 fixes the res
   against its export goldens, and so are the parts of a Spine skeleton. No Spine runtime is a
   dependency: the tests check that an atlas's pages lie next to it under the names it gives.
 - §2 updated.
+
+**Revision 2026-12-22g** (#400): `open()` can be cancelled and reports its progress.
+
+- §3 gains "Cancel and progress": the options `signal` and `onProgress`, for `open()` only. `load()`
+  is sync (D4), so a signal could not abort it.
+- Core declares the parts of `AbortSignal`, and of a streamed `Response`, that it uses (D3, R4). No new
+  dependency.
+- The Worker entry is a documented recipe, `examples/cdn-worker.js`, not a package. It imports the
+  published versions, so it uses the two options only once they are on npm.

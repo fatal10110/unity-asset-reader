@@ -65,7 +65,8 @@ if (icon && isImage(icon)) { // a Texture2D or a Sprite
 ```
 
 Parsing is synchronous, so a big bundle blocks the page while it loads. Run it in a Web Worker:
-[`examples/cdn.html`](examples/cdn.html) does that, and the [Bundler Guide](BUNDLER_GUIDE.md) has
+[`examples/cdn.html`](examples/cdn.html) does that with a small Worker you can copy
+([how it works](packages/core/README.md#run-it-in-a-worker)), and the [Bundler Guide](BUNDLER_GUIDE.md) has
 the Vite and Next.js setups.
 
 ## Choose your packages

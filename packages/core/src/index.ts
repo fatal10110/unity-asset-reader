@@ -31,8 +31,10 @@ export type {
 export type { Env, LoadedFile, LoadInput, LoadOptions, LoadSource } from "./env.js";
 export { open } from "./open.js";
 export type {
+  AbortSignalLike,
   BlobLike,
   OpenOptions,
+  OpenProgress,
   OpenSource,
   RequestLike,
   ResponseLike,

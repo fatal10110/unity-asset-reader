@@ -127,7 +127,50 @@ const env = await open(url, { fetch: (input) => fetch(input, { headers }) });
 Both `load()` and `open()` accept `{ unityVersion }` for
 [version-stripped files](#version-stripped-files), and `{ typeTrees }` for the scripts of
 [files built without type trees](#scripts-in-files-built-without-type-trees), and
-`{ maxDecompressedBytes }` for [files you do not trust](#limit-what-a-file-may-unpack-to).
+`{ maxDecompressedBytes }` for [files you do not trust](#limit-what-a-file-may-unpack-to). `open()`
+also takes [`{ signal, onProgress }`](#cancel-open-and-show-its-progress).
+
+### Cancel `open()` and show its progress
+
+```js
+const controller = new AbortController();
+cancelButton.onclick = () => controller.abort();
+
+const env = await open(url, {
+  signal: controller.signal, // or AbortSignal.timeout(30_000)
+  onProgress: ({ step, file, done, total }) => console.log(step, file, done, total),
+});
+```
+
+**`signal`** ends the call when it aborts. `open()` rejects with the signal's reason, an
+`AbortError` by default.
+
+- It does so whatever [`onError`](#errors) is: an abort is not one file's failure.
+- It takes effect while files are fetched, read and gzip-inflated. Parsing is synchronous, so once
+  the `load()` at the end runs, no abort can arrive before it is done. To stop that too, run
+  `open()` [in a Worker](#run-it-in-a-worker) and terminate the Worker.
+- Your own `fetch` gets `{ signal }` as a second argument when the source is a URL. Pass it on to
+  end the request itself: `(input, init) => fetch(input, { ...init, headers })`. If you do not,
+  `open()` rejects just as soon and drops the response when it arrives.
+- A `Request` is fetched with its own signal, not this one.
+
+**`onProgress`** is called synchronously with one object:
+
+| Field | What |
+|---|---|
+| `step` | `"fetch"`: bytes of a URL, `Request`, `Response` or `Blob` arrived. `"unpack"`: a storage block of a bundle was unpacked |
+| `index` | The source's place in the array you passed (0 for a single source) |
+| `file`, `container` | The file's name, and for a nested bundle the containers it came out of |
+| `done`, `total` | Bytes or blocks so far, and in all. `total` is missing while the size of a download is not known (no `Content-Length`, or a compressed response); in a file's last report it equals `done` |
+
+- Bytes you pass in are not fetched, and inflating gzip is not reported.
+- A bundle that is one block, as LZMA bundles usually are, is reported once, when it is done.
+- Blocks are unpacked in the synchronous part. A page can only show them when `open()` runs in a
+  Worker that posts them.
+- What the function throws ends the call: `open()` rejects with it, whatever `onError` is.
+
+Both work together with [`maxDecompressedBytes`](#limit-what-a-file-may-unpack-to). For files you do
+not trust, pass the limit too: a signal cannot stop a block that is being unpacked.
 
 ### List and filter assets
 
@@ -382,33 +425,73 @@ const env = await open(file, { maxDecompressedBytes: 256 * 1024 * 1024 });
 ### Run it in a Worker
 
 Parsing is synchronous, so a big bundle blocks the thread it runs on until it is done. In a
-browser, run the reader in a Web Worker and post plain data back to the page:
+browser, run the reader in a Web Worker that keeps the `Env` and answers messages with plain data.
+
+[`examples/cdn-worker.js`](https://github.com/fatal10110/unity-asset-reader/blob/main/examples/cdn-worker.js)
+is such a Worker, made to be copied. It loads files and answers three messages:
+
+| Message | Answer |
+|---|---|
+| `list` | A row per asset: its index, type, name, path, path id and size |
+| `get` | One asset's `data`, by index or by its path in the project |
+| `decode` | The RGBA pixels of a Texture2D or Sprite, decoded by `unity-asset-reader-texture` |
+
+This is its shape, here with progress and a way to cancel:
 
 ```js
 // reader.worker.js (a module Worker)
-import { load, classIdName } from "unity-asset-reader";
+import { open } from "unity-asset-reader";
+import { decodeImage, initTexture } from "unity-asset-reader-texture";
 
-self.onmessage = ({ data: { name, bytes } }) => {
-  const env = load([{ name, data: new Uint8Array(bytes) }]);
-  self.postMessage(
-    env.objects.map((obj) => ({
-      className: classIdName(obj.type),
-      pathId: String(obj.pathId), // bigint -> string for the page
-      size: obj.byteSize,
-    })),
-  );
+const ready = initTexture({ wasmPath: "/wasm" });
+let assets = [];
+let loading;
+
+const handlers = {
+  async load({ id, sources }) {
+    loading = new AbortController();
+    const onProgress = (progress) => self.postMessage({ id, progress });
+    const env = await open(sources, { signal: loading.signal, onProgress });
+    assets = [...env.assets()];
+    return { result: assets.length };
+  },
+  cancel: () => ({ result: loading?.abort() }),
+  list: () => ({ result: assets.map(({ typeName, name, path }) => ({ typeName, name, path })) }),
+  async decode({ index }) {
+    await ready;
+    const { rgba, width, height } = await decodeImage(assets[index]);
+    return { result: { rgba, width, height }, transfer: [rgba.buffer] }; // move, do not copy
+  },
+};
+
+self.onmessage = async ({ data: message }) => {
+  try {
+    const { result, transfer = [] } = await handlers[message.type](message);
+    self.postMessage({ id: message.id, result }, transfer);
+  } catch (error) {
+    self.postMessage({ id: message.id, error: `${error.name}: ${error.message}` });
+  }
 };
 ```
 
 ```js
 // page
 const worker = new Worker(new URL("./reader.worker.js", import.meta.url), { type: "module" });
-const bytes = await file.arrayBuffer();
-worker.postMessage({ name: file.name, bytes }, [bytes]); // transfer, do not copy
+worker.onmessage = ({ data: { id, progress, result, error } }) => { /* ... */ };
+worker.postMessage({ id: 1, type: "load", sources: [file] }); // a File, a URL string, { name, data }
 ```
 
+- **Copy byte arrays before you post them.** The arrays in `asset.data` and `env.files` are views
+  into the whole unpacked bundle. Posting one sends all of it, and transferring its buffer takes the
+  bundle away from the `Env`. Post `bytes.slice()` and transfer that copy's `buffer`, as `get` does
+  in `cdn-worker.js`. The pixels of a decoded image are not part of the bundle.
+- To send bytes to the Worker, transfer their buffer:
+  `worker.postMessage({ ..., sources: [{ name, data }] }, [data])`.
+- `cancel` arrives while files are fetched, not while they are parsed. `worker.terminate()` stops
+  that too; then start a new Worker.
+- An `Env` or an `ObjectReader` cannot be posted. A `bigint` can.
 - [`examples/cdn.html`](https://github.com/fatal10110/unity-asset-reader/blob/main/examples/cdn.html)
-  is a complete page built this way, with no bundler.
+  is a complete page around `cdn-worker.js`, with no bundler.
 - The [Bundler Guide](https://github.com/fatal10110/unity-asset-reader/blob/main/BUNDLER_GUIDE.md)
   has the setup for Vite and Next.js.
 
@@ -726,8 +809,9 @@ bundled `index.d.ts`, so your editor shows it on hover. All of it is stable API 
 |---|---|
 | `load(inputs, options?)` | Unpack one file or several and index their objects. Returns an `Env` |
 | `open(sources, options?)` | Fetch or read files (URL, `Request`, `Response`, `Blob` / `File`, bytes), unwrap gzip, then `load()` them. Returns a promise of the `Env` |
-| `OpenSource`, `OpenOptions` | What `open()` takes; options include `LoadOptions` and a `fetch` replacing the global one |
-| `ResponseLike`, `RequestLike`, `BlobLike`, `URLLike` | The parts of the WHATWG types `open()` uses, which `Response`, `Request`, `Blob`, `File` and `URL` fit |
+| `OpenSource`, `OpenOptions` | What `open()` takes; options include `LoadOptions`, a `fetch` replacing the global one, `signal` and `onProgress` ([details](#cancel-open-and-show-its-progress)) |
+| `OpenProgress` | What `onProgress` gets: `{ step, index, file, container?, done, total? }` |
+| `ResponseLike`, `RequestLike`, `BlobLike`, `URLLike`, `AbortSignalLike` | The parts of the WHATWG types `open()` uses, which `Response`, `Request`, `Blob`, `File`, `URL` and `AbortSignal` fit |
 | `Env` | `files`, `errors` (what was left out, see [Errors](#errors)), `objects`, `assets(...types)`, `get(path)`, `resolve(pptr, from)`, `readResource(ref, from)` |
 | `LoadSource` | One input of `load()`: bytes, a `LoadInput`, or `{ data }` without a name (called `input <index>`) |
 | `LoadInput` | `{ name, data }`: one named file for `load()`; `data` is a `Uint8Array` or `ArrayBuffer`. `unpackedBytes` (optional): what you already unpacked to get it, counted against `maxDecompressedBytes` |
