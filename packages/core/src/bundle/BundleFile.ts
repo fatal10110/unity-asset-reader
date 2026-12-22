@@ -1,7 +1,13 @@
 // Ported from AssetStudio/BundleFile.cs (MIT, © Perfare / RazTools / Razviar)
 // Ported from UnityPy/files/BundleFile.py (MIT, © K0lb3)
 
-import { decompressLz4 } from "../codec/lz4.js";
+import {
+  checkBudget,
+  DEFAULT_MAX_DECOMPRESSED_BYTES,
+  spend,
+  type Budget,
+} from "../codec/budget.js";
+import { checkLz4Size, decompressLz4 } from "../codec/lz4.js";
 import { lzmaDecompress } from "../codec/lzma.js";
 import { CorruptError, UnsupportedError } from "../errors.js";
 import { BinaryReader } from "../io/BinaryReader.js";
@@ -195,6 +201,16 @@ type HeaderStart = Pick<
  *   count in it disagrees with the bytes that are there
  */
 export function readBundle(data: Uint8Array): BundleFile {
+  return readBundleWithin(data, { limit: DEFAULT_MAX_DECOMPRESSED_BYTES, used: 0 });
+}
+
+/**
+ * {@link readBundle} for `load()`, counting what the bundle unpacks to against
+ * `budget` before it is allocated.
+ *
+ * @throws {UnsupportedError} also when it does not fit `budget`
+ */
+export function readBundleWithin(data: Uint8Array, budget: Budget): BundleFile {
   // Unity writes bundle headers big-endian; only SerializedFile flips (M2).
   const reader = new BinaryReader(data, "big");
 
@@ -223,8 +239,8 @@ export function readBundle(data: Uint8Array): BundleFile {
   // upstream reaches it with `goto case "UnityFS"`. Older versions keep the
   // level-based layout the web player streamed.
   return legacy && base.version !== 6
-    ? readLegacyBundle(reader, base)
-    : readArchiveBundle(reader, base, legacy);
+    ? readLegacyBundle(reader, base, budget)
+    : readArchiveBundle(reader, base, legacy, budget);
 }
 
 /** The `UnityFS` layout: a flags word, a blocks info, then storage blocks. */
@@ -232,6 +248,7 @@ function readArchiveBundle(
   reader: BinaryReader,
   base: HeaderStart,
   legacy: boolean,
+  budget: Budget,
 ): BundleFile {
   const header: BundleHeader = {
     ...base,
@@ -264,11 +281,11 @@ function readArchiveBundle(
   }
 
   if (namesNoEditor(version) && (header.flags & ArchiveFlags.BlockInfoNeedPaddingAtStart) !== 0) {
-    return readStrippedPadded(reader, header, version);
+    return readStrippedPadded(reader, header, version, budget);
   }
 
-  const { blocks, nodes } = readBlocksInfoAndDirectory(reader, header, version);
-  const blocksData = readBlocks(reader, blocks);
+  const { blocks, nodes } = readBlocksInfoAndDirectory(reader, header, version, budget);
+  const blocksData = readBlocks(reader, header, blocks, budget);
   return { header, blocks, files: readFiles(nodes, blocksData) };
 }
 
@@ -300,10 +317,11 @@ function readStrippedPadded(
   reader: BinaryReader,
   header: BundleHeader,
   version: UnityVersion,
+  budget: Budget,
 ): BundleFile {
   let layout: { blocks: StorageBlock[]; nodes: DirectoryNode[] };
   try {
-    layout = readBlocksInfoAndDirectory(reader, header, version);
+    layout = readBlocksInfoAndDirectory(reader, header, version, budget);
     let end = reader.position;
     for (const block of layout.blocks) end += block.compressedSize;
     const atTheEnd = (header.flags & ArchiveFlags.BlocksInfoAtTheEnd) !== 0;
@@ -328,7 +346,7 @@ function readStrippedPadded(
   return {
     header,
     blocks: layout.blocks,
-    files: readFiles(layout.nodes, readBlocks(reader, layout.blocks)),
+    files: readFiles(layout.nodes, readBlocks(reader, header, layout.blocks, budget)),
   };
 }
 
@@ -340,7 +358,11 @@ function readStrippedPadded(
  * codec field, the directory sits inside the payload rather than in its own
  * blocks info, and its nodes are written path-first with 32-bit offsets.
  */
-function readLegacyBundle(reader: BinaryReader, base: HeaderStart): BundleFile {
+function readLegacyBundle(
+  reader: BinaryReader,
+  base: HeaderStart,
+  budget: Budget,
+): BundleFile {
   // Format version 4 added a hash of the uncompressed data and its CRC; both
   // are read and ignored upstream.
   if (base.version >= 4) {
@@ -381,7 +403,8 @@ function readLegacyBundle(reader: BinaryReader, base: HeaderStart): BundleFile {
   const stored = reader.readBytes(compressedSize);
   // UnityRaw stores the level verbatim and UnityWeb compresses it with LZMA.
   // The signature is the whole codec selection; there is no field to read.
-  const blocksData = base.signature === "UnityWeb" ? decompressLegacyLzma(stored) : stored;
+  const blocksData =
+    base.signature === "UnityWeb" ? decompressLegacyLzma(stored, budget) : stored;
 
   const info = new BinaryReader(blocksData, "big");
   const nodes: DirectoryNode[] = [];
@@ -409,9 +432,10 @@ function readLegacyBundle(reader: BinaryReader, base: HeaderStart): BundleFile {
  *
  * @throws {CorruptError} when the prefix is missing, its size is not a byte
  *   count below 2^53, or the stream does not expand to exactly that size
- * @throws {UnsupportedError} when the level is larger than one buffer can hold
+ * @throws {UnsupportedError} when the level is larger than one buffer can hold,
+ *   or does not fit `budget`
  */
-function decompressLegacyLzma(stream: Uint8Array): Uint8Array {
+function decompressLegacyLzma(stream: Uint8Array, budget: Budget): Uint8Array {
   const head = new BinaryReader(stream, "little");
   const props = head.readBytes(LZMA_PROPS_SIZE);
   const size = toSize(head.readUInt64(), "legacy LZMA uncompressed size");
@@ -424,6 +448,7 @@ function decompressLegacyLzma(stream: Uint8Array): Uint8Array {
       `above the ${MAX_BLOCKS_BYTES} byte buffer limit`,
     );
   }
+  spend(budget, size);
   return lzmaDecompress(props, stream.subarray(LEGACY_LZMA_HEADER_SIZE), size);
 }
 
@@ -435,6 +460,7 @@ function readBlocksInfoAndDirectory(
   reader: BinaryReader,
   header: BundleHeader,
   version: UnityVersion,
+  budget: Budget,
 ): { blocks: StorageBlock[]; nodes: DirectoryNode[] } {
   // Format version 7 (Unity 2020.1+): the header is padded to 16 bytes.
   //
@@ -465,6 +491,8 @@ function readBlocksInfoAndDirectory(
     blocksInfoBytes = reader.readBytes(header.compressedBlocksInfoSize);
   }
 
+  // Checked here, counted by `readBlocks`.
+  checkBudget(budget, header.uncompressedBlocksInfoSize);
   const info = new BinaryReader(
     decompress(
       header.flags & ArchiveFlags.CompressionTypeMask,
@@ -511,10 +539,28 @@ function readBlocksInfoAndDirectory(
   return { blocks, nodes };
 }
 
-/** Decompress every storage block into one buffer (upstream `ReadBlocks`). */
-function readBlocks(reader: BinaryReader, blocks: StorageBlock[]): Uint8Array {
+/**
+ * Decompress every storage block into one buffer (upstream `ReadBlocks`).
+ *
+ * The bundle counts against `budget` as its blocks or its blocks info,
+ * whichever is larger: the blocks info is dropped once parsed, and adding it to
+ * the blocks would refuse a bundle just below {@link MAX_BLOCKS_BYTES} under
+ * the default limit.
+ */
+function readBlocks(
+  reader: BinaryReader,
+  header: BundleHeader,
+  blocks: StorageBlock[],
+  budget: Budget,
+): Uint8Array {
   let total = 0;
-  for (const block of blocks) total += block.uncompressedSize;
+  for (const block of blocks) {
+    const type = block.flags & BLOCK_COMPRESSION_TYPE_MASK;
+    if (type === CompressionType.Lz4 || type === CompressionType.Lz4HC) {
+      checkLz4Size(block.compressedSize, block.uncompressedSize);
+    }
+    total += block.uncompressedSize;
+  }
   if (total > MAX_BLOCKS_BYTES) {
     throw new UnsupportedError(
       "bundle size",
@@ -522,6 +568,7 @@ function readBlocks(reader: BinaryReader, blocks: StorageBlock[]): Uint8Array {
       `above the ${MAX_BLOCKS_BYTES} byte buffer limit`,
     );
   }
+  spend(budget, Math.max(total, header.uncompressedBlocksInfoSize));
 
   const blocksData = new Uint8Array(total);
   let written = 0;

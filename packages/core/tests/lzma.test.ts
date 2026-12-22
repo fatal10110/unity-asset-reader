@@ -210,3 +210,36 @@ test("refuses a legal properties byte of 0x80 or more instead of running lzma1 o
       error instanceof UnsupportedError && error.found === "0xe0 (lc 8, lp 4, pb 4)",
   );
 });
+
+// --- Dictionary size (#374) -------------------------------------------------
+
+test("does not allocate a dictionary larger than the output can use", () => {
+  const Original = globalThis.Uint8Array;
+  let largest = 0;
+  globalThis.Uint8Array = new Proxy(Original, {
+    construct(target, args, newTarget) {
+      if (typeof args[0] === "number") largest = Math.max(largest, args[0]);
+      return Reflect.construct(target, args, newTarget) as object;
+    },
+  });
+  let out: Uint8Array;
+  try {
+    out = lzmaDecompress(hex("5dffffff7f"), STREAM_5D, PAYLOAD.length);
+  } finally {
+    globalThis.Uint8Array = Original;
+  }
+  assert.deepEqual(out, PAYLOAD);
+  assert.ok(largest < 1024 * 1024, `allocated ${largest} bytes`);
+});
+
+test("refuses a dictionary size above 0x7fffffff", () => {
+  for (const [props, size] of [["5d00000080", 0x80000000], ["5dffffffff", 0xffffffff]] as const) {
+    assert.throws(
+      () => lzmaDecompress(hex(props), STREAM_5D, PAYLOAD.length),
+      (error: unknown) =>
+        error instanceof UnsupportedError &&
+        error.kind === "LZMA dictionary size" &&
+        error.found === size,
+    );
+  }
+});

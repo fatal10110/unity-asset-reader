@@ -123,7 +123,8 @@ const env = await open(url, { fetch: (input) => fetch(input, { headers }) });
 
 Both `load()` and `open()` accept `{ unityVersion }` for
 [version-stripped files](#version-stripped-files), and `{ typeTrees }` for the scripts of
-[files built without type trees](#scripts-in-files-built-without-type-trees).
+[files built without type trees](#scripts-in-files-built-without-type-trees), and
+`{ maxDecompressedBytes }` for [files you do not trust](#limit-what-a-file-may-unpack-to).
 
 ### List and filter assets
 
@@ -288,6 +289,27 @@ for (const e of diff(load(oldFiles), load(newFiles))) {
 - `before` and `after` are the two `Asset`s. Load each build with its own `load()`, with its
   `.resS` files.
 
+### Limit what a file may unpack to
+
+A crafted file of a hundred bytes can declare gigabytes, and parsing is synchronous: unpacking it
+blocks the thread and fills the memory. For files you do not trust, pass a limit that fits the
+files you expect:
+
+```js
+const env = await open(file, { maxDecompressedBytes: 256 * 1024 * 1024 });
+```
+
+- The limit is per input, over everything unpacked from it: each gzip layer `open()` inflates and
+  each bundle, compressed or stored, nested ones included. The default is 2147483647 bytes
+  (2 GiB - 1).
+- An input over it throws an `UnsupportedError` with `kind` `"decompressed size"`. A size the file
+  declares is checked before it is allocated; gzip declares none, so inflating stops at the first
+  chunk past the limit.
+- There is no limit on several inputs together.
+- A higher limit lets nested containers add up to more. One bundle still unpacks to at most
+  2147483647 bytes.
+- `gunzip()`, `unzlib()` and `readBundle()`, called directly, do not take the option.
+
 ### Run it in a Worker
 
 Parsing is synchronous, so a big bundle blocks the thread it runs on until it is done. In a
@@ -363,7 +385,7 @@ Three error classes let you tell the cases apart:
 
 | Class | Meaning | Useful fields |
 |---|---|---|
-| `UnsupportedError` | The input is well-formed, but it uses something this library does not read: a compression type, a container, a format or Unity version. | `kind` (`"compression type"`, `"container"`, `"Unity version"`, ...), `found` |
+| `UnsupportedError` | The input is well-formed, but it uses something this library does not read: a compression type, a container, a format or Unity version. Also an input that unpacks to more than [the limit](#limit-what-a-file-may-unpack-to). | `kind` (`"compression type"`, `"container"`, `"Unity version"`, ...), `found` |
 | `CorruptError` | The input claims to be something this library reads, but it does not hold together: it is truncated, a size disagrees with its header, the magic number is wrong. | |
 | `ResourceNotFoundError` | An object's data is in a `.resS` / `.resource` file that was not passed to `load()`, or a pointer followed by `resolveOrThrow` leads into a SerializedFile (`CAB-<hash>`) of a bundle that was not. Load it too. For a bundle, the message ends with the dependencies the pointing bundle's `AssetBundle` object declares, when it declares any: `asset.data.dependencies` (`m_Dependencies`, Unity 5.0+). They are bundle names, not file names, so they narrow down which file to pass rather than name it. | `path`, `fileName` |
 
@@ -609,7 +631,7 @@ bundled `index.d.ts`, so your editor shows it on hover.
 | `Env` | `files`, `objects`, `assets(...types)`, `get(path)`, `resolve(pptr, from)`, `readResource(ref, from)` |
 | `LoadSource` | One input of `load()`: bytes, a `LoadInput`, or `{ data }` without a name (called `input <index>`) |
 | `LoadInput` | `{ name, data }`: one named file for `load()`; `data` is a `Uint8Array` or `ArrayBuffer` |
-| `LoadOptions` | `unityVersion`: fallback editor version for files that record none or have a stripped version; `typeTrees`: type trees for the MonoBehaviours of files built without them, by script ([details](#scripts-in-files-built-without-type-trees)) |
+| `LoadOptions` | `unityVersion`: fallback editor version for files that record none or have a stripped version; `typeTrees`: type trees for the MonoBehaviours of files built without them, by script ([details](#scripts-in-files-built-without-type-trees)); `maxDecompressedBytes`: the most one input may unpack to ([details](#limit-what-a-file-may-unpack-to)) |
 | `LoadedFile` | `{ path, data }`: one unpacked file |
 | `ResourceRef` | `{ path, offset, size }`: a byte range of a resource file (a `StreamingInfo`) |
 | `PPtr` | `{ m_FileID, m_PathID }`: a pointer as a type tree holds it |
@@ -741,7 +763,8 @@ Each of these throws `UnsupportedError` naming what it found:
 - Containers: `UnityArchive`, zip archives (extract the zip first).
 - Encrypted bundles (UnityCN and other game-specific encryption), and the containers of games
   that modified the format.
-- One bundle that unpacks to more than `0x7fffffff` bytes (2 GiB).
+- One bundle that unpacks to more than `0x7fffffff` bytes (2 GiB), and one input that unpacks to
+  more than [`maxDecompressedBytes`](#limit-what-a-file-may-unpack-to).
 - A class reader for a version it has no layout for:
   - before its "From" version in [Classes](#classes) (`Texture2D` has none);
   - a version-stripped file where the bytes do not decide the layout

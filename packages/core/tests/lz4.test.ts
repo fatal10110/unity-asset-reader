@@ -203,3 +203,27 @@ test("does not read or write outside the buffers it was given", () => {
   assert.equal(backing[7], 0xee);
   assert.equal(backing[14], 0xee);
 });
+
+test("decodes a block near the most LZ4 can expand to", () => {
+  // 1 literal, then an offset-1 match whose length runs over 1000 0xff bytes.
+  const run = 15 + 1000 * 255 + 4;
+  const packed = block(0x1f, 0x41, 0x01, 0x00, new Uint8Array(1000).fill(0xff), 0x00, TAIL_SEQ);
+  const decoded = decompressLz4(packed, 1 + run + TAIL.length);
+  assert.ok(decoded.length > packed.length * 250);
+  assert.ok(decoded.subarray(0, 1 + run).every((byte) => byte === 0x41));
+});
+
+test("rejects an uncompressedSize above 255 times the block (#374)", () => {
+  const src = block(0x50, ascii("hello"));
+  // At the bound the block is decoded, and found not to fill the size.
+  assert.throws(() => decompressLz4(src, 6 * 255), /write 5 bytes but expected 1530 bytes/);
+  const cases = [[src, 6 * 255 + 1], [src, 0x7fffffff], [src.subarray(6), 1]] as const;
+  for (const [data, size] of cases) {
+    assert.throws(
+      () => decompressLz4(data, size),
+      (error: unknown) =>
+        error instanceof CorruptError &&
+        error.message === `LZ4 block of ${data.length} bytes cannot expand to ${size} bytes`,
+    );
+  }
+});

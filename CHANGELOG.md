@@ -47,6 +47,16 @@ versioning policy below explains when they ship in a minor version.
 - **`OnError`, `Failure`, `FailureWhere`** (#399): the types of the `onError` option every API with
   partial results takes: `"throw"` (the default), `"skip"`, or a function called with
   `{ where, error }` for each item left out.
+- **`load()` and `open()` take `maxDecompressedBytes`** (#374), the most bytes one input may unpack
+  to, over all its gzip layers and nested bundles. Pass a low one for files you do not trust. An
+  input over it throws an `UnsupportedError` (`kind` `"decompressed size"`) before the bytes are
+  allocated.
+  - The default is 2147483647 bytes, which was the limit of each single bundle. An input whose
+    gzip layers and nested bundles only together exceed it used to load and now needs a higher
+    `maxDecompressedBytes`.
+- **LZ4 and LZMA sizes no real block has are refused** (#374): an LZ4 block declaring more than 255
+  times its compressed size (`CorruptError`), and an LZMA dictionary above 2147483647 bytes
+  (`UnsupportedError`). A smaller LZMA dictionary is no longer allocated beyond the output's size.
 - **`Mesh`: a damaged file no longer hangs or exhausts memory** (#373). `obj.read()` throws a
   `CorruptError` instead, without a large allocation, for:
   - a packed vector of more than 1,048,576 items of 0 bits, which take no bytes of the file;

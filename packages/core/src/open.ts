@@ -1,6 +1,14 @@
 import { detectFileType } from "./bundle/detect.js";
-import { gunzip } from "./codec/inflate.js";
-import { MAX_DEPTH, load, toInput, type Env, type LoadOptions, type LoadSource } from "./env.js";
+import { readLimitOption, type Budget } from "./codec/budget.js";
+import { gunzipWithin } from "./codec/inflate.js";
+import {
+  MAX_DEPTH,
+  loadWithin,
+  toInput,
+  type Env,
+  type LoadOptions,
+  type LoadSource,
+} from "./env.js";
 import { UnsupportedError } from "./errors.js";
 
 // The package compiles with `lib: ["ES2020"]` and no DOM or node types (R4),
@@ -100,7 +108,8 @@ declare const fetch: ((input: string | RequestLike) => Promise<ResponseLike>) | 
  *   and there is neither `options.fetch` nor a global `fetch`
  * @throws {CorruptError} when a gzip-wrapped file does not inflate (see
  *   {@link gunzip}), naming the file
- * @throws {UnsupportedError} when a file is wrapped in gzip more than 16 times
+ * @throws {UnsupportedError} when a file is wrapped in gzip more than 16 times,
+ *   or inflates past `options.maxDecompressedBytes`
  * @throws what `load()` throws
  */
 export async function open(
@@ -108,15 +117,21 @@ export async function open(
   options: OpenOptions = {},
 ): Promise<Env> {
   const list: readonly OpenSource[] = isList(sources) ? sources : [sources];
+  const limit = readLimitOption(options.maxDecompressedBytes);
+  const budgets = list.map((): Budget => ({ limit, used: 0 }));
   const inputs = await Promise.all(list.map(async (source, index) => {
     const { name, data } = toInput(await read(source, index, options), index);
-    return { name, data: await unwrapGzip(name, data) };
+    return { name, data: await unwrapGzip(name, data, budgets[index]!) };
   }));
-  return load(inputs, options);
+  return loadWithin(inputs, options, budgets);
 }
 
 /** Inflate `data` for as long as it is gzip-wrapped, naming the file in any error. */
-async function unwrapGzip(name: string, data: Uint8Array): Promise<Uint8Array> {
+async function unwrapGzip(
+  name: string,
+  data: Uint8Array,
+  budget: Budget,
+): Promise<Uint8Array> {
   for (let depth = 1; detectFileType(data) === "gzip"; depth++) {
     try {
       // A gzip quine inflates to itself; this ends it the way `load()` ends
@@ -125,7 +140,7 @@ async function unwrapGzip(name: string, data: Uint8Array): Promise<Uint8Array> {
         const limit = `above the ${MAX_DEPTH} level limit`;
         throw new UnsupportedError("container nesting", depth, limit);
       }
-      data = await gunzip(data);
+      data = await gunzipWithin(data, budget);
     } catch (error) {
       if (error instanceof Error) error.message = `${name}: ${error.message}`;
       throw error;
