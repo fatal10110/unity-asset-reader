@@ -10,7 +10,8 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.mjs",
       "require": "./dist/index.cjs"
-    }
+    },
+    "./wasm/*": "./wasm/*"
   },
   "browser": {
     "./wasm/texture2ddecoder.js": false
@@ -65,7 +66,7 @@
     "directory": "packages/decoder"
   },
   "engines": {
-    "node": ">=14.0.0"
+    "node": "^20.19.0 || >=22.12.0"
   },
   "devDependencies": {
     "@rollup/plugin-commonjs": "^28.0.2",

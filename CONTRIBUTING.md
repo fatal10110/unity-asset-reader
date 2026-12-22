@@ -60,8 +60,7 @@ Before contributing, please:
 ### Prerequisites
 
 - **Node.js** 20.19.0 or later 20.x, or 22.12.0 or later. This is the `engines` range of the
-  reader packages (`^20.19.0 || >=22.12.0`). The decoder package alone runs on Node.js 14.0.0
-  or later.
+  reader packages and the decoder (`^20.19.0 || >=22.12.0`).
 - **Docker**, only to build the WebAssembly module (`npm run build:wasm`).
 - **Git**, for version control.
 

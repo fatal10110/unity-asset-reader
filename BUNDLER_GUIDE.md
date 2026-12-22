@@ -228,7 +228,7 @@ const { loadPath } = require("unity-asset-reader-node");
 In Node.js, `initTexture()` takes no options: the WASM files are found in the installed
 `texture2ddecoder-wasm` package.
 
-**Node.js version.** Every reader package (all but `texture2ddecoder-wasm`) needs Node.js 20.19+
+**Node.js version.** Every reader package, and `texture2ddecoder-wasm`, needs Node.js 20.19+
 or 22.12+ (`engines`: `^20.19.0 || >=22.12.0`), for both `import` and `require`. CI tests on 20.19.0 and 22.12.0.
 The floor comes from two needs:
 

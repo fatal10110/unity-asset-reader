@@ -108,7 +108,7 @@ const Jimp = require('jimp');
 
 ## Requirements
 
-- Node.js >= 14.0.0
+- Node.js 20.19+ or 22.12+
 - No native dependencies - pure WebAssembly!
 
 ## Next Steps

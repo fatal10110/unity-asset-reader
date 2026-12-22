@@ -2,7 +2,7 @@
 
 import { CorruptError, UnsupportedError } from "unity-asset-reader";
 import { decodeFadpcm, decodeGcAdpcm, decodeImaAdpcm } from "./adpcm.js";
-import { Fsb5Codec, readFsb5, type Fsb5Sample } from "./fsb5.js";
+import { codecName, Fsb5Codec, readFsb5, type Fsb5Sample } from "./fsb5.js";
 
 /** Bytes per sample of the PCM codecs, which go into the WAV as they are stored. */
 const PCM_WIDTH: Partial<Record<Fsb5Codec, number>> = {
@@ -60,13 +60,11 @@ export function fsb5ToWav(bytes: Uint8Array): Uint8Array {
 
   const decode = ADPCM[codec];
   if (decode === undefined) {
-    const names = Object.keys(Fsb5Codec) as (keyof typeof Fsb5Codec)[];
-    const name = names.find((key) => Fsb5Codec[key] === codec);
     const hint =
       codec === Fsb5Codec.VORBIS
         ? "WAV is written for PCM and ADPCM only; fsb5ToOgg rebuilds Vorbis as Ogg"
         : "WAV is written for PCM and ADPCM only";
-    throw new UnsupportedError("FSB5 codec", name ?? codec, hint);
+    throw new UnsupportedError("FSB5 codec", codecName(codec), hint);
   }
   const pcm = decode(sample);
   const wav = header(sample, 16, pcm.length * 2);

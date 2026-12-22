@@ -80,7 +80,7 @@ function main() {
     
     log('Next steps:', 'yellow');
     log('1. Initialize in your code:', 'blue');
-    log(`   await initialize('/${path.basename(destination)}');\n`, 'blue');
+    log(`   await initialize({ wasmPath: '/${path.basename(destination)}' });\n`, 'blue');
     
     log('2. Add to .gitignore (optional):', 'blue');
     log(`   echo "${destination}/" >> .gitignore\n`, 'blue');

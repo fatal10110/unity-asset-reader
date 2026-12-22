@@ -118,6 +118,8 @@ async function loadWasmModuleFactory(wasmPath?: string): Promise<any> {
  *                           In Node.js, the package structure is fixed after npm install.
  * @param options.locateFile - Custom function to locate WASM binary files (advanced use)
  *                              Overrides the default Emscripten path resolution.
+ *                              It moves the .wasm only: a browser still needs wasmPath, which
+ *                              loads the JS glue code.
  *
  * @example
  * // Node.js - auto-initialization (no parameters needed):
@@ -131,8 +133,10 @@ async function loadWasmModuleFactory(wasmPath?: string): Promise<any> {
  *   wasmPath: 'https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.1/wasm'
  * });
  *
- * // Advanced - custom locateFile (both Node.js and Browser):
+ * // Advanced - load the .wasm from somewhere else. In a browser, wasmPath is still required:
+ * // it loads the JS glue code, and locateFile only locates the .wasm binary.
  * await initialize({
+ *   wasmPath: '/wasm',
  *   locateFile: (path, scriptDirectory) => {
  *     // Custom logic to locate the .wasm binary
  *     return '/custom-path/' + path;

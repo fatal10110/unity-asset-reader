@@ -3,7 +3,10 @@
 // (see web-worker-entry.mjs), so these run without a browser.
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import ts from "typescript";
 import { decode_bc1 } from "../src/index.js";
@@ -16,7 +19,11 @@ const decoderJs = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 } },
 ).outputText;
 
-function inWebWorker(job: { wasmPath?: string; bc1?: Uint8Array }): Promise<Reply> {
+function inWebWorker(job: {
+  wasmPath?: string;
+  locateDir?: string;
+  bc1?: Uint8Array;
+}): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./web-worker-entry.mjs", import.meta.url), {
       workerData: { ...job, decoderJs },
@@ -51,6 +58,29 @@ describe("initialize() in a Web Worker scope", () => {
     const reply = await inWebWorker({});
     assert.strictEqual(reply.ok, false);
     assert.match(reply.ok ? "" : reply.message, /requires wasmPath/);
+  });
+
+  it("requires wasmPath with a locateFile too (#388)", async () => {
+    const reply = await inWebWorker({ locateDir: wasmDir });
+    assert.strictEqual(reply.ok, false);
+    assert.match(reply.ok ? "" : reply.message, /requires wasmPath/);
+  });
+
+  it("loads the glue from wasmPath and the .wasm from locateFile (#388)", async () => {
+    // Only the glue is at wasmPath, so decoding proves the .wasm came through locateFile.
+    const glueDir = mkdtempSync(join(tmpdir(), "texture2ddecoder-glue-"));
+    try {
+      copyFileSync(
+        new URL("../wasm/texture2ddecoder.js", import.meta.url),
+        join(glueDir, "texture2ddecoder.js"),
+      );
+      const wasmPath = pathToFileURL(glueDir).href;
+      const reply = await inWebWorker({ wasmPath, locateDir: wasmDir, bc1 });
+      assert.ok(reply.ok, reply.ok ? "" : reply.message);
+      assert.deepStrictEqual(reply.out, await decode_bc1(bc1, 4, 4));
+    } finally {
+      rmSync(glueDir, { recursive: true, force: true });
+    }
   });
 
   // #171: `import("/wasm/...")` is left to the bundler or the module's own URL to resolve (the
