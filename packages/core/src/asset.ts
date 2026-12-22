@@ -50,7 +50,7 @@ interface AssetOf<T extends AssetType, D> {
    * a layout past 6000.6) keeps its `m_Name`, usually `""`. Without a type
    * tree a `GameObject` is named from its header, and `""` where its reader
    * refuses it (the same versions and editor files). Read on first access
-   * and kept.
+   * and kept; {@link reader} stays at the position it was at.
    */
   readonly name: string;
   /**
@@ -73,6 +73,11 @@ interface AssetOf<T extends AssetType, D> {
    * field), and for `"Other"` the `readTypeTree()` result, under Unity's
    * names. Read on first access and kept until {@link release}; a failed read
    * is not kept, and throws again on the next access.
+   *
+   * Treat it as read-only: every access returns this one object, so a change
+   * to it shows in all of them. {@link release} gives a fresh one. Its byte
+   * arrays are views into the loaded file, so writing into one changes the
+   * file's bytes, which `release` does not undo: copy it first.
    */
   readonly data: D;
   /** The low-level reader, for `readTypeTree()`, `Env.resolve` and `Env.readResource`. */
@@ -176,7 +181,15 @@ export function makeAsset(
     typeName,
     classId: reader.type,
     get name(): string {
-      if (name === undefined) name = inContext(source, reader, () => readName(reader));
+      if (name === undefined) {
+        // The caller may be reading through `reader` too: leave it where it was.
+        const at = reader.position;
+        try {
+          name = inContext(source, reader, () => readName(reader));
+        } finally {
+          reader.position = at;
+        }
+      }
       return name;
     },
     get path(): string | undefined {
