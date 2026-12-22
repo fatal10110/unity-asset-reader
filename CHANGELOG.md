@@ -552,6 +552,12 @@ First release. Peer: `unity-asset-reader@^1`; depends on `texture2ddecoder-wasm@
 
 ## unity-asset-reader-node
 
+### 2.1.0 - Unreleased
+
+- **New: `readPath(fileOrDir)`** returns the files `loadPath()` would load, as `PathInput[]` (name,
+  bytes with split parts merged and gzip unwrapped, number of split parts), without loading them
+  (#385). `loadPath(path)` is now `load(readPath(path))` and behaves as before.
+
 ### 2.0.0 - 2026-11-26
 
 - **Breaking: peer** `unity-asset-reader@^2`. Core 2.0.0 is a breaking release, so the

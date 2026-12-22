@@ -125,6 +125,8 @@ metadata fails during `loadPath()`, rather than on the first access to `env.obje
 | Export | What |
 |---|---|
 | `loadPath(fileOrDir)` | Read a file with its externals and sidecars, or every file below a folder, and `load()` them. Returns the `Env`. |
+| `readPath(fileOrDir)` | Read the same files without loading them: `loadPath(path)` is `load(readPath(path))`. For when you also need the input files, which the `Env` does not keep. Returns `PathInput[]`. |
+| `PathInput` | One file read: its `name`, its `data` (split parts merged, gzip unwrapped) and `parts`, how many split parts it was merged from (0 when it is not split). |
 
 Full JSDoc is in the bundled `index.d.ts`.
 
