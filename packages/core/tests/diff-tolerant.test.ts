@@ -172,13 +172,17 @@ test("a failure is reported with the containers and error of the side that has i
 test("an asset whose name cannot be read is reported once, not listed as added or removed", () => {
   // Read by its type tree, a string whose length is too large is "", as upstream has it.
   const good = textures("v1-notypetree");
-  const bad = breakName(good, "same");
-  const { pathId } = byName(loose(good), "same");
-  for (const [before, after] of [
-    [good, bad],
-    [bad, good],
-    [bad, bad],
-  ] as const) {
+  const cases = ["same", "note"].flatMap((name) => {
+    const bad = breakName(good, name);
+    return [
+      { name, before: good, after: bad },
+      { name, before: bad, after: good },
+      { name, before: bad, after: bad },
+    ];
+  });
+  // Comparing a Texture2D reads its name again. Comparing a TextAsset compares only its bytes.
+  for (const { name, before, after } of cases) {
+    const { pathId, type } = byName(loose(good), name);
     const { entries, failures } = tolerant(loose(before), loose(after));
     assert.deepEqual(summary(entries), []);
     assert.deepEqual(
@@ -188,7 +192,7 @@ test("an asset whose name cannot be read is reported once, not listed as added o
     const { error } = failures[0]!;
     assert.ok(error instanceof CorruptError);
     // Named once, though `asset.name` adds the context itself.
-    assert.equal(error.message.split(`Texture2D ${pathId}: `).length, 2, error.message);
+    assert.equal(error.message.split(`${type} ${pathId}: `).length, 2, error.message);
     assert.throws(() => diff(loose(before), loose(after)), { message: error.message });
   }
 });
