@@ -279,6 +279,7 @@ interface FailureWhere {
 | `load()`, `open()` (`LoadOptions`) | an input or a file in it; also in `env.errors` | `file`, `container` | #383 |
 | `env.get()`, `asset.path` (`onError` of `load()`, `open()`, `loadPath()`) | an `AssetBundle` object; also in `env.errors` | `file`, `container`, `pathId` | #433 |
 | `loadPath()` | a file or folder entry, too; also in `env.errors` | `file` | #384 |
+| `readPath()` | a file or folder entry | `file` | #435 |
 | `diff()` | an asset that cannot be compared | `file`, `container`, `pathId` | #381 |
 | `shaderToText()` | a program or a property | `file`, `pathId`, `part` `program` or `property` | #390 |
 | `spineSkeletons()` | a skeleton | `file`, `pathId` of its skeleton data asset | #396 |

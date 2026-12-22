@@ -177,7 +177,7 @@ metadata fails during `loadPath()`, rather than on the first access to `env.obje
 | Export | What |
 |---|---|
 | `loadPath(fileOrDir, options?)` | Read a file with its externals and sidecars, or every file below a folder, and `load()` them. `options.onError` says what to do with a file that cannot be read, `options.maxDecompressedBytes` how much one file may unpack to. Returns the `Env`. |
-| `readPath(fileOrDir, options?)` | Read the same files without loading them: `loadPath(path)` is `load(readPath(path))`. With `maxDecompressedBytes`, pass it to both. It does not take `onError`: a file that cannot be read throws. For when you also need the input files, which the `Env` does not keep. Returns `PathInput[]`. |
+| `readPath(fileOrDir, options?)` | Read the same files without loading them: `loadPath(path)` is `load(readPath(path))`. With `maxDecompressedBytes`, pass it to both. `options.onError` leaves out a file that cannot be read, as for `loadPath()`, but nothing lists it afterwards; pass it to `load()` too, for a file that is read and does not unpack or parse. For when you also need the input files, which the `Env` does not keep. Returns `PathInput[]`. |
 | `PathInput` | One file read: its `name`, its `data` (split parts merged, gzip unwrapped), `parts`, how many split parts it was merged from (0 when it is not split), and `unpackedBytes`, the size of all its gzip layers inflated, which `load()` counts against the limit. |
 
 Full JSDoc is in the bundled `index.d.ts`.

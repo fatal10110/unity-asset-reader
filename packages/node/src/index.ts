@@ -152,7 +152,7 @@ export function loadPath(
   fileOrDir: string,
   options: Pick<LoadOptions, "onError" | "maxDecompressedBytes"> = {},
 ): Env {
-  const report = reporter(options.onError);
+  const report = reporter(options.onError, "loadPath");
   const limit = readLimit(options.maxDecompressedBytes);
   if (!report) return load(readFrom(fileOrDir, limit).inputs, { maxDecompressedBytes: limit });
 
@@ -187,14 +187,15 @@ export function loadPath(
  * What to call with each failure under `onError`, or `undefined` when a
  * failure throws.
  *
+ * @param api the function the option was given to, for the message
  * @throws {TypeError} for any other value
  */
-function reporter(onError: LoadOptions["onError"]): Report | undefined {
+function reporter(onError: LoadOptions["onError"], api: string): Report | undefined {
   if (onError === undefined || onError === "throw") return undefined;
   if (onError === "skip") return () => {};
   if (typeof onError === "function") return onError;
   throw new TypeError(
-    `loadPath: onError must be "throw", "skip" or a function, got ${String(onError)}`,
+    `${api}: onError must be "throw", "skip" or a function, got ${String(onError)}`,
   );
 }
 
@@ -215,18 +216,29 @@ function readLimit(maxDecompressedBytes: number | undefined): number {
  * input files themselves, which the env does not keep.
  *
  * @param fileOrDir a file or directory path, as {@link loadPath} takes it
- * @param options `maxDecompressedBytes`: the most bytes the gzip layers of one
- *   file may inflate to, as {@link loadPath} takes it. Pass it to `load()` too,
- *   which counts them together with what it unpacks.
+ * @param options `onError`: what to do with a file or subdirectory that cannot
+ *   be listed, read, merged or inflated (#435). `"throw"` by default. `"skip"`
+ *   and a function leave it out and go on with the others.
+ *   - `where.file` is its path on disk, as {@link loadPath} reports it.
+ *   - Nothing keeps what was left out: only a function is told.
+ *   - It covers the reading only. Pass it to `load()` too, for a file that is
+ *     read but does not unpack or parse; `load()` reports that one by its
+ *     `name`, not its path on disk.
+ *   - `fileOrDir` itself throws in every mode, as for {@link loadPath}.
+ *
+ *   `maxDecompressedBytes`: the most bytes the gzip layers of one file may
+ *   inflate to, as {@link loadPath} takes it. Pass it to `load()` too, which
+ *   counts them together with what it unpacks.
  * @returns the files in the order `loadPath()` passes them to `load()`:
  *   sidecars and externals included, split parts merged, gzip unwrapped
- * @throws as {@link loadPath} does without `onError`, except for what `load()` throws
+ * @throws as {@link loadPath} does with the same options, except for what `load()` throws
  */
 export function readPath(
   fileOrDir: string,
-  options: Pick<LoadOptions, "maxDecompressedBytes"> = {},
+  options: Pick<LoadOptions, "onError" | "maxDecompressedBytes"> = {},
 ): PathInput[] {
-  return readFrom(fileOrDir, readLimit(options.maxDecompressedBytes)).inputs;
+  const report = reporter(options.onError, "readPath");
+  return readFrom(fileOrDir, readLimit(options.maxDecompressedBytes), report).inputs;
 }
 
 /**
