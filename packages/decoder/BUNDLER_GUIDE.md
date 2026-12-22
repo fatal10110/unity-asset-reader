@@ -175,6 +175,27 @@ WebAssembly modules cannot be bundled into JavaScript files. They must be:
 The package ships a helper that does the copy: `npx texture2ddecoder-copy-wasm public/wasm`. Most
 sections below use a plain `cp` or a bundler plugin instead; the result is the same.
 
+**Without copying** (since 1.2.7): the package exports `./wasm/*`, so a bundler that emits files as
+URL assets can serve both files itself. Pass the glue's URL as `wasmPath` and the binary's through
+`locateFile`:
+
+```javascript
+import { initialize } from "texture2ddecoder-wasm";
+
+// Vite
+import glueUrl from "texture2ddecoder-wasm/wasm/texture2ddecoder.js?url";
+import wasmUrl from "texture2ddecoder-wasm/wasm/texture2ddecoder.wasm?url";
+
+// Webpack 5 (instead of the two imports above)
+// const glueUrl = new URL("texture2ddecoder-wasm/wasm/texture2ddecoder.js", import.meta.url).href;
+// const wasmUrl = new URL("texture2ddecoder-wasm/wasm/texture2ddecoder.wasm", import.meta.url).href;
+
+await initialize({ wasmPath: glueUrl, locateFile: () => wasmUrl });
+```
+
+Import the glue as a URL only. A plain `import` of it gives an empty module in a browser bundle,
+because the package's `browser` field keeps the Node.js code path out of it.
+
 ### 2. Initialize with the Correct Path
 
 ```typescript

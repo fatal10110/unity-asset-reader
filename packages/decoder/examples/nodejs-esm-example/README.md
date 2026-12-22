@@ -126,7 +126,7 @@ The library decodes these texture compression formats:
 
 ## Requirements
 
-- Node.js >= 14.0.0 with ES6 module support
+- Node.js 20.19+ or 22.12+ with ES6 module support
 - No native dependencies - pure WebAssembly!
 
 ## Key Differences from CommonJS

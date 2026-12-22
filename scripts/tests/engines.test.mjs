@@ -60,6 +60,17 @@ test("the lockfile records the same engines range", () => {
   }
 });
 
+// Not a reader, but its WASM glue is an ES module the readers' floors are measured with (#388).
+test("texture2ddecoder-wasm has the same engines range, in the lockfile and README too", () => {
+  const pkg = JSON.parse(read("packages/decoder/package.json"));
+  assert.equal(pkg.engines?.node, ENGINES);
+  const lock = JSON.parse(read("package-lock.json"));
+  assert.equal(lock.packages["packages/decoder"]?.engines?.node, ENGINES);
+  const readme = read("packages/decoder/README.md");
+  assert.ok(readme.includes(`\`${ENGINES}\``), `README has no "${ENGINES}"`);
+  assert.doesNotMatch(readme, /\b14\.0\.0\b/, "README still names Node.js 14");
+});
+
 test("each reader package's README Requirements section agrees with engines", () => {
   for (const dir of READERS) {
     const path = `packages/${dir}/README.md`;

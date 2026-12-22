@@ -9,7 +9,7 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { readFile } from "node:fs/promises";
 
-/** @type {{ decoderJs: string, wasmPath?: string, bc1?: Uint8Array }} */
+/** @type {{ decoderJs: string, wasmPath?: string, locateDir?: string, bc1?: Uint8Array }} */
 const job = workerData;
 
 Object.defineProperty(globalThis, "WorkerGlobalScope", {
@@ -32,7 +32,10 @@ globalThis.fetch = async (input) => {
 
 try {
   const decoder = await import(`data:text/javascript,${encodeURIComponent(job.decoderJs)}`);
-  await decoder.initialize(job.wasmPath === undefined ? undefined : { wasmPath: job.wasmPath });
+  // A function cannot be posted to a worker, so a job names the directory locateFile returns.
+  const { wasmPath, locateDir } = job;
+  const locateFile = locateDir === undefined ? undefined : (path) => `${locateDir}/${path}`;
+  await decoder.initialize({ wasmPath, locateFile });
   const out = job.bc1 ? await decoder.decode_bc1(job.bc1, 4, 4) : null;
   parentPort.postMessage({ ok: true, out });
 } catch (error) {

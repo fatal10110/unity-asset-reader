@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/texture2ddecoder-wasm.svg)](https://www.npmjs.com/package/texture2ddecoder-wasm)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Node.js](https://img.shields.io/badge/node-%3E%3D14.0.0-brightgreen.svg)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/node-20.19%2B%20%7C%2022.12%2B-brightgreen.svg)](https://nodejs.org/)
 
 Decode compressed GPU textures (BC, ETC, EAC, ASTC, PVRTC, ATC and Crunch) to plain pixels in
 JavaScript. It is a WebAssembly build, so it runs in the browser and in Node.js with no native
@@ -409,7 +409,7 @@ that one load; after a failed load you can call it again.
 **Parameters:**
 
 - `options.wasmPath` - (Browser and Web Worker required) Path or URL to the directory containing WASM files
-- `options.locateFile` - (Optional) Custom function to locate WASM binary files for advanced use cases
+- `options.locateFile` - (Optional) Custom function to locate the `.wasm` binary for advanced use cases. In a browser `wasmPath` is still required: it loads the JS glue code
 
 **Node.js Example:**
 
@@ -450,7 +450,7 @@ module), which has no `window`. Decode large textures there to keep the page res
 
 ### Prerequisites
 
-- **Node.js** ≥14.0.0
+- **Node.js** 20.19+ or 22.12+
 - **Docker** - Required for building the WebAssembly module (no local Emscripten installation needed)
 
 Install Docker from https://www.docker.com/get-started.
@@ -549,7 +549,7 @@ Details are in [CONTRIBUTING.md](https://github.com/fatal10110/unity-asset-reade
 
 ## Platform Support
 
-- **Node.js**: ≥14.0.0
+- **Node.js**: 20.19+ or 22.12+ (`engines`: `^20.19.0 || >=22.12.0`), for both `import` and `require`
 - **Browsers**: Modern browsers with WebAssembly support (Chrome, Firefox, Safari, Edge)
 - **Operating Systems**: Windows, macOS, Linux (WebAssembly is platform-independent)
 
