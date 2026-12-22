@@ -224,7 +224,9 @@ function readLimit(maxDecompressedBytes: number | undefined): number {
  *   - It covers the reading only. Pass it to `load()` too, for a file that is
  *     read but does not unpack or parse; `load()` reports that one by its
  *     `name`, not its path on disk.
- *   - `fileOrDir` itself throws in every mode, as for {@link loadPath}.
+ *   - `fileOrDir` itself throws in every mode when it does not exist, is
+ *     neither a file nor a directory, or is a directory that cannot be listed;
+ *     so does a file's own directory.
  *
  *   `maxDecompressedBytes`: the most bytes the gzip layers of one file may
  *   inflate to, as {@link loadPath} takes it. Pass it to `load()` too, which
