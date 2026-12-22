@@ -6,6 +6,7 @@ import { test } from "node:test";
 import { gzipSync } from "node:zlib";
 
 import { loadFixture } from "../../../fixtures/helpers.js";
+import { readBundle } from "../src/bundle/BundleFile.js";
 import { detectFileType, isResourceFileName } from "../src/bundle/detect.js";
 import { load, type Env, type LoadInput } from "../src/env.js";
 import {
@@ -181,6 +182,39 @@ test("an input over maxDecompressedBytes, or gzip for load(), is left out like a
     env.errors.map(({ error }) => (error as UnsupportedError).kind),
     ["decompressed size", "container"],
   );
+});
+
+test("nested bundles that fail in their blocks info count against maxDecompressedBytes", () => {
+  const { header, blocks } = readBundle(bundle);
+  // One byte more than its LZ4 blocks info holds: it is decompressed, then refused.
+  const infoSize = header.uncompressedBlocksInfoSize + 1;
+  const damaged = Uint8Array.from(bundle);
+  const sizeAt = "UnityFS\0".length + 4 + `${header.unityVersion}\0${header.unityRevision}\0`.length + 12;
+  const view = new DataView(damaged.buffer);
+  assert.equal(view.getUint32(sizeAt), header.uncompressedBlocksInfoSize);
+  view.setUint32(sizeAt, infoSize);
+
+  // Room for the good bundle and one damaged blocks info.
+  const unpacked = blocks.reduce((sum, block) => sum + block.uncompressedSize, 0);
+  const data = webData([
+    { name: "a.bundle", data: damaged },
+    { name: "data.unity3d", data: bundle },
+    { name: "b.bundle", data: damaged },
+    { name: "c.bundle", data: damaged },
+    { name: "last.resS", data: new Uint8Array(4) },
+  ]);
+  const env = load(
+    { name: "game.data", data },
+    { onError: "skip", maxDecompressedBytes: infoSize + unpacked },
+  );
+  assert.deepEqual(
+    env.errors.map(({ where, error }) => [where.file, (error as UnsupportedError).kind]),
+    [["a.bundle", undefined], ["b.bundle", "decompressed size"], ["c.bundle", "decompressed size"]],
+  );
+  assert.ok(env.errors[0]!.error instanceof CorruptError);
+  // Only the bundles over the limit are left out.
+  assertServesTexture(env);
+  assert.deepEqual(paths(env), [serialized.path, resS.path, "last.resS"]);
 });
 
 test("a bad argument throws in every mode", async () => {

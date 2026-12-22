@@ -14,14 +14,14 @@ export interface Budget {
 }
 
 /**
- * Refuse `bytes` more unpacked bytes when they do not fit, without counting them.
+ * Count `bytes` more unpacked bytes, or refuse them when they do not fit.
  *
  * Call it with a declared size before allocating it.
  *
  * @throws {UnsupportedError} `kind` `"decompressed size"`, `found` the total the
  *   input would have reached
  */
-export function checkBudget(budget: Budget, bytes: number): void {
+export function spend(budget: Budget, bytes: number): void {
   const total = budget.used + bytes;
   if (total > budget.limit) {
     throw new UnsupportedError(
@@ -30,12 +30,7 @@ export function checkBudget(budget: Budget, bytes: number): void {
       `above the ${budget.limit} byte limit of maxDecompressedBytes`,
     );
   }
-}
-
-/** {@link checkBudget}, then count the bytes. */
-export function spend(budget: Budget, bytes: number): void {
-  checkBudget(budget, bytes);
-  budget.used += bytes;
+  budget.used = total;
 }
 
 /**
