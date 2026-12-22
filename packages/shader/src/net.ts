@@ -31,7 +31,8 @@ export function decodeUtf8(bytes: Uint8Array): string {
  * disassembly), which it catches and writes into the shader text as
  * `// disassembly error <message>`. Every failure of `smolv.ts` and
  * `spirv.ts` is one, with the message upstream's code or .NET 8 gives, so
- * the text matches to the byte.
+ * the text matches to the byte; only the two limits of `spirv.ts` (#377) have
+ * messages of their own.
  */
 export class DisassemblyError extends Error {
   /** @param message the exception's `Message`, as .NET gives it */
