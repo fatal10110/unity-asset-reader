@@ -131,8 +131,8 @@ For a **Sprite** (`info.kind === "Sprite"` narrows to it):
 
 `decodeImage` and `images` load the WASM decoder for the first texture in a block-compressed or
 Crunch format; plain formats such as RGBA32 do not need it. In Node.js that needs nothing. A
-browser has to say where the WASM files are: pass `{ wasmPath }` to the first call, or call
-`initTexture({ wasmPath })` once before (see
+browser has to say where the WASM files are: call `initTexture({ wasmPath })` once before, or pass
+`{ wasmPath }` to every call, since any of them can be the first that needs the decoder (see
 [Where the WASM files come from](#where-the-wasm-files-come-from)).
 
 In a browser, put the pixels on a canvas:

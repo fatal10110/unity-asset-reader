@@ -234,8 +234,8 @@ let initializing: Promise<void> | undefined;
 
 /**
  * {@link initTexture} with `options`, unless it has already finished: the
- * first decode's auto-init. Concurrent calls share one load; a failed one is
- * not kept, so the next call tries again. Internal: for `decodeImage`.
+ * auto-init of the first decode that needs the decoder. Concurrent calls share
+ * one load; a failed one is not kept, so the next call tries again. Internal: for `decodeImage`.
  *
  * @throws what {@link initTexture} throws
  */

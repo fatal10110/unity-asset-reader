@@ -180,9 +180,10 @@ export type DecodedImage<I extends ImageInfo = ImageInfo> = I & { rgba: Uint8Arr
 /** Options of {@link decodeImage}. */
 export interface DecodeImageOptions extends Pick<DecodeSpriteOptions, "decodedTextures"> {
   /**
-   * Where the WASM files are, for the first decode's auto-init: see
-   * `initTexture`. Browsers need it unless `initTexture` was called first;
-   * Node.js finds the files itself.
+   * Where the WASM files are (see `initTexture`), for the first decode that
+   * needs the decoder, which is not always the first call: a browser passes it
+   * to every call, or calls `initTexture` once before. Node.js finds the files
+   * itself.
    */
   wasmPath?: string;
 }
