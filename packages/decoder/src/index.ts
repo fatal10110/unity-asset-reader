@@ -1,5 +1,7 @@
 // Global module cache
 let globalWasmModule: any = null;
+// The instantiation in progress, shared by every caller that arrives before it settles (#387)
+let initializing: Promise<void> | null = null;
 
 // Detect environment. A Web Worker (dedicated, shared or module) has no `window` and no
 // `document`, only `WorkerGlobalScope`; it loads the glue like the main thread does. The
@@ -144,11 +146,21 @@ export async function initialize(options?: {
   wasmPath?: string;
   locateFile?: (path: string, prefix: string) => string;
 }): Promise<void> {
-  // Return immediately if already initialized
-  if (globalWasmModule) {
-    return;
+  while (!globalWasmModule) {
+    if (!initializing) {
+      initializing = instantiate(options).finally(() => {
+        initializing = null;
+      });
+      return initializing;
+    }
+    // Another call is loading the module. If it fails, its options may be why (a browser decode
+    // call passes no wasmPath), so this call then tries with its own.
+    await initializing.catch(() => {});
   }
+}
 
+/** Load the module with these options and install it; a failure leaves nothing installed. */
+async function instantiate(options?: Parameters<typeof initialize>[0]): Promise<void> {
   try {
     // Get the module factory
     const createModule = await loadWasmModuleFactory(options?.wasmPath);
@@ -173,7 +185,6 @@ export async function initialize(options?: {
 
     globalWasmModule = await createModule(moduleConfig);
   } catch (error) {
-    globalWasmModule = null; // Reset on failure
     throw error instanceof Error ? error : new Error(String(error));
   }
 }
@@ -189,21 +200,12 @@ async function ensureInitialized(): Promise<void> {
 
 /**
  * Convert WASM output to Uint8Array
+ *
+ * The bindings already return their own copy. It is copied again because a page can serve the
+ * `wasm/` files of an older version, whose result is a view of the WASM heap.
  */
-function wasmOutputToUint8Array(wasmResult: any): Uint8Array | null {
-  if (!wasmResult || wasmResult === null) {
-    return null;
-  }
-
-  try {
-    const uint8Array = new Uint8Array(wasmResult.length);
-    for (let i = 0; i < wasmResult.length; i++) {
-      uint8Array[i] = wasmResult[i];
-    }
-    return uint8Array;
-  } catch (error) {
-    return null;
-  }
+function wasmOutputToUint8Array(wasmResult: Uint8Array | null): Uint8Array | null {
+  return wasmResult ? new Uint8Array(wasmResult) : null;
 }
 
 /**

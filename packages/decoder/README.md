@@ -297,7 +297,8 @@ const result = await decode_bc3(data, width, height);
 ## API Reference
 
 Every decode function takes `Uint8Array | ArrayBuffer` and returns
-`Promise<Uint8Array | null>`. The result holds BGRA pixel data, 4 bytes per pixel.
+`Promise<Uint8Array | null>`. The result holds BGRA pixel data, 4 bytes per pixel. It is `null`
+when the data cannot be decoded, including when it is shorter than `width` x `height` needs.
 
 In Node.js you can pass `Buffer` objects (they extend `Uint8Array`). The `Uint8Array` you get back
 works with Buffer operations.
@@ -402,7 +403,8 @@ Unpacks Unity Crunch compressed data.
 #### `initialize(options?: { wasmPath?: string; locateFile?: (path: string, prefix: string) => string }): Promise<void>`
 
 Loads the WebAssembly module. In Node.js the first decode call does this for you. In a browser,
-including a Web Worker, you must call it yourself.
+including a Web Worker, you must call it yourself. Calls made while the module is loading share
+that one load; after a failed load you can call it again.
 
 **Parameters:**
 
