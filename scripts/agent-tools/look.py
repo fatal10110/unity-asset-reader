@@ -30,8 +30,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-import wave_mail  # noqa: E402
-
+import lane_stop  # noqa: E402
 
 
 def cap(lines, n, hint):
@@ -169,7 +168,7 @@ def main(argv=None):
     p.add_argument("--total", type=int, default=600, help="line cap for the whole output")
     a = p.parse_args(argv)
     lines = []
-    stop = wave_mail.stop_banner([a.root] + re.findall(r"(/[^:\s]+)", " ".join(a.specs)))
+    stop = lane_stop.stop_banner([a.root] + re.findall(r"(/[^:\s]+)", " ".join(a.specs)))
     if stop:
         lines.append(stop)
     for spec in a.specs:

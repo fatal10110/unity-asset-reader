@@ -1,0 +1,2 @@
+- review-implementation §1 calls more than one linked issue a finding: not for a lane whose issues the plan lists.
+- Upstream sources are the shared references in {{ref}}, not a new clone. Do not restore a branch at the end: the review worktree is removed.

@@ -1,0 +1,2 @@
+- Use the PR body template of implement-issue §6, with the "Oracle runs" line of CHECKS.
+- Study the upstream reference for every behavior you port; AssetStudio decides what a reader does on the bytes.

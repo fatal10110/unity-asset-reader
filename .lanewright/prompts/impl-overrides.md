@@ -1,0 +1,3 @@
+- Decide by the plan, then the rules, then AssetStudio, and record the decision under Deviations. The decision is the owner's when the issue says "decision needed", or when the plan and the issue conflict.
+- implement-issue §1: dependencies are settled by the lanewright plan; an open dependency it did not foresee is a blocker. §2: use the shared references in {{ref}}. §5: verify as CHECKS says. A spike issue's decision comment is posted without showing it first.
+- fix-pr-comments: no triage table for the user; reply on each thread directly. An "ask" item: reply on the thread with the question, leave it open, and name it in your ready message's data as "open":["<thread url>"]. Push without amending or force-pushing.

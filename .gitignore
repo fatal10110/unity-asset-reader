@@ -38,8 +38,8 @@ yarn-error.log*
 # Golden oracle venv (UnityPy) - not a dependency of the package or CI
 .venv-oracle/
 
-# Agent worktrees (Claude Code isolation) - never committed. Also holds a waves run's state
-# (.claude/worktrees/.waves).
+# Agent worktrees (Claude Code isolation) - never committed. Also holds a lanewright run's state
+# (.claude/worktrees/.lanewright).
 .claude/worktrees/
 
 # Python bytecode of scripts/agent-tools

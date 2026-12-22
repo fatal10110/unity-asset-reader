@@ -1,5 +1,5 @@
-"""Tests for the lane tools: wave_mail worktree/pr-state/ci-wait/stop signalling, look.py
-and heavy. GitHub is replaced by a fake gh script.
+"""Tests for the lane tools: look.py, heavy, the stop signal they carry from a lanewright run, and
+lane-setup.sh. The lanewright CLI and npm are replaced by fakes.
 
   python3 -m unittest discover -s scripts/agent-tools -p 'test_*.py'
 """
@@ -9,175 +9,58 @@ import shutil
 import subprocess
 import sys
 import tempfile
-import textwrap
 import time
 import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MB = HERE / "wave_mail.py"
 LOOK = HERE / "look.py"
 HEAVY = HERE / "heavy"
+SETUP = HERE / "lane-setup.sh"
 
-FAKE_GH = textwrap.dedent('''\
-    #!/usr/bin/env python3
-    import json, os, sys
-    data = json.load(open(os.environ["FAKE_GH_DATA"]))
-    key = " ".join(sys.argv[1:])
-    for k, v in data.items():
-        if key.startswith(k):
-            print(json.dumps(v)); sys.exit(0)
-    sys.stderr.write("fake gh: no answer for " + key); sys.exit(1)
-''')
+# Stands in for `lw --state <state> stopcheck <path>...`: prints the banner and exits 3 when a path
+# lies in the lane worktree wf-a, and records that it ran.
+FAKE_LW = """
+import { appendFileSync } from "node:fs";
+const [flag, state, cmd, ...paths] = process.argv.slice(2);
+appendFileSync(state + "/calls", cmd + "\\n");
+if (flag !== "--state" || cmd !== "stopcheck") process.exit(1);
+if (paths.some((p) => p.includes("/wf-a"))) {
+  console.log("### STOP: run r is stopping.");
+  process.exit(3);
+}
+"""
 
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp())
-        self.waves = self.tmp / "wt" / ".waves"
-        self.waves.mkdir(parents=True)
-        gh = self.tmp / "gh"
-        gh.write_text(FAKE_GH)
-        gh.chmod(0o755)
-        self.gh_data = self.tmp / "gh.json"
-        self.env = dict(os.environ, WAVES_ROOT=str(self.waves), WAVES_GH=str(gh), FAKE_GH_DATA=str(self.gh_data),
-                        WAVES_POLL="0.05", WAVES_CI_POLL="0.05")
+        self.tmp = Path(os.path.realpath(tempfile.mkdtemp()))
+        self.worktrees = self.tmp / "worktrees"
+        self.state = self.worktrees / ".lanewright"
+        self.state.mkdir(parents=True)
+        self.env = dict(os.environ, UAR_WORKTREES=str(self.worktrees))
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
-    def gh(self, data):
-        self.gh_data.write_text(json.dumps(data))
-
-    def run_py(self, script, *args, check=True):
-        r = subprocess.run([sys.executable, str(script), *map(str, args)], capture_output=True, text=True, env=self.env)
+    def run_py(self, script, *args, check=True, cwd=None):
+        r = subprocess.run([sys.executable, str(script), *map(str, args)], capture_output=True, text=True,
+                           env=self.env, cwd=cwd)
         if check and r.returncode:
             self.fail(f"{script.name} {args}: rc={r.returncode} {r.stderr}")
         return r
 
-    def mb(self, *args, check=True):
-        r = self.run_py(MB, *args, check=check)
-        return json.loads(r.stdout) if r.stdout.strip() else None
-
-
-class WaveMailTools(Base):
-    def test_set_takes_several_pairs(self):
-        st = self.mb("state", "--run", "r", "--lane", "a", "--set", "round=4", "stage=merge")
-        self.assertEqual((st["round"], st["stage"]), (4, "merge"))
-
-    def test_every_output_of_a_stopping_run_says_stop(self):
-        self.mb("state", "--run", "r", "--lane", "a", "--set", "stage=impl")
-        self.assertNotIn("stop", self.mb("state", "--run", "r", "--lane", "a"))
-        self.mb("stop", "--run", "r")
-        self.assertTrue(self.mb("state", "--run", "r", "--lane", "a")["stop"])
-
-    def test_stop_banner_names_lane_worktrees_only(self):
-        wt = self.tmp / "wt" / "wf-a"
-        (wt / "x").mkdir(parents=True)
-        self.mb("state", "--run", "r", "--lane", "a", "--set", f"worktree={wt}")
-        self.assertEqual(self.run_py(MB, "stopcheck", wt / "x").returncode, 0)
-        self.mb("stop", "--run", "r")
-        r = self.run_py(MB, "stopcheck", wt / "x", check=False)
-        self.assertEqual(r.returncode, 3)
-        self.assertIn("### STOP", r.stdout)
-        self.assertEqual(self.run_py(MB, "stopcheck", self.tmp, check=False).returncode, 0)
-        review = self.tmp / "wt" / "review-a"
-        review.mkdir()
-        self.assertEqual(self.run_py(MB, "stopcheck", review, check=False).returncode, 3)
-
-    def test_worktree_creates_reuses_and_removes(self):
-        origin = self.tmp / "origin.git"
-        go = self.tmp / "go"
-        git = lambda *a, cwd=None: subprocess.run(["git", *map(str, a)], cwd=cwd, check=True, capture_output=True)
-        git("init", "-q", "--bare", "-b", "main", origin)
-        git("clone", "-q", origin, go)
-        git("-C", go, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init")
-        git("-C", go, "push", "-q", "origin", "main")
-        self.env["WAVES_REPO"] = str(go)
-        r = self.mb("worktree", "--run", "r", "--lane", "a")
-        self.assertTrue(r["created"])
-        self.assertEqual(r["worktree"], str(self.tmp / "wt" / "wf-a"))
-        st = self.mb("state", "--run", "r", "--lane", "a")
-        self.assertEqual((st["stage"], st["branch"]), ("impl", "feature/a"))
-        r = self.mb("worktree", "--run", "r", "--lane", "b", "--branch", "feature/12-b")
-        self.assertEqual(self.mb("state", "--run", "r", "--lane", "b")["branch"], "feature/12-b")
-        self.assertEqual(subprocess.run(["git", "-C", r["worktree"], "branch", "--show-current"], capture_output=True,
-                                        text=True).stdout.strip(), "feature/12-b")
-        self.mb("state", "--run", "r", "--lane", "a", "--set", "stage=review")
-        r = self.mb("worktree", "--run", "r", "--lane", "a")
-        self.assertFalse(r["created"])
-        self.assertEqual(self.mb("state", "--run", "r", "--lane", "a")["stage"], "review", "reuse keeps the stage")
-        wt = Path(r["worktree"])
-        (wt / "golden.json").write_text("{}")
-        (wt / "packages" / "decoder").mkdir(parents=True)
-        (wt / "packages" / "decoder" / "package.json").write_text("{}")
-        git("-C", wt, "add", "golden.json", "packages")
-        git("-C", wt, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "work")
-        git("-C", wt, "push", "-q", "origin", "feature/a")
-        rv = self.mb("worktree", "--run", "r", "--lane", "a", "--review")
-        self.assertEqual(rv["head"], self.mb("worktree", "--run", "r", "--lane", "a")["head"])
-        self.assertEqual(rv["ahead_of_main"], 1)
-        self.assertFalse(rv["decoder_wasm"], "no shared WASM build, no WASM")
-        self.env["WAVES_REF"] = str(self.tmp / "ref")
-        shared = self.tmp / "ref" / "decoder-wasm"
-        shared.mkdir(parents=True)
-        (shared / "texture2ddecoder.wasm").write_bytes(b"\0asm")
-        # an oracle rerun that did not reproduce leaves a changed golden and a new file
-        (Path(rv["worktree"]) / "golden.json").write_text('{"rerun": 1}')
-        (Path(rv["worktree"]) / "new.json").write_text("{}")
-        rv = self.mb("worktree", "--run", "r", "--lane", "a", "--review")
-        self.assertTrue(rv["decoder_wasm"])
-        self.assertEqual(rv["dirty_files"], 0, "a review round starts clean")
-        self.assertEqual((Path(rv["worktree"]) / "packages/decoder/wasm/texture2ddecoder.wasm").read_bytes(), b"\0asm")
-        self.mb("worktree", "--run", "r", "--lane", "a", "--remove")
-        self.assertFalse(wt.exists())
-
-    def test_drain_refuses_only_new_lanes(self):
-        origin = self.tmp / "origin.git"
-        go = self.tmp / "go"
-        git = lambda *a: subprocess.run(["git", *map(str, a)], check=True, capture_output=True)
-        git("init", "-q", "--bare", "-b", "main", origin)
-        git("clone", "-q", origin, go)
-        git("-C", go, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init")
-        git("-C", go, "push", "-q", "origin", "main")
-        self.env["WAVES_REPO"] = str(go)
-        self.assertTrue(self.mb("worktree", "--run", "r", "--lane", "a")["created"])
-        self.mb("stop", "--run", "r", "--drain")
-        self.assertFalse(self.mb("worktree", "--run", "r", "--lane", "a")["created"], "a lane under way keeps working")
-        r = self.mb("worktree", "--run", "r", "--lane", "b")
-        self.assertTrue(r["stop"] and r["drain"])
-        self.assertFalse((self.tmp / "wt" / "wf-b").exists())
-        self.assertNotIn("stop", self.mb("state", "--run", "r", "--lane", "a"), "draining is not a stop for running lanes")
-
-    def test_pr_state_is_compact(self):
-        self.gh({"api repos/fatal10110/unity-asset-reader/pulls/7": {"state": "open", "merged": False, "draft": False,
-                 "head": {"sha": "h1", "ref": "wf/a"}, "base": {"ref": "main"}, "mergeable_state": "behind"},
-                 "api repos/fatal10110/unity-asset-reader/compare/main...h1": {"behind_by": 3}})
-        self.assertEqual(self.mb("pr-state", "--pr", "7"), {"pr": 7, "state": "open", "merged": False, "merge_sha": "", "draft": False,
-                         "head": "h1", "branch": "wf/a", "mergeable_state": "behind", "behind_by": 3})
-
-    def runs(self, *rows):
-        return {"api repos/fatal10110/unity-asset-reader/commits/h1/check-runs": {"check_runs": [
-            {"id": i, "name": n, "status": s, "conclusion": c, "details_url": f"https://x/actions/runs/9/job/{i}"}
-            for i, (n, s, c) in enumerate(rows, 1)]}}
-
-    def test_ci_wait_success_needs_the_required_checks(self):
-        self.gh(self.runs(("CodeQL", "completed", "success")))
-        r = self.mb("ci-wait", "--run", "r", "--head", "h1", "--wait", "0.2")
-        self.assertEqual((r["state"], r["missing"]), ("pending", ["changes", "reader", "decoder"]))
-        self.gh(self.runs(("changes", "completed", "success"), ("reader (node 22)", "completed", "success"),
-                          ("decoder", "completed", "skipped")))
-        self.assertEqual(self.mb("ci-wait", "--run", "r", "--head", "h1", "--wait", "1")["state"], "success")
-
-    def test_ci_wait_reports_failures_once_all_finished(self):
-        self.gh(self.runs(("changes", "completed", "success"), ("decoder", "completed", "success"),
-                          ("reader (node 20)", "completed", "failure"), ("reader (node 22)", "in_progress", None)))
-        self.assertEqual(self.mb("ci-wait", "--run", "r", "--head", "h1", "--wait", "0.2")["state"], "pending")
-        self.gh(self.runs(("changes", "completed", "success"), ("decoder", "completed", "success"),
-                          ("reader (node 20)", "completed", "failure"), ("reader (node 22)", "completed", "success")))
-        r = self.mb("ci-wait", "--run", "r", "--head", "h1", "--wait", "1")
-        self.assertEqual(r["state"], "failure")
-        self.assertEqual(r["failed"], [{"name": "reader (node 20)", "conclusion": "failure", "run_id": "9", "job_id": "3"}])
+    def stopping_run(self):
+        """A run with a STOP file, and its lane worktree wf-a."""
+        cli = self.tmp / "lw.mjs"
+        cli.write_text(FAKE_LW)
+        (self.state / "profile.json").write_text(json.dumps({"cli": str(cli)}))
+        (self.state / "r").mkdir()
+        (self.state / "r" / "STOP").write_text("")
+        wt = self.worktrees / "wf-a"
+        wt.mkdir()
+        (wt / "f.txt").write_text("line\n")
+        return wt
 
 
 class LookTool(Base):
@@ -212,11 +95,34 @@ class LookTool(Base):
         self.assertIn("more lines cut", out)
 
 
+class StopSignal(Base):
+    def test_look_prints_the_banner_for_a_stopping_lane_only(self):
+        wt = self.stopping_run()
+        self.assertIn("### STOP", self.run_py(LOOK, "--root", wt, "f.txt:1-1").stdout)
+        (self.tmp / "f.txt").write_text("line\n")
+        self.assertNotIn("### STOP", self.run_py(LOOK, "--root", self.tmp, "f.txt:1-1").stdout)
+
+    def test_lanewright_is_not_asked_while_no_run_is_stopping(self):
+        wt = self.stopping_run()
+        (self.state / "r" / "STOP").unlink()
+        self.assertNotIn("### STOP", self.run_py(LOOK, "--root", wt, "f.txt:1-1").stdout)
+        self.assertFalse((self.state / "calls").exists())
+
+    def test_a_missing_lanewright_is_reported_and_does_not_block(self):
+        wt = self.stopping_run()
+        (self.tmp / "lw.mjs").unlink()
+        r = self.run_py(LOOK, "--root", wt, "f.txt:1-1")
+        self.assertIn("line", r.stdout)
+        self.assertIn("stopcheck failed", r.stderr)
+        (self.state / "profile.json").unlink()
+        self.assertIn("cannot ask lanewright", self.run_py(LOOK, "--root", wt, "f.txt:1-1").stderr)
+
+
 class HeavyTool(Base):
     def test_runs_the_command_and_keeps_its_exit_code(self):
         r = self.run_py(HEAVY, sys.executable, "-c", "print('ran'); raise SystemExit(4)", check=False)
         self.assertEqual((r.returncode, r.stdout.strip()), (4, "ran"))
-        self.assertTrue((self.waves / ".locks" / "cpu.lock").exists())
+        self.assertTrue((self.worktrees / ".locks" / "cpu.lock").exists())
 
     def test_lock_is_exclusive(self):
         hold = subprocess.Popen([sys.executable, str(HEAVY), "--lock", "unity", sys.executable, "-c", "import time; time.sleep(1)"],
@@ -228,13 +134,53 @@ class HeavyTool(Base):
         self.assertIn("second", r.stdout)
 
     def test_refuses_in_a_stopping_lane(self):
-        wt = self.tmp / "wt" / "wf-a"
-        wt.mkdir(parents=True)
-        self.mb("state", "--run", "r", "--lane", "a", "--set", f"worktree={wt}")
-        self.mb("stop", "--run", "r")
-        r = subprocess.run([sys.executable, str(HEAVY), "true"], cwd=wt, capture_output=True, text=True, env=self.env)
+        r = self.run_py(HEAVY, "true", check=False, cwd=self.stopping_run())
         self.assertEqual(r.returncode, 3)
         self.assertIn("### STOP", r.stdout)
+
+
+class LaneSetup(Base):
+    def setUp(self):
+        super().setUp()
+        git = lambda *a: subprocess.run(["git", *map(str, a)], check=True, capture_output=True)
+        self.primary = self.tmp / "checkout"
+        git("init", "-q", self.primary)
+        git("-C", self.primary, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init")
+        self.wt = self.primary / ".claude" / "worktrees" / "wf-a"
+        git("-C", self.primary, "worktree", "add", "-q", "--detach", self.wt)
+        npm = self.tmp / "bin" / "npm"
+        npm.parent.mkdir()
+        npm.write_text('#!/bin/sh\necho "$@" > npm-args\nexit ${FAKE_NPM_EXIT:-0}\n')
+        npm.chmod(0o755)
+        self.env["PATH"] = f"{npm.parent}{os.pathsep}{self.env['PATH']}"
+        self.wasm = self.wt / "packages/decoder/wasm/texture2ddecoder.wasm"
+
+    def setup_lane(self):
+        return subprocess.run(["sh", str(SETUP)], cwd=self.wt, env=self.env, capture_output=True, text=True).returncode
+
+    def share_wasm(self, content):
+        shared = self.tmp / "unity-asset-reader-ref" / "decoder-wasm"
+        shared.mkdir(parents=True, exist_ok=True)
+        (shared / "texture2ddecoder.js").write_text("js")
+        (shared / "texture2ddecoder.wasm").write_text(content)
+
+    def test_installs_and_works_without_a_shared_wasm_build(self):
+        self.assertEqual(self.setup_lane(), 0)
+        self.assertTrue((self.wt / "npm-args").read_text().startswith("ci "))
+        self.assertFalse(self.wasm.exists())
+
+    def test_copies_the_shared_wasm_and_keeps_a_lane_build(self):
+        self.share_wasm("shared")
+        self.assertEqual(self.setup_lane(), 0)
+        self.assertEqual(self.wasm.read_text(), "shared")
+        self.assertEqual(self.wasm.with_suffix(".js").read_text(), "js")
+        self.share_wasm("newer")
+        self.assertEqual(self.setup_lane(), 0)
+        self.assertEqual(self.wasm.read_text(), "shared")
+
+    def test_a_failed_install_fails_the_setup(self):
+        self.env["FAKE_NPM_EXIT"] = "7"
+        self.assertEqual(self.setup_lane(), 7)
 
 
 if __name__ == "__main__":

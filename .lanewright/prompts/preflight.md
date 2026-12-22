@@ -1,0 +1,1 @@
+Follow docs/agents/lanewright.md, "Preflight": the shared references in {{ref}} (assetstudio at c37af7d, UnityPy, venv-oracle, optionally decoder-wasm) exist, and the primary checkout has node_modules (`npm ci`) for look.py's ts: lookups.

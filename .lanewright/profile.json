@@ -1,0 +1,58 @@
+{
+  "repo": "fatal10110/unity-asset-reader",
+  "root": ".",
+  "worktrees": ".claude/worktrees",
+  "base": "main",
+  "branch": "feature/{slug}",
+  "branchPattern": "(feature|fix|docs)/\\d+-[a-z0-9][a-z0-9.-]{0,63}",
+  "integrate": "squash",
+  "requiredChecks": ["changes", "reader", "decoder"],
+  "gates": ["ci"],
+  "worktreeSetup": "sh scripts/agent-tools/lane-setup.sh",
+  "paths": {
+    "ref": "../unity-asset-reader-ref"
+  },
+  "toolsDir": "scripts/agent-tools",
+  "skills": {
+    "dir": ".claude/skills",
+    "implement": "implement-issue",
+    "review": "review-implementation",
+    "fixComments": "fix-pr-comments"
+  },
+  "helpers": {
+    "upstream-lookup": {
+      "describe": "one exact fact from the upstream references (an AssetStudio C# or UnityPy symbol, constant, version gate, field order, caller list).",
+      "agentType": "upstream-lookup",
+      "effort": "medium",
+      "task": "Answer the question as your agent instructions describe. The references are {{ref}}/assetstudio (AssetStudio C#, at the oracle revision c37af7d) and {{ref}}/UnityPy."
+    },
+    "upstream-researcher": {
+      "describe": "one batched multi-file upstream behavior investigation (a reader's full field walk with every version gate, an exporter's output format, an oracle script's path).",
+      "agentType": "upstream-researcher",
+      "effort": "high",
+      "perLane": 1,
+      "task": "Investigate the question as your agent instructions describe; batch everything it asks into one report. The references are {{ref}}/assetstudio (AssetStudio C#, at the oracle revision c37af7d) and {{ref}}/UnityPy."
+    },
+    "ts-scout": {
+      "describe": "locate TypeScript code in a given worktree (read-only).",
+      "role": "scout",
+      "task": "Locate the TypeScript code the question asks about, in the worktree it names (read-only). Report file:line locations with one line each on what is there; no file dumps."
+    }
+  },
+  "commitTrailer": "Co-Authored-By: Claude <noreply@anthropic.com>",
+  "prFooter": "🤖 Generated with [Claude Code](https://claude.com/claude-code)",
+  "text": {
+    "checks": "@prompts/checks.md",
+    "env": "@prompts/env.md",
+    "brief": "@prompts/brief.md",
+    "implement": "@prompts/implement.md",
+    "review": "@prompts/review.md",
+    "conflict": "@prompts/conflict.md",
+    "merge": "@prompts/merge.md",
+    "pr": "@prompts/pr.md",
+    "implOverrides": "@prompts/impl-overrides.md",
+    "reviewOverrides": "@prompts/review-overrides.md",
+    "stopTools": "{{tools}}/look.py prints \"### STOP\", and {{tools}}/heavy prints it and refuses to run.",
+    "preflight": "@prompts/preflight.md"
+  }
+}

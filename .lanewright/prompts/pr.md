@@ -1,0 +1,1 @@
+Title "<issue title> (#<issue>)"; body: the template of implement-issue §6. The rules allow one issue per PR: a lane with several issues exists only because the user approved it in the plan; say so under Deviations ("one PR for #a and #b: approved lanewright plan, <reason>").
