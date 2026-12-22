@@ -27,6 +27,8 @@ function inWebWorker(job: {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./web-worker-entry.mjs", import.meta.url), {
       workerData: { ...job, decoderJs },
+      // Without this the Worker inherits tsx's --require and --import (see web-worker-entry.mjs).
+      execArgv: [],
     });
     worker.once("message", (reply: Reply) => {
       void worker.terminate();
