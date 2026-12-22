@@ -571,17 +571,30 @@ function readBlocks(
   }
   spend(budget, Math.max(0, total - header.uncompressedBlocksInfoSize));
 
-  const blocksData = new Uint8Array(total);
-  let written = 0;
-  for (let i = 0; i < blocks.length; i++) {
-    const block = blocks[i]!;
-    const chunk = decompress(
+  const unpack = (block: StorageBlock, i: number): Uint8Array =>
+    decompress(
       block.flags & BLOCK_COMPRESSION_TYPE_MASK,
       reader.readBytes(block.compressedSize),
       block.uncompressedSize,
       `block ${i}`,
     );
-    blocksData.set(chunk, written);
+
+  // The usual LZMA shape: one block, whose decoder already returns a buffer of
+  // its own with every byte. A stored block is a view of the caller's input
+  // instead, so it is copied below like the blocks of a longer list.
+  const first = blocks[0];
+  if (
+    blocks.length === 1 &&
+    first &&
+    (first.flags & BLOCK_COMPRESSION_TYPE_MASK) !== CompressionType.None
+  ) {
+    return unpack(first, 0);
+  }
+
+  const blocksData = new Uint8Array(total);
+  let written = 0;
+  for (const [i, block] of blocks.entries()) {
+    blocksData.set(unpack(block, i), written);
     written += block.uncompressedSize;
   }
   return blocksData;

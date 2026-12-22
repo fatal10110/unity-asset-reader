@@ -6,10 +6,10 @@ import { readCount } from "../serialized/TypeTree.js";
  * bytes, then padding to the next 4-byte boundary. Internal to the class
  * readers, not exported from the package.
  *
- * Unlike `BinaryReader.readAlignedString`, which `readTypeTree()` uses and
- * which, like upstream, reads a negative length or one past the object's end
- * as `""`, this throws: a class reader must not return a truncated or garbled
- * object as a whole one (R9).
+ * As strict as `BinaryReader.readAlignedString`, which `readTypeTree()` uses,
+ * but the error names the class, the object and the field. Upstream reads a
+ * negative length or one past the object's end as `""`; a class reader must not
+ * return a truncated or garbled object as a whole one (R9).
  *
  * @param reader the object's reader, left past the string and its padding
  * @param owner the class, for the error message

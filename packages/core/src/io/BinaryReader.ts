@@ -240,17 +240,23 @@ export class BinaryReader {
    * UTF-8 bytes, then padding to the next 4-byte boundary (upstream
    * `ReadAlignedString`).
    *
-   * A length that is zero, negative or longer than what remains yields `""` and
-   * still aligns, as upstream does - Unity writes such lengths for empty fields.
+   * Upstream and UnityPy read a negative length, or one longer than what
+   * remains, as `""` and go on from the bytes after the length, which are not
+   * the next field. This throws instead (R9).
    *
-   * @throws {CorruptError} when the length prefix itself runs past the end
+   * @throws {CorruptError} when the length is negative or longer than what
+   *   remains, or the length prefix itself runs past the end
    */
   readAlignedString(): string {
+    const start = this.offset;
     const length = this.readInt32();
-    let result = "";
-    if (length > 0 && length <= this.remaining) {
-      result = decodeUtf8(this.readBytes(length));
+    if (length < 0 || length > this.remaining) {
+      throw new CorruptError(
+        `string length ${length} at offset ${start} ` +
+          (length < 0 ? "is negative" : `exceeds the ${this.remaining} bytes left`),
+      );
     }
+    const result = this.readString(length);
     this.align(4);
     return result;
   }

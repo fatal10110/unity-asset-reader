@@ -264,9 +264,10 @@ function readTypeTreeBlob(
   }
 
   const stringBuffer = reader.readBytes(stringBufferSize);
+  const strings = new BinaryReader(stringBuffer, "little");
   for (const node of nodes) {
-    node.type = readBlobString(stringBuffer, node.typeStrOffset);
-    node.name = readBlobString(stringBuffer, node.nameStrOffset);
+    node.type = readBlobString(strings, node.typeStrOffset);
+    node.name = readBlobString(strings, node.nameStrOffset);
   }
   return { nodes, stringBuffer };
 }
@@ -275,16 +276,15 @@ function readTypeTreeBlob(
  * Resolve a blob string reference: an offset into the file's own string
  * buffer, or - with the high bit set - into Unity's built-in common strings.
  */
-function readBlobString(buffer: Uint8Array, value: number): string {
+function readBlobString(strings: BinaryReader, value: number): string {
   if ((value & COMMON_STRING_FLAG) !== 0) return commonString(value & 0x7fffffff);
-  if (value > buffer.length) {
+  if (value > strings.length) {
     throw new CorruptError(
-      `type tree string offset ${value} is past the end of the ${buffer.length}-byte buffer`,
+      `type tree string offset ${value} is past the end of the ${strings.length}-byte buffer`,
     );
   }
-  const reader = new BinaryReader(buffer, "little");
-  reader.position = value;
-  return reader.readStringToNull();
+  strings.position = value;
+  return strings.readStringToNull();
 }
 
 /** Upstream `ReadInt32Array`: an `Int32` count, then that many `Int32`s. */

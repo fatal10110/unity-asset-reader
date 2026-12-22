@@ -170,7 +170,6 @@ test("a failure is reported with the containers and error of the side that has i
 });
 
 test("an asset whose name cannot be read is reported once, not listed as added or removed", () => {
-  // Read by its type tree, a string whose length is too large is "", as upstream has it.
   const good = textures("v1-notypetree");
   const cases = ["same", "note"].flatMap((name) => {
     const bad = breakName(good, name);
