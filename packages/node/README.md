@@ -129,6 +129,25 @@ env.errors; // the same failures, as a list
 - The path you give still throws when it does not exist, is neither a file nor a folder, or is a
   folder that cannot be listed. For a file, so does its own folder.
 
+## Limit what a file may unpack to
+
+A small crafted file can unpack to gigabytes, which blocks the thread and fills the memory. For
+files you do not trust, pass a limit that fits the files you expect:
+
+```js
+const env = loadPath("uploads", { maxDecompressedBytes: 256 * 1024 * 1024 });
+```
+
+- The limit is per file, over everything unpacked from it: each gzip layer, and each bundle, nested
+  ones included. The default is 2147483647 bytes (2 GiB - 1), as for `load()`.
+- A file over it throws an `UnsupportedError` with `kind` `"decompressed size"` that names it, or is
+  left out with `onError`. Inflating stops at the first chunk past the limit.
+- There is no limit on several files together, and none on the size of the files read: those take
+  the memory they take on disk.
+
+The [core README](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md#limit-what-a-file-may-unpack-to)
+has the details of what counts.
+
 ## Errors
 
 Without `onError`, `loadPath()` throws:
@@ -142,6 +161,8 @@ Without `onError`, `loadPath()` throws:
   first missing part.
 - `CorruptError` when a gzip-wrapped file does not inflate (truncated, damaged, a CRC32 or length
   that disagrees), naming the file; `UnsupportedError` when one is wrapped more than 16 times.
+- `UnsupportedError` (`kind` `"decompressed size"`) when a file unpacks to more than
+  [`maxDecompressedBytes`](#limit-what-a-file-may-unpack-to), naming the file.
 - Anything `load()` or `readSerializedFile()` throws: `UnsupportedError`, `CorruptError`.
 
 Loading a single loose serialized file parses its metadata to find its externals. So invalid
@@ -152,9 +173,9 @@ metadata fails during `loadPath()`, rather than on the first access to `env.obje
 
 | Export | What |
 |---|---|
-| `loadPath(fileOrDir, options?)` | Read a file with its externals and sidecars, or every file below a folder, and `load()` them. `options.onError` says what to do with a file that cannot be read. Returns the `Env`. |
-| `readPath(fileOrDir)` | Read the same files without loading them: `loadPath(path)` is `load(readPath(path))`. For when you also need the input files, which the `Env` does not keep. Returns `PathInput[]`. |
-| `PathInput` | One file read: its `name`, its `data` (split parts merged, gzip unwrapped) and `parts`, how many split parts it was merged from (0 when it is not split). |
+| `loadPath(fileOrDir, options?)` | Read a file with its externals and sidecars, or every file below a folder, and `load()` them. `options.onError` says what to do with a file that cannot be read, `options.maxDecompressedBytes` how much one file may unpack to. Returns the `Env`. |
+| `readPath(fileOrDir, options?)` | Read the same files without loading them: `loadPath(path)` is `load(readPath(path))`. With `maxDecompressedBytes`, pass it to both. For when you also need the input files, which the `Env` does not keep. Returns `PathInput[]`. |
+| `PathInput` | One file read: its `name`, its `data` (split parts merged, gzip unwrapped), `parts`, how many split parts it was merged from (0 when it is not split), and `unpackedBytes`, the size of all its gzip layers inflated, which `load()` counts against the limit. |
 
 Full JSDoc is in the bundled `index.d.ts`.
 

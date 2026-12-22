@@ -2,6 +2,7 @@
 // Ported from AssetStudio/AssetsManager.cs (MIT, © Perfare / RazTools / Razviar)
 // Ported from AssetStudio/ResourceReader.cs (MIT, © Perfare / RazTools / Razviar)
 
+import { constants } from "node:buffer";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { gunzipSync } from "node:zlib";
@@ -30,6 +31,9 @@ const MAX_GZIP_DEPTH = 16;
 /** The most bytes one file may have: what Node's `readFileSync` reads, one below 2 GiB. */
 const MAX_FILE_SIZE = 2 ** 31 - 1;
 
+/** Core's default of `LoadOptions.maxDecompressedBytes`. */
+const DEFAULT_MAX_DECOMPRESSED_BYTES = 2 ** 31 - 1;
+
 /** One file {@link readPath} read: an input of `load()` from `unity-asset-reader`. */
 export interface PathInput {
   /**
@@ -41,6 +45,11 @@ export interface PathInput {
   data: Uint8Array;
   /** How many `.splitN` parts it was merged from; 0 for a file that is not split. */
   parts: number;
+  /**
+   * The size of all its gzip layers inflated, 0 for a file that is not
+   * gzip-wrapped. `load()` counts it against `maxDecompressedBytes`.
+   */
+  unpackedBytes: number;
 }
 
 /** What to call with a file or folder that is left out. */
@@ -91,6 +100,8 @@ type Report = (failure: Failure) => void;
  * `.gz` one. `load()` refuses gzip because the platform inflate it has is
  * async; this uses `node:zlib`'s sync one instead. A `.resS` or `.resource` file
  * is raw asset data, so it is never inflated, whatever its first bytes are.
+ * Each layer counts against `options.maxDecompressedBytes`, together with what
+ * `load()` unpacks from the same file, as in `open()`.
  *
  * Sync on purpose: `load()` is sync (D4, parsing blocks either way), so an
  * async read would only make this the one promise outside texture decoding.
@@ -110,10 +121,16 @@ type Report = (failure: Failure) => void;
  *   - `fileOrDir` itself throws in every mode when it does not exist, is
  *     neither a file nor a directory, or is a directory that cannot be listed;
  *     so does a file's own directory.
+ *
+ *   `maxDecompressedBytes`: the most bytes one file may unpack to, 2147483647
+ *   by default, as for `load()` (#428). There is no limit on several files
+ *   together. Pass a lower one for files you do not trust.
  * @returns the env `load()` returns for those files; an empty directory gives
  *   an empty env, as `load([])` does
  * @throws {TypeError} when `options.onError` is not `"throw"`, `"skip"` or a
- *   function
+ *   function, or `options.maxDecompressedBytes` is not a number
+ * @throws {RangeError} when `options.maxDecompressedBytes` is not a whole number
+ *   of bytes from 0 to 2^53 - 1
  * @throws {Error} Node's own file system error (`code` `ENOENT`, `EACCES`,
  *   ...) when `fileOrDir` does not exist, or when any file or directory in the
  *   scan cannot be listed or read, a dangling link included: a scan that skips
@@ -125,15 +142,21 @@ type Report = (failure: Failure) => void;
  * @throws {CorruptError} when the parts of a split file do not run 0..N without
  *   a gap, naming the file and the first missing part; or when a gzip-wrapped
  *   file does not inflate (truncated, damaged, a bad CRC32 or length), naming it
- * @throws {UnsupportedError} when a file is wrapped in gzip more than 16 times
+ * @throws {UnsupportedError} when a file is wrapped in gzip more than 16 times,
+ *   or unpacks to more than `options.maxDecompressedBytes` (`kind`
+ *   `"decompressed size"`), naming it; inflating stops there
  * @throws {UnsupportedError} / {CorruptError} as `load()` does
  */
-export function loadPath(fileOrDir: string, options: Pick<LoadOptions, "onError"> = {}): Env {
+export function loadPath(
+  fileOrDir: string,
+  options: Pick<LoadOptions, "onError" | "maxDecompressedBytes"> = {},
+): Env {
   const report = reporter(options.onError);
-  if (!report) return load(readPath(fileOrDir));
+  const limit = readLimit(options.maxDecompressedBytes);
+  if (!report) return load(readFrom(fileOrDir, limit).inputs, { maxDecompressedBytes: limit });
 
   const unread: Failure[] = [];
-  const { root, inputs } = readFrom(fileOrDir, (failure) => {
+  const { root, inputs } = readFrom(fileOrDir, limit, (failure) => {
     unread.push(failure);
     report(failure);
   });
@@ -144,7 +167,10 @@ export function loadPath(fileOrDir: string, options: Pick<LoadOptions, "onError"
       : where,
     error,
   });
-  const env = load(inputs, { onError: (failure) => report(onDisk(failure)) });
+  const env = load(inputs, {
+    maxDecompressedBytes: limit,
+    onError: (failure) => report(onDisk(failure)),
+  });
 
   // The same env object, since core knows an env by identity, and still a
   // getter, since reading `errors` parses the SerializedFiles.
@@ -172,31 +198,53 @@ function reporter(onError: LoadOptions["onError"]): Report | undefined {
 }
 
 /**
+ * The `maxDecompressedBytes` option, or its default.
+ *
+ * @throws {TypeError} / {RangeError} as `load()` does, before anything is read
+ */
+function readLimit(maxDecompressedBytes: number | undefined): number {
+  load([], { maxDecompressedBytes });
+  return maxDecompressedBytes ?? DEFAULT_MAX_DECOMPRESSED_BYTES;
+}
+
+/**
  * Read the files {@link loadPath} loads for a path, without loading them:
- * `loadPath(path)` is `load(readPath(path))`. For a caller that also needs the
- * input files themselves, which the env does not keep.
+ * `loadPath(path, options)` is `load(readPath(path, options), options)`. For a
+ * caller that also needs the input files themselves, which the env does not
+ * keep.
  *
  * @param fileOrDir a file or directory path, as {@link loadPath} takes it
+ * @param options `maxDecompressedBytes`: the most bytes the gzip layers of one
+ *   file may inflate to, as {@link loadPath} takes it. Pass it to `load()` too,
+ *   which counts them together with what it unpacks.
  * @returns the files in the order `loadPath()` passes them to `load()`:
  *   sidecars and externals included, split parts merged, gzip unwrapped
  * @throws as {@link loadPath} does without `onError`, except for what `load()` throws
  */
-export function readPath(fileOrDir: string): PathInput[] {
-  return readFrom(fileOrDir).inputs;
+export function readPath(
+  fileOrDir: string,
+  options: Pick<LoadOptions, "maxDecompressedBytes"> = {},
+): PathInput[] {
+  return readFrom(fileOrDir, readLimit(options.maxDecompressedBytes)).inputs;
 }
 
 /**
  * {@link readPath}, and the directory the names are relative to.
  *
+ * @param limit the most bytes the gzip layers of one file may inflate to
  * @param report called with each file or subdirectory that cannot be read,
  *   which is then left out; without it the first one throws
  */
-function readFrom(fileOrDir: string, report?: Report): { root: string; inputs: PathInput[] } {
+function readFrom(
+  fileOrDir: string,
+  limit: number,
+  report?: Report,
+): { root: string; inputs: PathInput[] } {
   const stats = statSync(fileOrDir);
   if (stats.isDirectory()) {
     const names: string[] = [];
     listFiles(fileOrDir, "", names, report);
-    return { root: fileOrDir, inputs: readInputs(fileOrDir, names, report) };
+    return { root: fileOrDir, inputs: readInputs(fileOrDir, names, limit, report) };
   }
   if (!stats.isFile()) throw new Error(`${fileOrDir} is neither a file nor a directory`);
 
@@ -204,7 +252,8 @@ function readFrom(fileOrDir: string, report?: Report): { root: string; inputs: P
   const names = readdirSync(root);
   // Every name read or tried, lower-cased, so that none is read or reported twice.
   const tried = new Set<string>();
-  const inputs = readFileInputs(root, names, mergedName(basename(fileOrDir)), tried, report);
+  const target = mergedName(basename(fileOrDir));
+  const inputs = readFileInputs(root, names, target, tried, limit, report);
 
   // Walk inputs as a queue: each newly found loose file can name more files.
   // Bundles resolve their nodes in core and do not add disk dependencies here.
@@ -225,7 +274,7 @@ function readFrom(fileOrDir: string, report?: Report): { root: string; inputs: P
       const match = names.find((name) =>
         mergedName(name).toLowerCase() === key && isFile(join(root, name)));
       if (match !== undefined) {
-        inputs.push(...readFileInputs(root, names, mergedName(match), tried, report));
+        inputs.push(...readFileInputs(root, names, mergedName(match), tried, limit, report));
       }
       // Remember missing files too, so repeated references do not retry them.
       tried.add(key);
@@ -238,12 +287,14 @@ function readFrom(fileOrDir: string, report?: Report): { root: string; inputs: P
  * Read one neighboring file with its sidecars, merging any split parts.
  *
  * @param tried lower-cased names to leave alone; the ones read here are added
+ * @param limit as for {@link readFrom}
  */
 function readFileInputs(
   dir: string,
   names: readonly string[],
   target: string,
   tried: Set<string>,
+  limit: number,
   report: Report | undefined,
 ): PathInput[] {
   const sidecars = [`${target}.resS`, `${stem(target)}.resource`].map((n) => n.toLowerCase());
@@ -256,7 +307,7 @@ function readFileInputs(
     return !tried.has(merged.toLowerCase()) && (isFile(join(dir, name)) ?? true);
   });
   for (const name of wanted) tried.add(mergedName(name).toLowerCase());
-  return readInputs(dir, wanted, report);
+  return readInputs(dir, wanted, limit, report);
 }
 
 /**
@@ -277,6 +328,7 @@ function isFile(path: string): boolean | undefined {
  * order of their (merged) names.
  *
  * @param names `/`-separated paths relative to `root`
+ * @param limit as for {@link readFrom}
  * @param report as for {@link readFrom}; a split file is left out whole when
  *   one of its parts cannot be read
  * @throws {CorruptError} when a split file's parts have a gap
@@ -284,6 +336,7 @@ function isFile(path: string): boolean | undefined {
 function readInputs(
   root: string,
   names: readonly string[],
+  limit: number,
   report: Report | undefined,
 ): PathInput[] {
   const whole = new Set<string>();
@@ -303,8 +356,8 @@ function readInputs(
   const inputs: PathInput[] = [];
   const add = (name: string, count: number, read: () => Uint8Array): void => {
     const path = fromRoot(root, name);
-    const data = attempt(path, report, () => unwrapGzip(path, read()));
-    if (data) inputs.push({ name, data, parts: count });
+    const unwrapped = attempt(path, report, () => unwrapGzip(path, read(), limit));
+    if (unwrapped) inputs.push({ name, parts: count, ...unwrapped });
   };
   for (const name of whole) add(name, 0, () => readFile(fromRoot(root, name)));
   for (const [name, own] of parts) {
@@ -376,24 +429,47 @@ function readFile(path: string): Uint8Array {
  * file's bytes are its own, whatever they start with.
  *
  * @param path the file, whose name tells a resource file; the caller adds it to the errors
+ * @param limit the most bytes all the wrappers together may inflate to
  * @throws {CorruptError} when it does not inflate
- * @throws {UnsupportedError} past {@link MAX_GZIP_DEPTH} wrappers
+ * @throws {UnsupportedError} past {@link MAX_GZIP_DEPTH} wrappers, or past `limit`
  */
-function unwrapGzip(path: string, data: Uint8Array): Uint8Array {
-  if (isResourceFileName(path)) return data;
+function unwrapGzip(
+  path: string,
+  data: Uint8Array,
+  limit: number,
+): Pick<PathInput, "data" | "unpackedBytes"> {
+  let unpackedBytes = 0;
+  if (isResourceFileName(path)) return { data, unpackedBytes };
   for (let depth = 1; detectFileType(data) === "gzip"; depth++) {
     if (depth > MAX_GZIP_DEPTH) {
-      const limit = `above the ${MAX_GZIP_DEPTH} level limit`;
-      throw new UnsupportedError("container nesting", depth, limit);
+      const hint = `above the ${MAX_GZIP_DEPTH} level limit`;
+      throw new UnsupportedError("container nesting", depth, hint);
     }
+    const left = limit - unpackedBytes;
+    let inflated: Uint8Array | undefined;
     try {
-      data = view(gunzipSync(data));
+      // Stops at the first chunk past it. Node takes 1 to MAX_LENGTH, no 0.
+      const maxOutputLength = Math.min(Math.max(left, 1), constants.MAX_LENGTH);
+      inflated = view(gunzipSync(data, { maxOutputLength }));
     } catch (cause) {
-      const reason = cause instanceof Error ? cause.message : String(cause);
-      throw new CorruptError(`gzip stream of ${data.length} bytes failed to inflate: ${reason}`);
+      const code = (cause as NodeJS.ErrnoException).code;
+      // Past MAX_LENGTH under a higher limit, it is Node that cannot hold it.
+      if (code !== "ERR_BUFFER_TOO_LARGE" || left > constants.MAX_LENGTH) {
+        const reason = cause instanceof Error ? cause.message : String(cause);
+        throw new CorruptError(`gzip stream of ${data.length} bytes failed to inflate: ${reason}`);
+      }
     }
+    if (!inflated || inflated.length > left) {
+      throw new UnsupportedError(
+        "decompressed size",
+        limit + 1,
+        `above the ${limit} byte limit of maxDecompressedBytes`,
+      );
+    }
+    data = inflated;
+    unpackedBytes += data.length;
   }
-  return data;
+  return { data, unpackedBytes };
 }
 
 /**
