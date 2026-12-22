@@ -119,6 +119,28 @@ test("info of one file names a sidecar it leaves out by its path", () => {
   assert.ok(cli("info", zip, "--skip-errors").stderr.startsWith(`left out: ${zip}: `));
 });
 
+test("ls and info name a file inside a bundle by the bundle and its path in there", () => {
+  const damaged = readFileSync(fixture(`${EDITOR}/uncompressed/shared`));
+  const [inner] = load(new Uint8Array(damaged)).files as [{ path: string; data: Uint8Array }];
+  const start = damaged.indexOf(inner.data);
+  assert.ok(start > 0);
+  // Its metadata, as in z.assets above; the bundle around it still unpacks.
+  damaged.fill(0xff, start + 48, start + inner.data.length);
+  const dir = folder({ "a.bundle": BUNDLE, "bad.bundle": damaged });
+
+  const clean = cli("ls", CLEAN);
+  const list = cli("ls", dir, "--skip-errors");
+  assert.equal(list.stdout, clean.stdout);
+  for (const run of [list, cli("info", dir, "--skip-errors")]) {
+    assert.equal(run.status, 1);
+    const [line, ...more] = leftOut(run.stderr);
+    assert.deepEqual(more, []);
+    const name = `bad.bundle: ${inner.path}: `;
+    assert.ok(line?.startsWith(name), line);
+    assert.ok(line.length > name.length && !line.slice(name.length).startsWith(name), line);
+  }
+});
+
 test("without --skip-errors each command fails on the first such file", () => {
   const dir = folder({ "a.bundle": BUNDLE, "notes.zip": ZIP });
   const out = join(tempDir(), "out");
