@@ -285,6 +285,15 @@ test("objects that share bytes still load up to 8 times the file", () => {
   assert.throws(() => readSerializedFile(shared(9)), /objects overlap: the first 9 of 9 take/);
 });
 
+test("an object that starts past the end does not raise the limit for the others", () => {
+  const entries: [number, number][] = [[0xfffffff0, 1]];
+  for (let i = 0; i < 10_000; i++) entries.push([0, 200_000]);
+  assert.throws(
+    () => readSerializedFile(textAssets(entries, new Uint8Array(200_000))),
+    /objects overlap: the first 18 of 10001 take 3400000 bytes/,
+  );
+});
+
 test("an object that runs past the end is still named, not counted as overlap", () => {
   const data = textAssets([[0, 0xffffffff]], named(4));
   assert.equal(readSerializedFile(data).objects.length, 1);

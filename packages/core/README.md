@@ -426,6 +426,8 @@ const env = await open(file, { maxDecompressedBytes: 256 * 1024 * 1024 });
   - files of one bundle or `UnityWebData` container that overlap (empty ones may lie anywhere);
   - type tree strings that together take more than 8 times the string buffer they are in;
   - objects of a SerializedFile that share bytes and together take more than 8 times the file.
+- What `asset.data` makes of a file is not limited, and a small crafted file can still fill the
+  memory with it: call [`asset.release()`](#free-the-data-of-an-asset) after each asset (#510).
 - There is no limit on several inputs together.
 - A higher limit lets nested containers add up to more. One bundle still unpacks to at most
   2147483647 bytes.
