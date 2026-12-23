@@ -7808,7 +7808,7 @@ python3 scripts/make-bc6h-goldens.py --work <scratch dir outside the repository>
 - **A second decoder agrees:** bcdec 0.985 gives the same half floats as DirectXTex on those random
   blocks.
 - **Why not Pillow,** the oracle until #508: 13.0.0 cuts off the fraction when it turns a half float
-  into 8 bits. On the random blocks 16% of its channels are 1 lower than DirectXTex's rounded value,
-  and the others equal.
+  into 8 bits. On uniformly random blocks 17% of its channels are 1 lower than DirectXTex's rounded
+  value, and the others equal.
 - **The rest of the decoder is the submodule's:** with its endpoint test put back, the decoder in
   `wasm_bindings.cpp` gave the submodule's pixels on 3,000,000 random blocks, bit for bit.
