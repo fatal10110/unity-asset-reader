@@ -20,7 +20,14 @@ import {
 import { loadPath, readPath, type PathInput } from "unity-asset-reader-node";
 
 import { extract, readVorbisHeaders, type MeshFormat } from "./extract.js";
-import { describeError, fileIndexer, jsonReplacer, UsageError, where } from "./util.js";
+import {
+  describeError,
+  escapeControls,
+  fileIndexer,
+  jsonReplacer,
+  UsageError,
+  where,
+} from "./util.js";
 
 /** Where a command writes: standard output and standard error, without a trailing newline added. */
 export interface Io {
@@ -312,7 +319,7 @@ function leftOutLine({ where: at, error }: Failure): string {
   // Many messages start with the file already.
   const message = describeError(error);
   const why = message.startsWith(`${file}: `) ? message.slice(file.length + 2) : message;
-  return `left out: ${what}: ${why}\n`;
+  return `${escapeControls(`left out: ${what}: ${why}`)}\n`;
 }
 
 /** Whether `error` is one `parseArgs` throws for a bad command line. */
@@ -382,7 +389,7 @@ function ls(env: Env, types: Set<string> | undefined, json: boolean, io: Io): nu
         return asset[field] ?? "";
       } catch (error) {
         const what = `${asset.typeName} ${field} (${where(asset.reader)})`;
-        io.err(`failed: ${what}: ${describeError(error)}\n`);
+        io.err(`${escapeControls(`failed: ${what}: ${describeError(error)}`)}\n`);
         failed++;
         return "";
       }
@@ -499,18 +506,10 @@ function diffBuilds(oldInput: string, newInput: string, json: boolean, io: Io): 
 
 /**
  * Columns padded to their widest cell, two spaces apart, the last one not padded.
- * A control character, which could end the row or command the terminal, is
- * written as its JSON escape, `\u001b`.
+ * Control characters are written as {@link escapeControls} does.
  */
 function table(raw: string[][]): string {
-  const rows = raw.map((row) =>
-    row.map((cell) =>
-      cell.replace(
-        /[\u0000-\u001f\u007f-\u009f]/g,
-        (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
-      ),
-    ),
-  );
+  const rows = raw.map((row) => row.map(escapeControls));
   const widths: number[] = [];
   for (const row of rows) {
     row.forEach((cell, i) => (widths[i] = Math.max(widths[i] ?? 0, cell.length)));
@@ -594,7 +593,7 @@ function info(inputs: readonly PathInput[], env: Env, io: Io): number {
   lines.push(`Objects: ${env.objects.length}`);
   const sorted = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
   for (const [type, count] of sorted) lines.push(`  ${type}: ${count}`);
-  io.out(`${lines.join("\n")}\n`);
+  io.out(`${lines.map(escapeControls).join("\n")}\n`);
   return 0;
 }
 
