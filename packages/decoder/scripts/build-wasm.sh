@@ -96,9 +96,9 @@ if [ $? -eq 0 ]; then
     echo "  - $OUTPUT_DIR/texture2ddecoder.wasm"
     echo ""
     echo "Next steps:"
-    echo "  npm install        # Install dependencies"
-    echo "  npm run build:ts   # Build TypeScript"
-    echo "  npm test           # Run tests"
+    echo "  npm install           # Install dependencies"
+    echo "  npm run build:rollup  # Build TypeScript"
+    echo "  npm test              # Run tests"
 else
     echo ""
     echo "Build failed - see errors above"

@@ -7772,3 +7772,43 @@ python3 scripts/make-pvrtc-goldens.py --work <scratch dir outside the repository
 - **Not checked:** that Unity stores level 0 of such a texture as 2 x 2 blocks. That needs an editor
   that still compresses PVRTC (section 9). For later levels it does: the section 9 bundle's image
   data ends where 2 x 2 block levels end.
+
+## 34. The BC6H block oracle (#490, #508)
+
+**What it is for:** the pixels of BC6H blocks of every mode
+(`packages/decoder/tests/bc6h-endpoints.test.ts`). It builds no Unity bundle. The oracle is
+Microsoft's own decoder, `D3DXDecodeBC6HU` of DirectXTex, for generated unsigned BC6H blocks only
+(plan section 5, revision 2026-12-23f).
+
+`scripts/make-bc6h-goldens.py` writes `fixtures/bc6h-block-goldens.json`:
+
+1. It fetches microsoft/DirectXTex (MIT) at `95231b6eec2af31d74ef71454059efcac9402849` into
+   `--work`, which must be outside the repository, and the headers it needs: DirectXMath,
+   DirectX-Headers, and `sal.h` of dotnet/runtime, each at the commit the script names. None of that
+   source is committed.
+2. It compiles the decoder with `g++` and a small harness held in the script.
+3. It makes 16 blocks for each of the 14 modes. A block is SHAKE-256 output, named by its case, with
+   the mode bits set. The first four of each mode also have the first endpoint's red at half the
+   range - 1, half, half + 1 and the maximum.
+4. It records the blocks and the half floats the decoder gives for them. The test rounds those to
+   8 bits.
+
+It needs `git`, `g++` and network access. A rerun writes the same file, byte for byte:
+
+```bash
+python3 scripts/make-bc6h-goldens.py --work <scratch dir outside the repository>
+```
+
+### Measured (2026-12-23, g++ 13.3.0)
+
+- **With the fix of #490:** every channel equals DirectXTex's. So it does on 262,144 random blocks of
+  the 14 modes.
+- **Without it:** modes 1, 14, 18, 22, 26 and 30 fail. The tolerance of 1 that Pillow needed hid
+  mode 14.
+- **A second decoder agrees:** bcdec 0.985 gives the same half floats as DirectXTex on those random
+  blocks.
+- **Why not Pillow,** the oracle until #508: 13.0.0 cuts off the fraction when it turns a half float
+  into 8 bits. On uniformly random blocks 17% of its channels are 1 lower than DirectXTex's rounded
+  value, and the others equal.
+- **The rest of the decoder is the submodule's:** with its endpoint test put back, the decoder in
+  `wasm_bindings.cpp` gave the submodule's pixels on 3,000,000 random blocks, bit for bit.

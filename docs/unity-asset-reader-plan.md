@@ -533,6 +533,13 @@ class field readers it needs are added to core.
     `fixtures/pvrtc-small-goldens.json` (`fixtures/BUILDING.md` section 33). None of its C++ is
     committed.
   - Compared exactly.
+- **Golden oracle for the pixels of generated BC6H blocks: Microsoft's DirectXTex** (2026-12-23f),
+  for unsigned BC6H only. AssetStudio stays the reference for the BC6H fixture.
+  - `scripts/make-bc6h-goldens.py` fetches `D3DXDecodeBC6HU` of microsoft/DirectXTex (MIT) at
+    `95231b6eec2af31d74ef71454059efcac9402849`, builds it **outside the repo** and records its half
+    floats of generated blocks of all 14 modes in `fixtures/bc6h-block-goldens.json`
+    (`fixtures/BUILDING.md` section 34). None of its C++ is committed.
+  - Compared exactly, each half float rounded to the nearest 8-bit value.
 - Goldens generated **once**, committed. The oracle is not a dependency of the package or CI.
 - Typetree comparison normalization (both sides): int64 → decimal string; floats compared by float32
   bit pattern (NaN/-0 safe), not by printed text; byte arrays → hex or hash.
@@ -1131,3 +1138,24 @@ differently from AssetStudio.
   documented, because script cannot see the difference.
 - `loadPath()` reads a gzip file followed by zero padding, and `open()` refuses it, except on Node 20
   and 22.12. This is documented and not changed.
+
+**Revision 2026-12-23e** (#490, owner's decision): BC6H endpoints follow the format, not AssetStudio,
+as #137 did for the BC3 colour half.
+
+- An unsigned endpoint is widened to 16 bits, and only the largest value, `(1 << bits) - 1`, becomes
+  65535. AssetStudio's decoder, and the submodule, test for `1 << (bits - 1)`, half the range. So
+  dark pixels turned white.
+- The reference for this case is Pillow's decoder, which UnityPy uses.
+- The fix is in the decoder's bindings. The submodule stays pinned, and its signed case, which
+  nothing calls, does not change.
+- The BC6H fixture has no block that this changes: its golden and AssetStudio's hash stay.
+- §5 and R12 updated.
+
+**Revision 2026-12-23f** (#508, owner's decision): DirectXTex replaces Pillow as the oracle for the
+generated BC6H blocks of 2026-12-23e.
+
+- Reason: Pillow cuts off the fraction when it turns a half float into 8 bits, so the comparison
+  needed a tolerance of 1. DirectXTex, the decoder of the format's author, gives the half floats
+  themselves, and the comparison is exact.
+- The blocks and the decoder do not change. The other uses of Pillow, inside UnityPy, stay.
+- §5, R12 and `CLAUDE.md` updated.

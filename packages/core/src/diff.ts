@@ -5,7 +5,7 @@ import { readMesh } from "./classes/Mesh.js";
 import { readTexture2D } from "./classes/Texture2D.js";
 import { readTexture2DArray, readTexture3D } from "./classes/Texture2DArray.js";
 import { readVideoClip } from "./classes/VideoClip.js";
-import { containerOf, sourceOf, type Env, type ResourceRef } from "./env.js";
+import { containerOf, isUint8Array, sourceOf, type Env, type ResourceRef } from "./env.js";
 import { CorruptError, failureReporter, type FailureWhere, type OnError } from "./errors.js";
 import { ClassID } from "./serialized/ClassID.js";
 import type { ObjectReader } from "./serialized/ObjectReader.js";
@@ -443,6 +443,8 @@ function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
 function same(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  // Bytes by content, not by class: views into a `Buffer` are `Buffer`s.
+  if (isUint8Array(a) && isUint8Array(b)) return bytesEqual(a, b);
   if (ArrayBuffer.isView(a) || ArrayBuffer.isView(b)) {
     if (!ArrayBuffer.isView(a) || !ArrayBuffer.isView(b) || a.constructor !== b.constructor) {
       return false;

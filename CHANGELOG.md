@@ -140,6 +140,9 @@ versioning policy below explains when they ship in a minor version.
   the option `diff()` still throws, and the message now names the asset's file, class and path id.
 - **`diff()` lists a field named like an `Object.prototype` member** (#381), such as `constructor`
   or `toString`, in `fields` when only one build has it.
+- **`diff()` compares bytes by content, whatever class holds them** (#487). An unchanged asset with
+  streamed data was listed as modified when one build was loaded from a `Buffer`, as
+  `readFileSync()` gives it, and the other from a plain `Uint8Array`, as `loadPath()` reads it.
 - **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
   resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
   `index.d.ts`. The exported types are the same.
@@ -546,6 +549,8 @@ WASM.
   names both, at every mip level. It used to decode to a scrambled image.
 - **Damaged Crunch data throws a `CorruptError`** (#480), with `texture2ddecoder-wasm` 1.3.0 or
   later; it could reject with a `RuntimeError` and make later textures decode wrongly.
+- **Dark pixels of `BC6H` textures no longer turn white** (#490), with `texture2ddecoder-wasm` 1.3.0
+  or later. This differs from AssetStudio, which has the same defect.
 - **`disposeTexture()` releases the WASM decoder and its memory** (#475). It calls the decoder's
   `dispose()`, so this version needs `texture2ddecoder-wasm` 1.3.0 or later. Afterwards
   `decodeImage` and `images` load the decoder again, and the low-level functions need
@@ -1216,6 +1221,16 @@ Needs `unity-asset-reader-node` 2.1.0 (`readPath()`), `unity-asset-reader` 2.1.0
   class, container path, path id and source file.
 - **The help points to `--mesh glb`** (#386) for meshes without UVs or normals, whose `.obj` some
   readers refuse.
+- **`extract` shortens a file name over 255 bytes of UTF-8** (#491), such as one of 126 Cyrillic
+  letters, which Linux refused, so the asset failed. The file gets the start of the name, the path id
+  and the name of its source file. **Behavior change** on a file system that counts characters, not
+  bytes, such as NTFS, which took some of these names in full. The new manifest field `name` has the
+  asset's full name.
+- **A standard output that cannot be written, such as a file on a full disk, is one `error:` line**
+  (#491) with exit status 1, or 2 for `diff`. It was a stack trace, or a cut file with exit status 0
+  when the disk filled up partway.
+- **The tables of `ls` and `diff` escape control characters** (#491): a name with a line break takes
+  one row, and terminal sequences are not sent to the terminal. `--json` is unchanged.
 
 ### 1.0.0 - 2026-11-26
 
@@ -1254,6 +1269,9 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
   refused before unpacking. If a damaged bit stream stops the unpacker, the module is dropped and
   the next call loads it again, in a browser with the options `initialize()` got. Valid data unpacks
   as before.
+- **BC6H endpoints fix** (#490). An endpoint at half its range decoded as the maximum, so dark
+  pixels could turn white, and the maximum itself came out slightly low. Other blocks decode as
+  before.
 - **`dispose()` releases the WASM module and its memory** (#416). The heap one large decode grew
   stayed for the page's lifetime. Calls made before it still finish; afterwards Node.js loads the
   module again at the next decode, and a browser needs `initialize()` again.

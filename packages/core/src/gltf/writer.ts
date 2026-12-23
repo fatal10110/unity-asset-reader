@@ -488,8 +488,11 @@ export class GltfWriter {
    *     component type and values per keyframe (3 times as many for
    *     `CUBICSPLINE`); `weights` only on a node whose mesh has morph targets
    *
-   *   Two rules are not checked, so that an exporter can write a source
-   *   file's own values as they are: a keyframe time is not negative
+   *   The spec's other rules are not checked, so a file this returns can still
+   *   be invalid: for example with `TEXCOORD_1` but no `TEXCOORD_0`, with
+   *   `JOINTS_0` but no `WEIGHTS_0`, or with a vertex's `WEIGHTS_0` not summing
+   *   to 1. Some are left out so that an exporter can write a source file's own
+   *   values as they are: a keyframe time is not negative
    *   (`ACCESSOR_ANIMATION_INPUT_NEGATIVE` to the Khronos validator), and a
    *   node's rotation is a unit quaternion (`VALUE_NOT_IN_RANGE`, which
    *   float32 rounding alone sets off, and `ROTATION_NON_UNIT`).
