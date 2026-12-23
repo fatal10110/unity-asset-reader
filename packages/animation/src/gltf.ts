@@ -69,11 +69,20 @@ interface HumanTarget {
   between: (Quat | undefined)[];
 }
 
-/** A converted mesh: its glTF index and the full weight of each morph target. */
-interface WrittenMesh {
-  index: number;
+/**
+ * A mesh's written vertices, the accessors of every primitive: its attributes
+ * and morph targets, and the full weight and channel name of each target.
+ */
+interface WrittenVertices {
+  attributes: Record<string, number>;
+  targets: Record<string, number>[];
   fullWeights: number[];
   channels: string[];
+}
+
+/** A converted mesh: its glTF index and its vertices. */
+interface WrittenMesh extends WrittenVertices {
+  index: number;
 }
 
 /**
@@ -259,6 +268,9 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
   // Each node's renderer: a SkinnedMeshRenderer, or a MeshRenderer with its MeshFilter.
   // `node` is the one that holds the mesh: the object's own, or a batched mesh's.
   const meshes = new Map<number, WrittenMesh & { node: number }>();
+  // Each mesh's written vertices, by the skin joint of each bone: all of a renderer that
+  // changes them. The renderers of a statically batched mesh share its one copy.
+  const vertices = new Map<ObjectReader, Map<string, WrittenVertices>>();
   // Only the root's own hierarchy, as ConvertTransforms (ModelConverter.cs:150) converts
   // renderers; the ancestors chained above it are frames only.
   objects.forEach((go, index) => {
@@ -325,7 +337,12 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
     }
     const batch = scene.read<BatchedRenderer>(renderer);
     const drawn = batchedSubMeshes(batch);
-    const written = writeMesh(gltf, mesh, jointOf, drawn);
+    const bySkin = vertices.get(meshObj) ?? new Map<string, WrittenVertices>();
+    vertices.set(meshObj, bySkin);
+    const skin = jointOf.join();
+    const shared = bySkin.get(skin) ?? writeVertices(gltf, mesh, jointOf);
+    bySkin.set(skin, shared);
+    const written = writeMesh(gltf, mesh, shared, drawn);
     const at = drawn ? addBatchNode(go, renderer, batch.m_StaticBatchRoot) : index;
     const node = nodes[at]!;
     meshes.set(index, { ...written, node: at });
@@ -600,18 +617,12 @@ function split<T>(keys: CurveKey<T>[], parts: (v: T) => number[]): ScalarKey[][]
 }
 
 /**
- * One mesh as a glTF mesh, converted as meshToGltf converts it: x of positions
- * and normals negated, the winding reversed, UV v as `1 - v`; `JOINTS_0` and
- * `WEIGHTS_0` when it is skinned, `jointOf` the skin's joint of each bone (empty
- * when it is not); a morph target per blend shape channel, its last (full
- * weight) frame. Only the submeshes in `drawn`, or all without it.
+ * One mesh's vertices, converted as meshToGltf converts them: x of positions
+ * and normals negated, UV v as `1 - v`; `JOINTS_0` and `WEIGHTS_0` when it is
+ * skinned, `jointOf` the skin's joint of each bone (empty when it is not); a
+ * morph target per blend shape channel, its last (full weight) frame.
  */
-function writeMesh(
-  gltf: GltfWriter,
-  mesh: MeshData,
-  jointOf: number[],
-  drawn: Set<number> | undefined,
-): WrittenMesh {
+function writeVertices(gltf: GltfWriter, mesh: MeshData, jointOf: number[]): WrittenVertices {
   const name = mesh.m_Name;
   const count = mesh.vertexCount;
   const stride = (values: Float32Array | undefined, allowed: number[], what: string) => {
@@ -750,7 +761,22 @@ function writeMesh(
     fullWeights.push(full);
     channels.push(channel.name);
   }
+  return { attributes, targets, fullWeights, channels };
+}
 
+/**
+ * One mesh as a glTF mesh of its written `vertices`, the winding reversed as
+ * meshToGltf does. Only the submeshes in `drawn`, or all without it.
+ */
+function writeMesh(
+  gltf: GltfWriter,
+  mesh: MeshData,
+  vertices: WrittenVertices,
+  drawn: Set<number> | undefined,
+): WrittenMesh {
+  const name = mesh.m_Name;
+  const count = mesh.vertexCount;
+  const { attributes, targets } = vertices;
   // Upstream skips a batched submesh the mesh does not have; here it is an error (R9).
   for (const i of drawn ?? []) {
     if (i >= mesh.indices.length) {
@@ -800,5 +826,5 @@ function writeMesh(
       `Mesh "${name}": a glTF mesh needs a primitive`,
     );
   }
-  return { index: gltf.addMesh({ name, primitives }), fullWeights, channels };
+  return { ...vertices, index: gltf.addMesh({ name, primitives }) };
 }

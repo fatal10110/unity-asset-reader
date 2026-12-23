@@ -1055,6 +1055,9 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
   node of its own under the static batch root, or at the root of the glTF scene without one. A batch
   root outside the exported hierarchy is an `UnsupportedError`, a submesh the mesh does not have a
   `CorruptError`.
+- **`sceneToGltf()` writes the vertices of a mesh once for all renderers that use them alike**
+  (#493), with indices of their own. Before, each object of a static batch got a copy of the whole
+  combined mesh's vertices.
 - **`sceneToGltf()` writes bone weights that sum to 1** (#483), as glTF requires. Weights the Khronos
   validator would refuse are scaled, and a vertex whose weights are all 0 is on its first bone. All
   others are unchanged.

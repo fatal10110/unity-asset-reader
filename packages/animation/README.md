@@ -212,7 +212,9 @@ What the file holds:
   and `TEXCOORD_0`. No materials, tangents, colours or other UV channels.
 - **Statically batched meshes**: static batching combines many objects' meshes into one, whose
   vertices are placed already.
-  - Each object gets only the submeshes its renderer draws.
+  - Each object gets only the submeshes its renderer draws. The vertices are written once: the
+    objects' meshes use the same accessors, each with its own indices. The same goes for any
+    renderers of one mesh whose vertices, bone joints and weights included, are equal.
   - They are on a node of their own with the object's name: a child of the static batch root's node,
     or, without a batch root, another root node of the glTF scene. The object's own node keeps its
     transform and has no mesh.
