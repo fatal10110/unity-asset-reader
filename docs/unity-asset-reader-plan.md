@@ -519,6 +519,15 @@ class field readers it needs are added to core.
   - Uncompressed formats match exactly. A compressed format's levels, faces and slices match
     within the largest channel error that format has at level 0 of a plain Texture2D against the
     editor; no other tolerance.
+- **Golden oracle for the pixels of PVRTC textures below 2 x 2 blocks: Imagination's own decoder**
+  (2026-12-23b), for those textures only: under 16x8 pixels at 2 bpp or 8x8 at 4 bpp, on either
+  side. AssetStudio and UnityPy stay the oracles of every other PVRTC texture.
+  - `scripts/make-pvrtc-goldens.py` fetches `PVRTDecompressPVRTC` of powervr-graphics/Native_SDK
+    (MIT) at `eadb2b7a7a5fc2432ead5ee64c6155e11764370c` (`framework/PVRCore/texture/`), builds it
+    **outside the repo** and records its pixels of generated blocks, and the bytes it consumed, in
+    `fixtures/pvrtc-small-goldens.json` (`fixtures/BUILDING.md` section 33). None of its C++ is
+    committed.
+  - Compared exactly.
 - Goldens generated **once**, committed. The oracle is not a dependency of the package or CI.
 - Typetree comparison normalization (both sides): int64 → decimal string; floats compared by float32
   bit pattern (NaN/-0 safe), not by printed text; byte arrays → hex or hash.
@@ -1082,3 +1091,15 @@ The first three bullets are the owner's decisions; the PR for #392 fixes the res
 - After it, Node.js loads the module again at the next decode. A browser needs `initialize()` again,
   and without it gets the same error as before the first one.
 - R13 updated.
+
+**Revision 2026-12-23b** (#441, owner's decision): for the pixels of PVRTC textures below 2 x 2
+blocks, and only those, the oracle is Imagination's own decoder, `PVRTDecompressPVRTC`.
+
+- Reason: no fixture editor is at hand to build such a texture. AssetStudio's `DecodePVRTC` passes
+  the texture's own size on, which is not a check that its pixels are right.
+- That decoder decodes at least 16x8 pixels at 2 bpp and 8x8 at 4 bpp, and crops. So level 0 of a
+  small texture is now decoded as `decodeLevel` already decoded later levels: at the stored 2 x 2
+  blocks, then cropped. This differs from AssetStudio.
+- Data too short for 2 x 2 blocks is still decoded at the texture's own size, as before.
+- Not checked against an editor: that Unity stores level 0 of such a texture as 2 x 2 blocks.
+- §5 and R12 updated.
