@@ -7,7 +7,8 @@ Shared test data for every reader package. Nothing here is published. It holds t
 - **Goldens:** what an independent tool, the *oracle*, says each fixture contains. UnityPy is the
   oracle for parsing, AssetStudio `c37af7d` for export output, and the Unity editor for the humanoid
   muscle-to-bone conversion and the pixels of texture mip levels, cubemap faces, array slices and
-  3D slices (plan §5). Goldens never come from this library's own output (R12).
+  3D slices, and Imagination's PVRTC decoder for PVRTC textures below 2 x 2 blocks (plan §5).
+  Goldens never come from this library's own output (R12).
 
 This page says what each fixture is and how each golden was made. [`BUILDING.md`](BUILDING.md) says
 how to build the fixtures with Unity.
@@ -56,6 +57,8 @@ Other files here, each described further down or in `BUILDING.md`:
 - `texture-layer-pixel-unity-goldens.json`: the Unity editor's pixels of every level of each
   cubemap face, array slice and 3D depth slice of the `cube-array-3d` textures (plan §5,
   `BUILDING.md` sections 29 and 32).
+- `pvrtc-small-goldens.json`: generated PVRTC blocks of textures below 2 x 2 blocks, and the pixels
+  Imagination's own decoder makes of them (plan §5, `BUILDING.md` section 33).
 - `assetstudio-fixture-cross-checks.json`, `assetstudio-modern-cross-checks.json`: AssetStudio
   reference pixels for plain formats and variant sprites
   ([below](#plain-format-and-half-scale-variant-assetstudio-references)).

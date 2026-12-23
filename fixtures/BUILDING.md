@@ -19,7 +19,7 @@ How to use it:
 2. Jump to the section for the bundle you need (table of contents below).
 3. Run the numbered steps at the top of that section, then use the details further down when a
    step needs explanation.
-4. Sections 12-29 (below) mostly follow the same pattern. Sections 15, 16, 17 and 27 are oracle
+4. Sections 12-29 (below) mostly follow the same pattern. Sections 15, 16, 17, 27 and 33 are oracle
    or experiment sections that build no committed Unity bundle.
 
 ## Contents
@@ -55,6 +55,7 @@ How to use it:
 - [28. The `humanoid` bundles and the humanoid oracle](#28-the-humanoid-bundles-and-the-humanoid-oracle-318) - the humanoid clip and the Unity-sampled bone poses
 - [29. The `mips` bundles and the texture pixel oracle](#29-the-mips-bundles-and-the-texture-pixel-oracle-331) - mipmapped textures and the Unity-decoded pixels of every level
 - [31. The `humanoid2` bundles: two more humanoid rigs](#31-the-humanoid2-bundles-two-more-humanoid-rigs-325) - rotated bind pose, fingers, UpperChest, and a rig without one
+- [33. The small PVRTC oracle](#33-the-small-pvrtc-oracle-441) - Imagination's pixels of PVRTC textures below 2 x 2 blocks, no Unity build
 
 ## Editors
 
@@ -7732,3 +7733,41 @@ revision 2026-11-10a):
    `Cubemap.GetPixels` returns the bottom row twice, on every face. The bytes of that level are
    the same in the 2019.4 and 2020.3 bundles, and 2020.3 and later return the pixels we decode,
    so the test compares that level with the 2020.3 editor's pixels and asserts the defect.
+
+## 33. The small PVRTC oracle (#441)
+
+**What it is for:** the pixels of a PVRTC texture below 2 x 2 blocks, so under 16x8 pixels at 2 bpp
+or 8x8 at 4 bpp on either side (`packages/texture/tests/pvrtc-small.test.ts`). It builds no Unity
+bundle. The oracle is Imagination's own decoder, `PVRTDecompressPVRTC`, for these textures only
+(plan section 5, revision 2026-12-23b).
+
+`scripts/make-pvrtc-goldens.py` writes `fixtures/pvrtc-small-goldens.json`:
+
+1. It fetches powervr-graphics/Native_SDK (MIT) at `eadb2b7a7a5fc2432ead5ee64c6155e11764370c` into
+   `--work`, which must be outside the repository, and checks the sha256 of the two files it uses,
+   `framework/PVRCore/texture/PVRTDecompress.cpp` and `PVRTDecompress.h`. None of that source is
+   committed.
+2. It compiles them with `g++` and a small harness held in the script.
+3. For each size it decodes three inputs. An input is SHAKE-256 output, named by its case, so it
+   holds every modulation and colour mode and no texture anyone made.
+4. It records the input, the pixels, and `bytes`, the size the decoder says it consumed. The
+   harness checks that the bytes after those do not change the pixels.
+
+It needs `git`, `g++` and network access. A rerun writes the same file, byte for byte:
+
+```bash
+python3 scripts/make-pvrtc-goldens.py --work <scratch dir outside the repository>
+```
+
+### Measured (2026-12-23, g++ 13.3.0)
+
+- **How many bytes level 0 has:** never less than 2 x 2 blocks. 1x1 to 16x4 at 2 bpp and 1x1 to 8x4
+  at 4 bpp are 32 bytes each; 32x4 and 8x16 at 2 bpp, and 16x4 and 4x16 at 4 bpp, are 64.
+- **Which pixels:** the decoder decodes `max(width, 16)` (2 bpp) or `max(width, 8)` (4 bpp) by
+  `max(height, 8)` pixels and keeps the first columns and rows. `decodeTexture2D` matches it exactly
+  on every case.
+- **The two decoders agree elsewhere:** on 50 random inputs per size, the WASM decoder's pixels
+  equal Imagination's at 16x8, 16x16 and 32x16 (2 bpp) and at 8x8, 16x8 and 16x16 (4 bpp).
+- **Not checked:** that Unity stores level 0 of such a texture as 2 x 2 blocks. That needs an editor
+  that still compresses PVRTC (section 9). For later levels it does: the section 9 bundle's image
+  data ends where 2 x 2 block levels end.

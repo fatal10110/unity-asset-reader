@@ -486,7 +486,9 @@ const half = await decodeTexture2D(obj.read(), { mip: 1 });
 ```
 
 - The levels follow each other in the image data, largest first, each in whole blocks; PVRTC
-  stores at least 2 x 2 blocks per level and is cropped back.
+  stores at least 2 x 2 blocks per level and is cropped back. This holds for level 0 too, and its
+  pixels match Imagination's own decoder. Whether Unity stores a level 0 that small this way is not
+  checked against an editor; data too short for 2 x 2 blocks is decoded at the texture's own size.
 - `n` must be below the mip count (`m_MipCount`, or before Unity 5.2 the full chain when
   `m_MipMap` is set): a larger or negative one, or a fraction, is a `RangeError`. Data built by
   hand sets `m_MipCount` to decode past level 0.
