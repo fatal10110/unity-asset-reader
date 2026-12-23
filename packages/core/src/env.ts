@@ -150,7 +150,9 @@ export interface LoadOptions {
    * the limit is (#486, #496): files of one bundle or `UnityWebData` container
    * that overlap, type tree strings that together take more than 8 times their
    * string buffer, and objects that share bytes and together take more than 8
-   * times their file.
+   * times their file. `asset.data` throws one for an object that would bring
+   * the values its file's objects hold beyond 4 per byte of their own to more
+   * than 4 per byte of the file (#510).
    *
    * A higher limit lets nested containers add up to more; one bundle still
    * unpacks to at most 2147483647 bytes.

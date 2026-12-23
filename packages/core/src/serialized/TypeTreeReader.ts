@@ -4,7 +4,7 @@
 
 import { CorruptError, UnsupportedError } from "../errors.js";
 import type { ObjectReader } from "./ObjectReader.js";
-import { readCount, type TypeTreeNode } from "./TypeTree.js";
+import { readCount, type SerializedType, type TypeTreeNode } from "./TypeTree.js";
 
 /** `m_MetaFlag` bit: align the stream to 4 bytes after this node's value. */
 const ALIGN_BYTES = 0x4000;
@@ -33,6 +33,46 @@ const VALUES_PER_BYTE = 4;
 
 /** Values any object may hold, however small: a few vectors of empty structs. */
 const SPARE_VALUES = 1024;
+
+/**
+ * How many values the objects of one file may hold together beyond the
+ * {@link VALUES_PER_BYTE} their own bytes pay for, per byte of the file (#510).
+ * Upstream has no limit.
+ *
+ * What an object may hold on top of its bytes, one value per type tree node and
+ * {@link SPARE_VALUES}, is small for one object, but a file can have many of
+ * them share one large type tree and take no bytes. No fixture object holds any
+ * value beyond what its bytes pay for.
+ */
+const UNPAID_VALUES_PER_FILE_BYTE = 4;
+
+/** The values the objects of one file hold beyond what their bytes pay for. */
+interface UnpaidValues {
+  /** Size of the file in bytes. */
+  fileSize: number;
+  /** How many more its objects may hold. */
+  left: number;
+  /**
+   * How many each object read so far holds, by path id, which `load()` refuses
+   * twice in a file; objects without any are not in it.
+   */
+  held: Map<bigint, number>;
+}
+
+/**
+ * The {@link UnpaidValues} of each file, by its `SerializedFile.refTypes`: the
+ * one object that every reader of a file has and no other file shares.
+ */
+const unpaidValues = new WeakMap<SerializedType[], UnpaidValues>();
+
+/**
+ * Limit what the objects of a file hold together to what `fileSize` allows.
+ * Internal: `readSerializedFile` calls it with the `refTypes` it returns.
+ */
+export function limitUnpaidValues(refTypes: SerializedType[], fileSize: number): void {
+  const left = fileSize * UNPAID_VALUES_PER_FILE_BYTE;
+  unpaidValues.set(refTypes, { fileSize, left, held: new Map() });
+}
 
 /**
  * One value read by {@link readTypeTree}, by node type:
@@ -78,6 +118,8 @@ interface Walk {
   depth: number;
   /** How many more values may be read before the data is refused, see {@link spend}. */
   valuesLeft: number;
+  /** Set when what its file may still hold, not the object's own size, is what limits the walk. */
+  file: UnpaidValues | undefined;
 }
 
 /** A walk over `reader` from its start, with the limits its size and tree allow. */
@@ -88,17 +130,54 @@ function startWalk(reader: ObjectReader, nodes: TypeTreeNode[], script?: string)
     script,
     depth: 0,
     valuesLeft: reader.byteSize * VALUES_PER_BYTE + nodes.length + SPARE_VALUES,
+    file: undefined,
+  };
+}
+
+/**
+ * Lower a new walk's limit to what the object's file may still hold.
+ *
+ * @returns what to call once the object is read, to count what it holds. An
+ *   object read again counts once, with the most it held; one that cannot be
+ *   read holds nothing
+ */
+function limitByFile(walk: Walk): () => void {
+  const { reader } = walk;
+  const file = unpaidValues.get(reader.refTypes);
+  // A `SerializedFile` built by hand has no entry.
+  if (file === undefined) return () => {};
+  const paid = reader.byteSize * VALUES_PER_BYTE;
+  const held = file.held.get(reader.pathId) ?? 0;
+  const allowed = paid + held + file.left;
+  if (allowed < walk.valuesLeft) {
+    walk.valuesLeft = allowed;
+    walk.file = file;
+  }
+  const start = walk.valuesLeft;
+  return () => {
+    const unpaid = start - walk.valuesLeft - paid;
+    if (unpaid <= held) return;
+    file.left -= unpaid - held;
+    file.held.set(reader.pathId, unpaid);
   };
 }
 
 /**
  * Count one value, or one node skipped, against the walk's limit.
  *
- * @throws {CorruptError} when the object holds more values than its size allows
+ * @throws {CorruptError} when the object holds more values than its size
+ *   allows, or than the other objects of its file leave
  */
 function spend(walk: Walk, node: TypeTreeNode): void {
   if (walk.valuesLeft-- > 0) return;
-  const { reader } = walk;
+  const { reader, file } = walk;
+  if (file !== undefined) {
+    throw new CorruptError(
+      `the objects of a ${file.fileSize}-byte file hold more than ` +
+        `${file.fileSize * UNPAID_VALUES_PER_FILE_BYTE} values beyond what their own bytes allow, ` +
+        `at object ${reader.pathId}, "${node.name}", offset ${reader.position}`,
+    );
+  }
   throw new CorruptError(
     `object ${reader.pathId} holds more values than its ${reader.byteSize} bytes allow, ` +
       `at "${node.name}", offset ${reader.position}`,
@@ -181,7 +260,9 @@ export function typeTreeOf(
  *   more or fewer bytes than the object's `byteSize`; also when values nest more
  *   than 256 deep, when a version 1 registry entry takes no bytes, or when the
  *   object holds far more values than its size allows (4 per byte, plus one per
- *   type tree node, plus 1024). For a supplied tree, the message names its script
+ *   type tree node, plus 1024), or when the objects of its file read so far
+ *   hold more than 4 values per byte of the file on top of the 4 per byte of
+ *   their own. For a supplied tree, the message names its script
  */
 export function readTypeTree(reader: ObjectReader): TypeTreeObject {
   const found = typeTreeOf(reader);
@@ -194,6 +275,7 @@ export function readTypeTree(reader: ObjectReader): TypeTreeObject {
   }
 
   const walk = startWalk(reader, found.nodes, found.script);
+  const countUnpaid = limitByFile(walk);
   try {
     reader.position = 0;
     // The root's own align flag is not applied, as upstream reads its children only.
@@ -205,6 +287,7 @@ export function readTypeTree(reader: ObjectReader): TypeTreeObject {
           `bytes but expected ${reader.byteSize} bytes`,
       );
     }
+    countUnpaid();
     return value;
   } catch (error) {
     // A wrong supplied tree must not pass for corrupt data: say whose it was.
@@ -228,7 +311,7 @@ export function readTypeTree(reader: ObjectReader): TypeTreeObject {
  *   object, or its type tree has no top-level `m_Name` string, and then
  *   nothing is read
  * @throws {CorruptError} as {@link readTypeTree} does, for the fields before
- *   `m_Name` and `m_Name` itself
+ *   `m_Name` and `m_Name` itself, but for the limit on the objects of a file
  */
 export function readTypeTreeName(reader: ObjectReader): string | undefined {
   const nodes = typeTreeOf(reader)?.nodes;
@@ -243,6 +326,7 @@ export function readTypeTreeName(reader: ObjectReader): string | undefined {
   }
   if (at < 0) return undefined;
 
+  // Not limited by the file: the name is all that is kept of the walk.
   const walk = startWalk(reader, nodes);
   reader.position = 0;
   // The fields before it as `readClass` reads them; only their bytes matter.
