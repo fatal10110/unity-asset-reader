@@ -19,6 +19,7 @@ import {
 import { readWebFile } from "./bundle/WebFile.js";
 import { resolvePPtr, type PPtr, type PPtrResolution } from "./classes/PPtr.js";
 import { readLimitOption, spend, type Budget } from "./codec/budget.js";
+import { unshared } from "./codec/inflate.js";
 import {
   CorruptError,
   ResourceNotFoundError,
@@ -538,8 +539,8 @@ export function sourceOf(env: Env, object: ObjectReader): string | undefined {
  * An input named like a resource file (`.resS`, `.resource`) is opened only
  * when Unity's own signature says it is a container, like a node.
  *
- * Nothing is decompressed lazily and nothing is copied: the returned bytes are
- * views into the decompressed blocks.
+ * Nothing is decompressed lazily and nothing is copied, except input in shared
+ * memory: the returned bytes are views into the decompressed blocks.
  *
  * To fetch the files or read them out of a `Blob` first, use `open()`, which
  * then calls this. A gzip-wrapped file is refused: inflating it is async (the
@@ -552,9 +553,10 @@ export function sourceOf(env: Env, object: ObjectReader): string | undefined {
  *
  * @param inputs one file or several, each as bytes or `{ name?, data }` ({@link LoadSource});
  *   an `ArrayBuffer`, or a `Uint8Array` from another realm, is wrapped, never
- *   copied. Files without a name are called `"input <index>"`, which is fine
- *   for a bundle but not for a loose file whose name is looked up (see
- *   {@link LoadInput.name}).
+ *   copied. A `Uint8Array` over a `SharedArrayBuffer` is copied once, because
+ *   browsers do not decode text in shared memory. Files without a name are
+ *   called `"input <index>"`, which is fine for a bundle but not for a loose
+ *   file whose name is looked up (see {@link LoadInput.name}).
  * @param options a fallback editor version for files that record none, type
  *   trees for the MonoBehaviours of files built without them, a limit on what
  *   one input may unpack to, and what to do with a file that cannot be read
@@ -760,7 +762,7 @@ export function toInput(
     // same bytes (R7), so that every later `instanceof` holds.
     const { buffer, byteOffset, byteLength } = data;
     const own = data instanceof Uint8Array ? data : new Uint8Array(buffer, byteOffset, byteLength);
-    return { name, data: own, unpackedBytes };
+    return { name, data: unshared(own), unpackedBytes };
   }
   // The tag, not `instanceof`: an ArrayBuffer from another realm (a Node `vm`
   // context, an iframe) is one too.

@@ -78,6 +78,15 @@ versioning policy below explains when they ship in a minor version.
     synchronous, so an abort takes effect before it, not during it.
   - `onProgress` is called with the bytes fetched and with the storage blocks unpacked
     (`OpenProgress`). What it throws ends the call.
+- **`open()` and `load()` edge cases** (#488).
+  - Input in shared memory (a `Uint8Array` over a `SharedArrayBuffer`) is copied once when it comes
+    in, by `gunzip()` and `unzlib()` too. Browsers refused it with a `TypeError`, or with a
+    `CorruptError` for an intact gzip file.
+  - `signal`: a response that arrives after the abort is cancelled also when its status is not OK.
+  - Under Jest, whose tests run in another realm than `fetch`, `open()` names the URL of a failed
+    download, and a `CorruptError` for gzip gives the platform's reason.
+  - Documented: `total` in `onProgress` can be the compressed size for a compressed download from
+    another origin.
 - **`GltfWriter` writes textures and materials** (#402): `addTexture()` embeds a PNG file and
   `addMaterial()` takes a `GltfMaterial`, which a `GltfPrimitive`'s `material` refers to. Both are
   [internal exports](packages/core/README.md#internal-exports), for the feature packages.
@@ -745,6 +754,8 @@ First release. Peer: `unity-asset-reader@^1`; depends on `texture2ddecoder-wasm@
   and the limit (#384), instead of Node's error without the name. Every other error names its file
   too.
 - **A folder with more than about 120,000 files no longer overflows the stack** (#384).
+- **Under Jest, errors keep Node's `code` and `path`** (#488). Its tests run in another realm than
+  Node's own errors, so `loadPath()` and `readPath()` replaced those with a plain `Error`.
 - Needs `unity-asset-reader` 2.1.0 (`onError`, `isResourceFileName()`, `unpackedBytes`).
 - **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
   resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS

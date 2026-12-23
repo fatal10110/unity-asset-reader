@@ -11,10 +11,11 @@
  * zlib - and rejects a truncated stream or a damaged one, so a rejection is all
  * there is to turn into a {@link CorruptError} (R9). Bytes after the end of a
  * zlib stream are the platform's call: newer runtimes reject them, Node 20 and
- * 22.12 drop them and return the stream's own bytes.
+ * 22.12 drop them and return the stream's own bytes. After a gzip stream those
+ * two drop only zeros.
  */
 
-import { CorruptError, UnsupportedError } from "../errors.js";
+import { CorruptError, UnsupportedError, isError } from "../errors.js";
 import { spend, type Budget } from "./budget.js";
 
 // The package compiles with `lib: ["ES2020"]` and no DOM types (R4), so the
@@ -45,7 +46,8 @@ declare const DecompressionStream: new (
  * @returns the decompressed bytes
  * @throws {CorruptError} (as a rejection) for bad magic, truncated input, a
  *   damaged deflate stream, a CRC32 or length trailer that disagrees with the
- *   output, or bytes after the end of the stream; never partial output
+ *   output, or bytes after the end of the stream; never partial output. Zero
+ *   padding there is refused too, except by Node 20 and Node 22.12, which drop it
  */
 export function gunzip(data: Uint8Array): Promise<Uint8Array> {
   return inflate(data, "gzip", "gzip");
@@ -98,6 +100,8 @@ async function inflate(
   budget?: Budget,
   call?: { readonly over: boolean },
 ): Promise<Uint8Array> {
+  // The stream refuses shared memory, which would read as corrupt input.
+  data = unshared(data);
   // Outside the `try`: a platform without the stream is not corrupt input.
   const stream = new DecompressionStream(format);
   const reader = stream.readable.getReader();
@@ -146,9 +150,19 @@ export function concat(chunks: readonly Uint8Array[], size: number): Uint8Array 
   return out;
 }
 
+/**
+ * `data`, or a copy of it when it is in shared memory: browsers' `TextDecoder`
+ * and `DecompressionStream` refuse bytes there. The tag, not `instanceof`: pages
+ * that are not cross-origin isolated have no global `SharedArrayBuffer`.
+ */
+export function unshared(data: Uint8Array): Uint8Array {
+  const shared = Object.prototype.toString.call(data.buffer) === "[object SharedArrayBuffer]";
+  return shared ? new Uint8Array(data) : data;
+}
+
 /** What went wrong: Node's zlib errors carry only a `code` (`Z_DATA_ERROR`). */
 function reason(cause: unknown): string {
-  if (!(cause instanceof Error)) return String(cause);
+  if (!isError(cause)) return String(cause);
   const code = (cause as { code?: unknown }).code;
   if (cause.message) return cause.message;
   return typeof code === "string" ? code : cause.name;

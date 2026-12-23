@@ -5,6 +5,7 @@
 import { constants } from "node:buffer";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { types } from "node:util";
 import { gunzipSync } from "node:zlib";
 import {
   CorruptError,
@@ -95,11 +96,13 @@ type Report = (failure: Failure) => void;
  * first one serves both. Load each build with its own call to keep them apart.
  *
  * **gzip.** A gzip-wrapped file (a web server's `.gz`) is inflated first,
- * again while the result is gzip too, and keeps its name, as core's `open()`
- * does it: a wrapped bundle's files carry their own names, a wrapped leaf the
+ * again while the result is gzip too, and keeps its name, as with core's
+ * `open()`: a wrapped bundle's files carry their own names, a wrapped leaf the
  * `.gz` one. `load()` refuses gzip because the platform inflate it has is
- * async; this uses `node:zlib`'s sync one instead. A `.resS` or `.resource` file
- * is raw asset data, so it is never inflated, whatever its first bytes are.
+ * async; this uses `node:zlib`'s sync one instead. That one also reads a file
+ * with zero padding after the gzip stream, which `open()` refuses on most
+ * platforms (see core's `gunzip()`). A `.resS` or `.resource` file is raw asset
+ * data, so it is never inflated, whatever its first bytes are.
  * Each layer counts against `options.maxDecompressedBytes`, together with what
  * `load()` unpacks from the same file, as in `open()`.
  *
@@ -401,6 +404,11 @@ function attempt<T>(path: string, report: Report | undefined, read: () => T): T 
   }
 }
 
+/** Whether `value` is an error, Node's own under Jest included: they are of another realm there. */
+function isError(value: unknown): value is Error {
+  return value instanceof Error || types.isNativeError(value);
+}
+
 /** The errors {@link withPath} returned: their messages name the file. */
 const named = new WeakSet<Error>();
 
@@ -411,7 +419,7 @@ const named = new WeakSet<Error>();
  * file fails. The message itself does not tell: a short path can occur in any.
  */
 function withPath(path: string, cause: unknown): Error {
-  const error = cause instanceof Error ? cause : new Error(String(cause));
+  const error = isError(cause) ? cause : new Error(String(cause));
   if (!named.has(error) && (error as NodeJS.ErrnoException).path === undefined) {
     error.message = `${path}: ${error.message}`;
   }
@@ -442,8 +450,9 @@ function readFile(path: string): Uint8Array {
 
 /**
  * Inflate `data` for as long as it is gzip-wrapped: what core's `open()` does
- * before its `load()`, which refuses gzip, but sync (`node:zlib`). A resource
- * file's bytes are its own, whatever they start with.
+ * before its `load()`, which refuses gzip, but sync (`node:zlib`). That ignores
+ * zero padding after the stream, which `open()` refuses on most platforms. A
+ * resource file's bytes are its own, whatever they start with.
  *
  * @param path the file, whose name tells a resource file; the caller adds it to the errors
  * @param limit the most bytes all the wrappers together may inflate to
@@ -472,7 +481,7 @@ function unwrapGzip(
       const code = (cause as NodeJS.ErrnoException).code;
       // Past MAX_LENGTH under a higher limit, it is Node that cannot hold it.
       if (code !== "ERR_BUFFER_TOO_LARGE" || left > constants.MAX_LENGTH) {
-        const reason = cause instanceof Error ? cause.message : String(cause);
+        const reason = isError(cause) ? cause.message : String(cause);
         throw new CorruptError(`gzip stream of ${data.length} bytes failed to inflate: ${reason}`);
       }
     }
