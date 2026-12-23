@@ -528,6 +528,10 @@ WASM.
   `decodeTexture3D` need `initTexture()` only for block-compressed and Crunch formats.
   `decodeImage` and `images` load the WASM at the first texture that needs it, so a browser that
   reads only plain textures does not have to host it. Calling `initTexture()` first still works.
+- **PVRTC textures below 2 x 2 blocks (16x8 pixels at 2 bpp, 8x8 at 4 bpp) decode to the right
+  pixels** (#441). They are now read as at least 2 x 2 blocks and cropped, as later mip levels
+  already were; the pixels match Imagination's own decoder, and differ from AssetStudio's. Image
+  data too short for 2 x 2 blocks still decodes as before.
 - **`images(env, { onError })` takes a function** (#427), called with the `where` and the `error`
   of each image left out. The default is still `"throw"`.
 - **`images()` decodes an atlas once for the sprites that share it** (#389), and merges its alpha

@@ -58,7 +58,9 @@ export interface DecodeTexture2DOptions {
    * 5.2 the full chain down to 1x1 when `m_MipMap` is set, and 1 without
    * either (so input built by hand sets `m_MipCount` to decode past level 0).
    * The levels are stored largest first, each at its own size: whole blocks
-   * for a block format, and for PVRTC at least 2 x 2 blocks.
+   * for a block format, and for PVRTC at least 2 x 2 blocks. Level 0 of a
+   * PVRTC texture below that is decoded at its own size when `imageData` is
+   * too short for 2 x 2 blocks.
    */
   mip?: number;
 }
@@ -420,7 +422,7 @@ export async function decodeTexture2D(
   const layout =
     mip > 0 ? undefined : switchLayout(platform, texture.m_PlatformBlob, format, width, height);
   let image: RgbaImage;
-  if (mip > 0) {
+  if (mip > 0 || storedPadded(format, data, width, height)) {
     image = await decodeLevel(texture, format, data, width, height, mip);
   } else if (layout === undefined) {
     image = await decodeLinear(texture, crunch, format, data, width, height);
@@ -444,7 +446,7 @@ export async function decodeTexture2D(
 /**
  * The first level of `data`, stored linear, to RGBA8 with the rows as
  * stored: `convertPlain`, or the WASM decoder and the BGRA -> RGBA swap.
- * `decodeLevel` passes a later level as `data`, never Crunch.
+ * `decodeLevel` passes one level as `data`, never Crunch.
  */
 async function decodeLinear(
   texture: Texture2DInput,
@@ -487,7 +489,22 @@ async function decodeLinear(
 }
 
 /**
- * Level `mip` (> 0) of linear `data`, with the rows as stored: the levels
+ * Whether level 0 is PVRTC below 2 x 2 blocks and `data` holds the 2 x 2 blocks
+ * it is stored as, so `decodeLevel` reads it as it reads a later level (#441).
+ * Data too short for that is decoded at the texture's own size, as upstream does.
+ */
+function storedPadded(format: number, data: Uint8Array, width: number, height: number): boolean {
+  if (!isPvrtc(BLOCK.get(format))) return false;
+  const level = levelLayout(format, width, height, 0);
+  return (level.storedWidth > width || level.storedHeight > height) && data.length >= level.bytes;
+}
+
+function isPvrtc(codec: BlockCodec | undefined): boolean {
+  return codec === PVRTC_2BPP || codec === PVRTC_4BPP;
+}
+
+/**
+ * Level `mip` of linear `data`, never Crunch, with the rows as stored: the levels
  * before it are skipped, each at its own stored size, and a level stored
  * larger than it is (PVRTC) is decoded at that size and cropped.
  */
@@ -548,7 +565,7 @@ export function levelLayout(format: number, width: number, height: number, n: nu
     if (bpp === undefined) throw noDecoder(format);
     return { width: w, height: h, storedWidth: w, storedHeight: h, bytes: w * h * bpp };
   }
-  const pvrtc = codec === PVRTC_2BPP || codec === PVRTC_4BPP;
+  const pvrtc = isPvrtc(codec);
   const storedWidth = pvrtc ? Math.max(w, 2 * codec.blockWidth) : w;
   const storedHeight = pvrtc ? Math.max(h, 2 * codec.blockHeight) : h;
   const bytes =
