@@ -1040,6 +1040,10 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 
 ### 2.0.1 - Unreleased
 
+- **Dense key times and the clip's end past 2^24 frames are AssetStudio's**, in `clipCurves()` and
+  `sceneToGltf()`. A frame number was divided by the sample rate in one step. AssetStudio's C# makes
+  the `int` a float32 first, which rounds it from 16,777,217 on: a clip of 16,777,221 frames at 24
+  per second now ends at 699050.8125 s, not 699050.875 s. Shorter clips are unchanged.
 - **`sceneToGltf()` writes a legacy clip's compressed rotation curves** (#484), unpacked as
   AssetStudio's FBX export unpacks them, as `LINEAR` rotation channels. Before, they were left out
   without an error. `clipCurves()` still leaves them out, as AssetStudio's `.anim` does.
