@@ -6,6 +6,7 @@ import {
   decodeTexture2D,
   decodeTexture2DArray,
   decodeTexture3D,
+  disposeTexture,
   initTexture,
   type RgbaImage,
 } from "unity-asset-reader-texture";
@@ -32,3 +33,4 @@ for (const obj of env.objects) {
   if (obj.type === ClassID.Texture3D) layers = await decodeTexture3D(obj.read(), {});
   for (const { data, width, height } of layers) show(data, width, height);
 }
+disposeTexture();

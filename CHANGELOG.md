@@ -549,6 +549,12 @@ WASM.
   names both, at every mip level. It used to decode to a scrambled image.
 - **Damaged Crunch data throws a `CorruptError`** (#480), with `texture2ddecoder-wasm` 1.3.0 or
   later; it could reject with a `RuntimeError` and make later textures decode wrongly.
+- **`disposeTexture()` releases the WASM decoder and its memory** (#475). It calls the decoder's
+  `dispose()`, so this version needs `texture2ddecoder-wasm` 1.3.0 or later. Afterwards
+  `decodeImage` and `images` load the decoder again, and the low-level functions need
+  `initTexture()` again.
+- **A `decodeImage` or `images` with the right `wasmPath` no longer fails with another call's load**
+  (#475). When the load it waits for fails, it tries with its own `wasmPath`.
 - **The plain formats (RGBA32, RGB565, RHalf, ...) decode without the WASM decoder** (#389).
   `decodeTexture2D`, `decodeSprite`, `decodeCubemap`, `decodeTexture2DArray` and
   `decodeTexture3D` need `initTexture()` only for block-compressed and Crunch formats.
