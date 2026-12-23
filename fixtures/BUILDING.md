@@ -7772,3 +7772,27 @@ python3 scripts/make-pvrtc-goldens.py --work <scratch dir outside the repository
 - **Not checked:** that Unity stores level 0 of such a texture as 2 x 2 blocks. That needs an editor
   that still compresses PVRTC (section 9). For later levels it does: the section 9 bundle's image
   data ends where 2 x 2 block levels end.
+
+## 34. The BC6H block oracle (#490)
+
+**What it is for:** the pixels of BC6H blocks of every mode
+(`packages/decoder/tests/bc6h-endpoints.test.ts`). It builds no Unity bundle. The oracle is Pillow's
+"bcn" decoder, for unsigned BC6H blocks only (plan section 5, revision 2026-12-23e).
+
+`scripts/make-bc6h-goldens.py` writes `fixtures/bc6h-block-goldens.json`: 16 blocks for each of the
+14 modes, and Pillow's RGB pixels of them. A block is SHAKE-256 output, named by its case, with the
+mode bits set. The first four of each mode also have the first endpoint's red at half the range - 1,
+half, half + 1 and the maximum.
+
+It needs Pillow 13.0.0 and refuses another version. A rerun writes the same file, byte for byte:
+
+```bash
+python scripts/make-bc6h-goldens.py
+```
+
+### Measured (2026-12-23, Pillow 13.0.0)
+
+- **With the fix:** no channel is more than 1 apart from Pillow's.
+- **Without it:** modes 1, 18, 22, 26 and 30 fail.
+- **The rest of the decoder is the submodule's:** with its endpoint test put back, the decoder in
+  `wasm_bindings.cpp` gave the submodule's pixels on 3,000,000 random blocks, bit for bit.
