@@ -302,3 +302,99 @@ test("an object that runs past the end is still named, not counted as overlap", 
     /object 1 data at \d+ of 4294967295 bytes ends at \d+, past the end/,
   );
 });
+
+/**
+ * A SerializedFile (format 17) with one type and `count` objects of it, all on the same `size`
+ * bytes. The type has `fields` direct children: `size` of one byte, then empty ones.
+ */
+function emptyObjects(fields: number, count: number, size = 0): Uint8Array {
+  const nodes = Buffer.alloc(24 * (fields + 1));
+  const strings = [...cstr("Base"), ...cstr("UInt8")];
+  for (let i = 1; i <= fields; i++) {
+    nodes[24 * i + 2] = 1; // level
+    nodes.writeUInt32LE(i <= size ? 5 : 0, 24 * i + 4); // type "UInt8" or "Base"
+    nodes.writeUInt32LE(strings.length, 24 * i + 8); // name
+    strings.push(...cstr(`f${i.toString(36)}`));
+  }
+  const table = Buffer.alloc(20 * count);
+  for (let i = 0; i < count; i++) {
+    table.writeUInt32LE(i + 1, 20 * i); // path id, 8 bytes
+    table.writeUInt32LE(size, 20 * i + 12); // at offset 0, then type index 0
+  }
+  const front = [
+    ...cstr("2017.4.1f1"),
+    ...le32(5), // target platform
+    1, // type trees
+    ...le32(1), // one type: a class without a reader, not stripped, no script, its hash
+    ...le32(1000),
+    ...[0, 0xff, 0xff],
+    ...new Array<number>(16).fill(0),
+    ...le32(fields + 1),
+    ...le32(strings.length),
+  ];
+  const meta = Buffer.concat([
+    Uint8Array.from(front),
+    nodes,
+    Uint8Array.from([...strings, ...le32(count)]),
+    // The table is 4-aligned in the file, whose header is 20 bytes.
+    new Uint8Array(-(front.length + strings.length) & 3),
+    table,
+    new Uint8Array(9), // no scripts or externals, no user information
+  ]);
+  const start = 20 + meta.length;
+  return new Uint8Array(
+    Buffer.concat([
+      Uint8Array.from([meta.length, start + size, 17, start].flatMap(be32)),
+      new Uint8Array(4),
+      meta,
+      new Uint8Array(size),
+    ]),
+  );
+}
+
+const OVER_FILE =
+  /level0: .*the objects of a \d+-byte file hold more than \d+ values beyond .* at object \d+, "f/;
+
+test("10,000 empty objects that share a type tree of 6,000 nodes are corrupt", () => {
+  // Their 60 million values ended a process with a heap of 1 GB.
+  const data = emptyObjects(5_999, 10_000);
+  const assets = [...load({ name: "level0", data }).assets()];
+  // One value per node, the root aside; each object alone is within its own limit.
+  const readable = Math.floor((data.length * 4) / 5_999);
+  assert.ok(readable < 300);
+  const values = assets.slice(0, readable).map((asset) => asset.data as object);
+  assert.ok(values.every((value) => Object.keys(value).length === 5_999));
+  for (const asset of assets.slice(readable)) {
+    assert.throws(
+      () => asset.data,
+      (e: unknown) => e instanceof CorruptError && OVER_FILE.test(e.message),
+    );
+  }
+});
+
+test("an object counts once towards the limit of its file, however often it is read", () => {
+  const data = emptyObjects(1_000, 200);
+  const assets = [...load({ name: "level0", data }).assets()];
+  const readable = Math.floor((data.length * 4) / 1_000);
+  assert.ok(readable < assets.length);
+  for (let i = 0; i < 2 * readable; i++) {
+    assert.equal(assets[0]!.name, "");
+    assert.equal(Object.keys(assets[0]!.data as object).length, 1_000);
+    assets[0]!.release();
+  }
+  for (const asset of assets.slice(0, readable)) assert.ok(asset.data);
+  assert.throws(() => assets[readable]!.data, OVER_FILE);
+  // What was read stays readable, and another load of the file starts anew.
+  assets[1]!.release();
+  assert.ok(assets[1]!.data);
+  assert.ok([...load({ name: "level0", data }).assets()][readable]!.data);
+});
+
+test("values that the bytes of an object pay for do not count towards the limit of its file", () => {
+  // 1,000 values in 250 bytes, 4 per byte, and 200,000 in all, over the 4 per byte of the file.
+  const data = emptyObjects(1_000, 200, 250);
+  assert.ok(data.length * 4 < 200_000);
+  for (const asset of load({ name: "level0", data }).assets()) {
+    assert.equal(Object.keys(asset.data as object).length, 1_000);
+  }
+});
