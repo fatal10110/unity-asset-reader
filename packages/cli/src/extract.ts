@@ -36,7 +36,14 @@ import {
 
 import type { Io } from "./main.js";
 import { clipPlayersBelow, sceneGlb } from "./scene.js";
-import { describeError, fileIndexer, jsonReplacer, UsageError, where } from "./util.js";
+import {
+  describeError,
+  escapeControls,
+  fileIndexer,
+  jsonReplacer,
+  UsageError,
+  where,
+} from "./util.js";
 
 /** The mesh file format `extract` writes: Wavefront OBJ or binary glTF. */
 export type MeshFormat = "obj" | "glb";
@@ -184,6 +191,8 @@ const strictUtf8 = new TextDecoder("utf-8", { fatal: true });
  * @throws when the manifest cannot be written
  */
 export async function extract(env: Env, options: ExtractOptions, io: Io): Promise<number> {
+  // Names, and errors that quote them, can hold control characters.
+  const report = (line: string): void => io.err(`${escapeControls(line)}\n`);
   const tally: Record<Status, number> = { written: 0, skipped: 0, unsupported: 0, failed: 0 };
   const jobs = [...listJobs(env, options)];
   if (options.scene) {
@@ -193,7 +202,7 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
       // No GameObject to name: a Transform is damaged, so the roots are not known.
       const status = errorStatus(error);
       tally[status]++;
-      io.err(`${status}: scenes: ${describeError(error)}\n`);
+      report(`${status}: scenes: ${describeError(error)}`);
     }
   }
   if (options.spine) for (const job of spineJobs(env)) jobs.push(job);
@@ -215,7 +224,7 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
       const result = await job.export();
       if ("skip" in result) {
         status = "skipped";
-        io.err(`skipped: ${what}: ${result.skip}\n`);
+        report(`skipped: ${what}: ${result.skip}`);
       } else {
         const file = job.file
           ? fitted(...splitExtension(job.file), reader)
@@ -229,7 +238,7 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
       }
     } catch (error) {
       status = errorStatus(error);
-      io.err(`${status}: ${what}: ${describeError(error)}\n`);
+      report(`${status}: ${what}: ${describeError(error)}`);
     }
     tally[status]++;
     if (options.manifest === undefined) continue;
@@ -239,7 +248,7 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
     } catch (error) {
       // As in `ls`: reported, and the entry kept.
       const why = errorStatus(error);
-      io.err(`${why}: ${job.type} path (${where(reader)}): ${describeError(error)}\n`);
+      report(`${why}: ${job.type} path (${where(reader)}): ${describeError(error)}`);
       if (why === "failed") pathsRead = false;
     }
     manifest.push({
@@ -254,9 +263,9 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
     });
   }
 
-  io.err(
+  report(
     `extract: ${tally.written} written, ${tally.skipped} skipped, ` +
-      `${tally.unsupported} unsupported, ${tally.failed} failed (${options.output})\n`,
+      `${tally.unsupported} unsupported, ${tally.failed} failed (${options.output})`,
   );
   if (options.manifest !== undefined) {
     mkdirSync(dirname(options.manifest), { recursive: true });

@@ -1238,6 +1238,8 @@ Needs `unity-asset-reader-node` 2.1.0 (`readPath()`), `unity-asset-reader` 2.1.0
   when the disk filled up partway.
 - **The tables of `ls` and `diff` escape control characters** (#491): a name with a line break takes
   one row, and terminal sequences are not sent to the terminal. `--json` is unchanged.
+- **The reports of `ls`, `extract` and `--skip-errors`, and `info`, escape control characters too**
+  (#505), so each report is one line.
 
 ### 1.0.0 - 2026-11-26
 
