@@ -4,6 +4,7 @@ import { CorruptError, UnsupportedError } from "../errors.js";
 import { BinaryReader } from "../io/BinaryReader.js";
 import type { StreamFile } from "./BundleFile.js";
 import { SIGNATURE_MAX_LENGTH } from "./detect.js";
+import { refuseOverlap } from "./overlap.js";
 
 /**
  * The one signature Unity's web player writes; the version is part of it.
@@ -35,8 +36,8 @@ export interface WebFile {
  * @param data whole file bytes; kept by reference, never copied (R7)
  * @returns the signature and every file, in header order
  * @throws {UnsupportedError} when the signature is not exactly `"UnityWebData1.0"`
- * @throws {CorruptError} when the header is truncated or an entry points
- *   outside the file
+ * @throws {CorruptError} when the header is truncated, an entry points
+ *   outside the file, or two entries that are not empty overlap
  */
 export function readWebFile(data: Uint8Array): WebFile {
   // The only Unity container that is little-endian throughout; the bundle
@@ -71,6 +72,7 @@ export function readWebFile(data: Uint8Array): WebFile {
     const path = reader.readString(pathLength);
     files.push({ path, data: cut(data, path, offset, length), flags: 0 });
   }
+  refuseOverlap("web file", files, data);
   return { signature, files };
 }
 

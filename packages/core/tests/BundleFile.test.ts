@@ -581,13 +581,13 @@ test("stitches a file that spans two blocks", () => {
     buildBundle({
       blocks: [{ data: first }, { data: second }],
       nodes: [
-        { path: "CAB-split", offset: 0, size: 64, flags: NodeFlags.SerializedFile },
-        { path: "CAB-split.resS", offset: 48, size: 16 },
+        { path: "CAB-split", offset: 0, size: 56, flags: NodeFlags.SerializedFile },
+        { path: "CAB-split.resS", offset: 56, size: 8 },
       ],
     }),
   ).files;
-  assert.deepEqual(files[0]!.data, Uint8Array.from([...first, ...second]));
-  assert.deepEqual(files[1]!.data, second);
+  assert.deepEqual(files[0]!.data, Uint8Array.from([...first, ...second.subarray(0, 8)]));
+  assert.deepEqual(files[1]!.data, second.subarray(8));
 });
 
 // --- the legacy layout, hand-written ----------------------------------------

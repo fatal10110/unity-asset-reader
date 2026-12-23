@@ -137,6 +137,8 @@ function at<T>(list: T[], i: number, what: string): T {
  * @param clip the clip's fields
  * @param tos each path hash's path ({@link findTOS})
  * @param attributeName names a custom binding's attribute
+ * @param written which bindings' curves to decode; the others are stepped over
+ *   and not named. All by default.
  * @throws {CorruptError} when the streamed words do not hold whole frames, the
  *   dense samples or the constants end before their curves do, or, where
  *   upstream throws too: a curve without a binding, a streamed curve without an
@@ -149,6 +151,7 @@ export function convertMuscleClip(
   clip: AnimationClip,
   tos: Map<number, string>,
   attributeName: AttributeNamer,
+  written: (binding: GenericBinding) => boolean = () => true,
 ): Curves {
   const translations = new Map<string, CurveKey<Vector3>[]>();
   const rotations = new Map<string, CurveKey<Quaternion>[]>();
@@ -281,6 +284,10 @@ export function convertMuscleClip(
     for (let curveIndex = 0; curveIndex < keys.length; ) {
       const curve = keys[curveIndex]!;
       const binding = findBinding(curve.index);
+      if (!written(binding)) {
+        curveIndex = nextCurve(frame, curveIndex);
+        continue;
+      }
       const path = curvePath(binding.path);
       if (binding.typeID === CLASS_TRANSFORM) {
         const previous = latest.get(curve.index);
@@ -337,6 +344,10 @@ export function convertMuscleClip(
     const frameOffset = frameIndex * dense.m_CurveCount;
     for (let curveIndex = 0; curveIndex < dense.m_CurveCount; ) {
       const binding = findBinding(streamCount + curveIndex);
+      if (!written(binding)) {
+        curveIndex++;
+        continue;
+      }
       const path = curvePath(binding.path);
       const framePosition = frameOffset + curveIndex;
       if (binding.typeID === CLASS_TRANSFORM) {
@@ -362,6 +373,10 @@ export function convertMuscleClip(
   for (const time of [0, lastFrame]) {
     for (let curveIndex = 0; curveIndex < constant.data.length; ) {
       const binding = findBinding(streamCount + dense.m_CurveCount + curveIndex);
+      if (!written(binding)) {
+        curveIndex++;
+        continue;
+      }
       const path = curvePath(binding.path);
       if (binding.typeID === CLASS_TRANSFORM) {
         checkSpan(binding, curveIndex, constant.data.length, "m_ConstantClip.data");

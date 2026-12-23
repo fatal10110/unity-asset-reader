@@ -14,6 +14,7 @@ import {
   type Animator,
   type Avatar,
   type GameObject,
+  type GenericBinding,
   type GltfAnimationChannel,
   type GltfAnimationSampler,
   type GltfNode,
@@ -25,25 +26,34 @@ import {
   type StaticBatchInfo,
   type Transform,
 } from "unity-asset-reader";
+import type { CompressedRotation } from "./compressed.js";
 import type { CurveKey, Curves } from "./converter.js";
 import {
   eulerSamples,
   normalizeRotation,
   packSampler,
   sampleCurves,
+  type Sample,
   type Sampled,
   type ScalarKey,
 } from "./cubic.js";
+import { BindingCustomType } from "./custom.js";
 import { qconj, qmul, sampleHumanoid, type Quat } from "./humanoid.js";
+import { posesHumanBones } from "./muscle.js";
 import { CLASS, hierarchy, type Scene } from "./tos.js";
 
 const MESH_FILTER = 33;
 const SKINNED = CLASS.SkinnedMeshRenderer;
 
-/** A clip to write as one glTF animation: its name, its curves and its `m_SampleRate`. */
+/**
+ * A clip to write as one glTF animation: its name, its curves, its unpacked
+ * `m_CompressedRotationCurves` and its `m_SampleRate`.
+ */
 export interface SceneClip {
   name: string;
   curves: Curves;
+  /** None by default. */
+  compressed?: CompressedRotation[];
   sampleRate: number;
 }
 
@@ -109,6 +119,32 @@ export function rootGameObject(scene: Scene, root: ObjectReader): ObjectReader {
   return go;
 }
 
+/** The Animator a scene is exported from: `root` itself, or its GameObject's, if it has one. */
+const sceneAnimator = (scene: Scene, root: ObjectReader, rootGo: ObjectReader) =>
+  root.type === CLASS.Animator ? root : scene.component(rootGo, CLASS.Animator);
+
+/**
+ * Which bindings of a clip {@link writeScene} writes a channel for: a
+ * Transform's four channels, a SkinnedMeshRenderer's blend shapes, and the
+ * humanoid muscles and `RootQ` when the root's Animator has a humanoid Avatar. Upstream
+ * steps over every other one without naming it (`ReadCurveData`,
+ * ModelConverter.cs:983), and over the muscles, which it does not convert.
+ */
+export function writtenBindings(
+  scene: Scene,
+  root: ObjectReader,
+): (binding: GenericBinding) => boolean {
+  const animator = sceneAnimator(scene, root, rootGameObject(scene, root));
+  const humanoid = animator !== undefined && humanAvatar(scene, animator) !== undefined;
+  return ({ typeID, attribute, customType, isPPtrCurve }) => {
+    if (typeID === CLASS.Transform) return attribute >= 1 && attribute <= 4;
+    if (customType === BindingCustomType.AnimatorMuscle) {
+      return humanoid && posesHumanBones(attribute);
+    }
+    return typeID === SKINNED && customType === BindingCustomType.BlendShape && isPPtrCurve !== 1;
+  };
+}
+
 /**
  * Write the scene: see `sceneToGltf` in the package entry, which reads the
  * clips' curves and calls this.
@@ -121,7 +157,7 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
   if (!rootTransform) throw new Error(`GameObject ${rootGo.pathId} has no Transform`);
   // An optimized hierarchy: upstream rebuilds it from the Avatar
   // (DeoptimizeTransformHierarchy, ModelConverter.cs:118), which is not ported.
-  const animator = root.type === CLASS.Animator ? root : scene.component(rootGo, CLASS.Animator);
+  const animator = sceneAnimator(scene, root, rootGo);
   if (animator && !scene.read<Animator>(animator).m_HasTransformHierarchy) {
     throw new UnsupportedError(
       "Animator hierarchy",
@@ -320,7 +356,7 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
 
   // The clips, named as ConvertAnimations names them: a repeated name gets _1, _2, ...
   const names = new Set<string>();
-  for (const { name, curves, sampleRate } of clips) {
+  for (const { name, curves, compressed, sampleRate } of clips) {
     let unique = name;
     for (let i = 1; names.has(unique); i++) unique = `${name}_${i}`;
     names.add(unique);
@@ -355,6 +391,21 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
       rotated.add(c.path);
       const sampled = sampleCurves(split(c.keyframes, (q) => [q.x, -q.y, -q.z, q.w]));
       add(node, "rotation", normalizeRotation(sampled));
+    }
+    // The packed keys hold no tangents upstream reads, so they are LINEAR. A path with a
+    // plain quaternion curve keeps that one: upstream adds its keys after these.
+    for (const c of compressed ?? []) {
+      const node = byPath.get(c.path);
+      if (node === undefined || c.keyframes.length === 0 || posed.has(node)) continue;
+      if (rotated.has(c.path)) continue;
+      rotated.add(c.path);
+      // By time, as glTF's must increase: the last key of a time stays.
+      const samples = new Map<number, Sample>();
+      for (const { time, value: q } of c.keyframes) {
+        const value = [q.x, -q.y, -q.z, q.w];
+        samples.set(time, { time, value, inTangent: [], outTangent: [], keyed: true });
+      }
+      add(node, "rotation", { interpolation: "LINEAR", samples: [...samples.values()] });
     }
     for (const c of curves.euler) {
       const node = byPath.get(c.path);
@@ -412,6 +463,13 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
   return gltf.toGlb();
 }
 
+/** The Animator's Avatar when it is humanoid: one whose human skeleton has Hips. */
+function humanAvatar(scene: Scene, animator: ObjectReader): Avatar | undefined {
+  const ptr = scene.tryGet(scene.read<Animator>(animator).m_Avatar, animator, CLASS.Avatar);
+  const avatar = ptr && scene.read<Avatar>(ptr);
+  return (avatar?.m_Avatar.m_Human.data.m_HumanBoneIndex[0] ?? -1) < 0 ? undefined : avatar;
+}
+
 /**
  * The Animator's human skeleton in the glTF, from its Avatar: each human
  * skeleton node by its path (`m_ID` in `m_TOS`), the skeleton's root the
@@ -425,11 +483,9 @@ function humanTarget(
   byPath: Map<string, number>,
   rootIndex: number,
 ): HumanTarget | undefined {
-  const ptr = scene.tryGet(scene.read<Animator>(animator).m_Avatar, animator, CLASS.Avatar);
-  if (!ptr) return undefined;
-  const avatar = scene.read<Avatar>(ptr);
+  const avatar = humanAvatar(scene, animator);
+  if (!avatar) return undefined;
   const human = avatar.m_Avatar.m_Human.data;
-  if ((human.m_HumanBoneIndex[0] ?? -1) < 0) return undefined;
   const tos = new Map(avatar.m_TOS);
   const skeleton = human.m_Skeleton.data;
   const target = skeleton.m_Node.map((node, i) => {

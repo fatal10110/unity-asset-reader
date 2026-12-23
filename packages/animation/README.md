@@ -103,7 +103,7 @@ name for a muscle binding's attribute number. To get bone rotations instead, exp
 |---|---|
 | `clipCurves(env, clip)` | The curves and events of an `AnimationClip`, as a `ClipCurves`. `clip` is the clip's object reader (`asset.reader`), one of `env.objects`. |
 | `sceneToGltf(env, root, { clips })` | The scene of `root` (a GameObject, or an Animator for its GameObject) as a `.glb` (`Uint8Array`), animated by `clips`. See [glTF scene export](#gltf-scene-export). |
-| `SceneToGltfOptions` | The options of `sceneToGltf()`: `SceneToGltfOptions.clips`, AnimationClip readers, each read with `clipCurves()`. |
+| `SceneToGltfOptions` | The options of `sceneToGltf()`: `SceneToGltfOptions.clips`, AnimationClip readers, each read as `clipCurves()` reads it. |
 | `muscleName(attribute)` | Names a humanoid muscle binding as AssetStudio does (`RootT.y`, `Spine Front-Back`); `clipCurves()` uses it for every muscle curve. |
 | `ClipCurves` | What `clipCurves()` returns: the `Curves` lists and `events`. |
 | `Curves` | The lists `rotation`, `euler`, `position`, `scale`, `float` and `pptr`. |
@@ -131,7 +131,8 @@ Full JSDoc is in the bundled `index.d.ts`.
   not loaded;
 - what reading the objects throws.
 
-`sceneToGltf()` throws what `clipCurves()` throws, and:
+`sceneToGltf()` throws what `clipCurves()` throws, except for a binding it does not write: a custom
+property AssetStudio does not know, for example, is skipped. It also throws:
 
 - `UnsupportedError` for:
   - an optimized hierarchy: the Animator's `m_HasTransformHierarchy` false, or a skinned renderer
@@ -141,7 +142,8 @@ Full JSDoc is in the bundled `index.d.ts`.
     listed twice with different bind poses (the error names its index);
   - a mesh without positions or triangles;
   - a humanoid clip of more than 65,536 samples (18 minutes at 60 per second);
-- `CorruptError` for indices past the data, or a cycle in the hierarchy or above the root.
+- `CorruptError` for indices past the data, a damaged compressed rotation curve, or a cycle in the
+  hierarchy or above the root.
 
 ## What it returns
 
@@ -240,6 +242,9 @@ What the file holds:
   - Euler curves are converted as `Quaternion.Euler` does. Between keys glTF's spline only
     approximates them. AssetStudio converts euler angles with the native FBX SDK, so that
     conversion has no oracle.
+  - A legacy clip's `m_CompressedRotationCurves` are unpacked as AssetStudio's FBX export unpacks
+    them, into `LINEAR` rotation channels: only the key times and quaternions are read, not the
+    packed slopes. A path that also has a plain rotation curve keeps the plain one.
 - **Humanoid clips**: when the root's Animator has a humanoid Avatar, a clip's muscle curves and
   `RootQ` become `rotation` channels on the human bones (see [Humanoid clips](#humanoid-clips)).
   They replace any Transform curve on those bones. Without a humanoid Avatar the muscle curves are
@@ -327,7 +332,8 @@ and 31), cover the conversion's branches:
 - YAML (`.anim` text) output.
 - A humanoid clip's body position and root motion (see
   [Humanoid clips](#humanoid-clips)).
-- `m_CompressedRotationCurves`, which AssetStudio leaves compressed too.
+- `m_CompressedRotationCurves` in `clipCurves()`: AssetStudio's `.anim` leaves them compressed too.
+  `sceneToGltf()` writes them, as AssetStudio's FBX export does.
 
 ## How it is tested
 

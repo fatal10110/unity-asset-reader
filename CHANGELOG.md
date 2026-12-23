@@ -176,6 +176,13 @@ versioning policy below explains when they ship in a minor version.
   loaded scenes and prefabs: the root GameObjects, then each GameObject below one with its
   Transform, components and parent. A cycle, a child listed twice or a hierarchy over 1024 levels
   deep throws a `CorruptError`.
+- **Two kinds of small crafted file no longer hang `load()` or exhaust the memory** (#486), whatever
+  `maxDecompressedBytes` is. Files that Unity writes load as before.
+  - A `UnityWebData` container or a bundle whose files overlap throws a `CorruptError`. Nested, a
+    thousand bytes of them made 16 million files. Empty files may still lie anywhere.
+  - Type tree nodes that name the same string share it, and a type tree whose strings together take
+    more than 8 times their string buffer throws a `CorruptError`. A bundle of 8 kB ended the
+    process with an out of memory error.
 
 ### 2.0.0 - 2026-11-26
 
@@ -1007,6 +1014,12 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 
 ### 2.0.1 - Unreleased
 
+- **`sceneToGltf()` writes a legacy clip's compressed rotation curves** (#484), unpacked as
+  AssetStudio's FBX export unpacks them, as `LINEAR` rotation channels. Before, they were left out
+  without an error. `clipCurves()` still leaves them out, as AssetStudio's `.anim` does.
+- **An unknown binding no longer stops `sceneToGltf()`** (#485): bindings whose curves glTF has no
+  channel for are skipped without naming them. Before, one custom property AssetStudio does not know
+  threw an `UnsupportedError` and the whole scene was lost. `clipCurves()` still throws it.
 - **`sceneToGltf()` writes only the submeshes a statically batched renderer draws** (#482). Before,
   every batched object got the whole combined mesh, moved by its own transform. The mesh is now on a
   node of its own under the static batch root, or at the root of the glTF scene without one. A batch
