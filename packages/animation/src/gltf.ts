@@ -70,6 +70,12 @@ interface WrittenMesh {
  */
 const UNIT_TOLERANCE = 0.00674;
 
+/**
+ * How far the sum of a vertex's weights may be from 1, per weight that is not
+ * 0: the Khronos glTF validator's tolerance.
+ */
+const WEIGHT_TOLERANCE = 2e-7;
+
 /** The xyz of a Unity vector, mirrored as ModelConverter mirrors it: x negated. */
 const mirror = (x: number, y: number, z: number): [number, number, number] => [-x, y, z];
 
@@ -433,6 +439,30 @@ function humanoidChannels(
   });
 }
 
+/**
+ * Make one vertex's weights sum to 1, as glTF asks, where the Khronos validator
+ * would refuse them: scaled, or all on the first bone when every one is 0.
+ * Weights it accepts stay as they are.
+ */
+function normalizeWeights(weights: Float32Array, vertex: string): void {
+  // The validator's own check: a float32 sum, a tolerance per weight that is not 0.
+  let sum = 0;
+  let tolerance = 0;
+  for (const weight of weights) {
+    if (weight === 0) continue;
+    sum = Math.fround(sum + weight);
+    tolerance += WEIGHT_TOLERANCE;
+  }
+  if (tolerance === 0) {
+    weights[0] = 1;
+  } else if (!(Math.abs(sum - 1) <= tolerance)) {
+    if (!(sum > 0 && sum < Infinity)) {
+      throw new CorruptError(`${vertex}: its bone weights sum to ${sum}, expected 1`);
+    }
+    for (let k = 0; k < weights.length; k++) weights[k]! /= sum;
+  }
+}
+
 /** Whether two bind poses are equal, element by element. */
 function samePose(a: MeshData["m_BindPose"][number], b: typeof a): boolean {
   return (Object.keys(a) as (keyof typeof a)[]).every((key) => a[key] === b[key]);
@@ -550,6 +580,7 @@ function writeMesh(gltf: GltfWriter, mesh: MeshData, jointOf: number[]): Written
         joints[at] = joint;
         weights[at]! += weight;
       }
+      normalizeWeights(weights.subarray(v * 4, v * 4 + 4), `Mesh "${name}" vertex ${v}`);
     });
     attributes.JOINTS_0 = gltf.addAccessor({ data: joints, type: "VEC4", target: "ARRAY_BUFFER" });
     attributes.WEIGHTS_0 = gltf.addAccessor({
