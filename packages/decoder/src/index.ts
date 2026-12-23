@@ -2,10 +2,14 @@
 // biome-ignore lint/suspicious/noExplicitAny: no types exist for the glue or its module
 type Untyped = any;
 
-// Global module cache
-let globalWasmModule: Untyped = null;
-// The instantiation in progress, shared by every caller that arrives before it settles (#387)
-let initializing: Promise<void> | null = null;
+/** The module and its loading, shared by every call made until the next dispose() (#416). */
+interface Loaded {
+  module: Untyped;
+  /** The instantiation in progress, shared by every caller that arrives before it settles (#387) */
+  initializing: Promise<void> | null;
+}
+
+let current: Loaded = { module: null, initializing: null };
 
 // Detect environment. A Web Worker (dedicated, shared or module) has no `window` and no
 // `document`, only `WorkerGlobalScope`; it loads the glue like the main thread does. The
@@ -148,21 +152,56 @@ export async function initialize(options?: {
   wasmPath?: string;
   locateFile?: (path: string, prefix: string) => string;
 }): Promise<void> {
-  while (!globalWasmModule) {
-    if (!initializing) {
-      initializing = instantiate(options).finally(() => {
-        initializing = null;
-      });
-      return initializing;
-    }
-    // Another call is loading the module. If it fails, its options may be why (a browser decode
-    // call passes no wasmPath), so this call then tries with its own.
-    await initializing.catch(() => {});
-  }
+  await loadModule(options);
 }
 
-/** Load the module with these options and install it; a failure leaves nothing installed. */
-async function instantiate(options?: Parameters<typeof initialize>[0]): Promise<void> {
+/**
+ * Release the WebAssembly module and the memory its heap grew to
+ *
+ * WASM memory never shrinks, so the memory of one large decode stays until the module is garbage
+ * collected. This drops the module, which allows that. Without a loaded module it does nothing.
+ *
+ * Calls made before it still finish, also those waiting for a load: it does not cancel the load,
+ * but the module is not kept for later calls. After it, Node.js loads the module again at the next
+ * decode. A browser or Web Worker needs `initialize()` again, with its options: they are not kept.
+ *
+ * @example
+ * const result = await decode_bc7(data, 16384, 16384);
+ * dispose();
+ */
+export function dispose(): void {
+  current = { module: null, initializing: null };
+}
+
+/**
+ * The loaded module, loading it with these options if needed
+ *
+ * The caller uses the returned module, not `current`, which a dispose() may replace meanwhile.
+ */
+async function loadModule(options?: Parameters<typeof initialize>[0]): Promise<Untyped> {
+  // Kept across the awaits: a load that a dispose() overtakes ends here, not in the new `current`.
+  const loaded = current;
+  while (!loaded.module) {
+    if (!loaded.initializing) {
+      loaded.initializing = instantiate(options)
+        .then((module) => {
+          loaded.module = module;
+        })
+        .finally(() => {
+          loaded.initializing = null;
+        });
+      await loaded.initializing;
+    } else {
+      // Another call is loading the module. If it fails, its options may be why (a browser decode
+      // call passes no wasmPath), so this call then tries with its own.
+      await loaded.initializing.catch(() => {});
+    }
+  }
+  return loaded.module;
+}
+
+/** Create a module with these options. */
+async function instantiate(options?: Parameters<typeof initialize>[0]): Promise<Untyped> {
   try {
     // Get the module factory
     const createModule = await loadWasmModuleFactory(options?.wasmPath);
@@ -185,18 +224,9 @@ async function instantiate(options?: Parameters<typeof initialize>[0]): Promise<
     }
     // For browser without custom locateFile, Emscripten uses default behavior
 
-    globalWasmModule = await createModule(moduleConfig);
+    return await createModule(moduleConfig);
   } catch (error) {
     throw error instanceof Error ? error : new Error(String(error));
-  }
-}
-
-/**
- * Ensure the module is initialized before use
- */
-async function ensureInitialized(): Promise<void> {
-  if (!globalWasmModule) {
-    await initialize();
   }
 }
 
@@ -218,9 +248,9 @@ export async function decode_bc1(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_bc1(uint8Data, width, height);
+  const result = wasmModule.decode_bc1(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -232,9 +262,9 @@ export async function decode_bc3(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_bc3(uint8Data, width, height);
+  const result = wasmModule.decode_bc3(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -246,9 +276,9 @@ export async function decode_bc4(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_bc4(uint8Data, width, height);
+  const result = wasmModule.decode_bc4(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -260,9 +290,9 @@ export async function decode_bc5(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_bc5(uint8Data, width, height);
+  const result = wasmModule.decode_bc5(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -274,9 +304,9 @@ export async function decode_bc6(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_bc6(uint8Data, width, height);
+  const result = wasmModule.decode_bc6(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -288,9 +318,9 @@ export async function decode_bc7(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_bc7(uint8Data, width, height);
+  const result = wasmModule.decode_bc7(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -303,9 +333,9 @@ export async function decode_pvrtc(
   height: number,
   is2bpp: boolean = false,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_pvrtc(uint8Data, width, height, is2bpp);
+  const result = wasmModule.decode_pvrtc(uint8Data, width, height, is2bpp);
   return wasmOutputToUint8Array(result);
 }
 
@@ -317,9 +347,9 @@ export async function decode_etc1(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_etc1(uint8Data, width, height);
+  const result = wasmModule.decode_etc1(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -331,9 +361,9 @@ export async function decode_etc2(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_etc2(uint8Data, width, height);
+  const result = wasmModule.decode_etc2(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -345,9 +375,9 @@ export async function decode_etc2a1(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_etc2a1(uint8Data, width, height);
+  const result = wasmModule.decode_etc2a1(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -359,9 +389,9 @@ export async function decode_etc2a8(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_etc2a8(uint8Data, width, height);
+  const result = wasmModule.decode_etc2a8(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -373,9 +403,9 @@ export async function decode_eacr(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_eacr(uint8Data, width, height);
+  const result = wasmModule.decode_eacr(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -387,9 +417,9 @@ export async function decode_eacr_signed(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_eacr_signed(uint8Data, width, height);
+  const result = wasmModule.decode_eacr_signed(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -401,9 +431,9 @@ export async function decode_eacrg(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_eacrg(uint8Data, width, height);
+  const result = wasmModule.decode_eacrg(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -415,9 +445,9 @@ export async function decode_eacrg_signed(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_eacrg_signed(uint8Data, width, height);
+  const result = wasmModule.decode_eacrg_signed(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -429,9 +459,9 @@ export async function decode_atc_rgb4(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_atc_rgb4(uint8Data, width, height);
+  const result = wasmModule.decode_atc_rgb4(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -443,9 +473,9 @@ export async function decode_atc_rgba8(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_atc_rgba8(uint8Data, width, height);
+  const result = wasmModule.decode_atc_rgba8(uint8Data, width, height);
   return wasmOutputToUint8Array(result);
 }
 
@@ -461,9 +491,9 @@ export async function decode_astc(
   blockWidth: number,
   blockHeight: number,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = globalWasmModule.decode_astc(uint8Data, width, height, blockWidth, blockHeight);
+  const result = wasmModule.decode_astc(uint8Data, width, height, blockWidth, blockHeight);
   return wasmOutputToUint8Array(result);
 }
 
@@ -472,10 +502,10 @@ export async function decode_astc(
  * Uses typed array for binary-safe data transfer
  */
 export async function unpack_crunch(data: Uint8Array | ArrayBuffer): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
   // Pass as Uint8Array directly
-  const result = globalWasmModule.unpack_crunch(uint8Data);
+  const result = wasmModule.unpack_crunch(uint8Data);
   return wasmOutputToUint8Array(result);
 }
 
@@ -486,16 +516,17 @@ export async function unpack_crunch(data: Uint8Array | ArrayBuffer): Promise<Uin
 export async function unpack_unity_crunch(
   data: Uint8Array | ArrayBuffer,
 ): Promise<Uint8Array | null> {
-  await ensureInitialized();
+  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
   // Pass as Uint8Array directly
-  const result = globalWasmModule.unpack_unity_crunch(uint8Data);
+  const result = wasmModule.unpack_unity_crunch(uint8Data);
   return wasmOutputToUint8Array(result);
 }
 
 // Re-export all functions as default export for convenience
 export default {
   initialize,
+  dispose,
   decode_bc1,
   decode_bc3,
   decode_bc4,

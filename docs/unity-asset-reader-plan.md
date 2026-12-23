@@ -1068,3 +1068,17 @@ The first three bullets are the owner's decisions; the PR for #392 fixes the res
   dependency.
 - The Worker entry is a documented recipe, `examples/cdn-worker.js`, not a package. It imports the
   published versions, so it uses the two options only once they are on npm.
+
+**Revision 2026-12-23a** (#416, owner's decision): the decoder gains one export, `dispose(): void`.
+
+- It is an addition to the public API that R13 keeps. Every other export, the file set, the `wasm/`
+  layout and the 1.x version line do not change (D7). The next version is a minor, 1.3.0.
+- Reason: WASM memory never shrinks, so the heap one large decode grew stayed for the page's
+  lifetime.
+- It drops the loaded module, so that it can be garbage collected, and keeps no options of the last
+  `initialize()`. Without a loaded module it does nothing.
+- It does not cancel a load. The calls already waiting get that module and finish; later calls do
+  not.
+- After it, Node.js loads the module again at the next decode. A browser needs `initialize()` again,
+  and without it gets the same error as before the first one.
+- R13 updated.

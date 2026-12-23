@@ -1,7 +1,7 @@
 // Worker body for web-worker.test.ts. It runs in a Node `worker_threads` Worker, makes the
 // global scope look like a browser Web Worker (`WorkerGlobalScope` exists, `window`,
-// `document` and `process` do not), then loads the decoder, runs initialize() and optionally
-// one BC1 decode, and posts the outcome back.
+// `document` and `process` do not), then loads the decoder, runs initialize(), optionally
+// dispose() (and initialize() again) and one BC1 decode, and posts the outcome back.
 //
 // Plain JS, and the decoder arrives already transpiled: the Worker runs without tsx (the test
 // starts it with an empty `execArgv`). tsx's require hook reads `process`, which is gone by the
@@ -10,7 +10,12 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { readFile } from "node:fs/promises";
 
-/** @type {{ decoderJs: string, wasmPath?: string, locateDir?: string, bc1?: Uint8Array }} */
+/**
+ * @type {{
+ *   decoderJs: string, wasmPath?: string, locateDir?: string, bc1?: Uint8Array,
+ *   dispose?: "before decode" | "before initialize",
+ * }}
+ */
 const job = workerData;
 
 Object.defineProperty(globalThis, "WorkerGlobalScope", {
@@ -37,6 +42,8 @@ try {
   const { wasmPath, locateDir } = job;
   const locateFile = locateDir === undefined ? undefined : (path) => `${locateDir}/${path}`;
   await decoder.initialize({ wasmPath, locateFile });
+  if (job.dispose) decoder.dispose();
+  if (job.dispose === "before initialize") await decoder.initialize({ wasmPath, locateFile });
   const out = job.bc1 ? await decoder.decode_bc1(job.bc1, 4, 4) : null;
   parentPort.postMessage({ ok: true, out });
 } catch (error) {
