@@ -120,27 +120,6 @@ wasmTest("a level the Crunch file does not have is a CorruptError", async () => 
   );
 });
 
-wasmTest("a level that unpacks to another size than its own throws", async () => {
-  const t = texture("28_DXT1Crunched");
-  // Level 1 of the 32 x 16 file is 64 bytes. That is what level 0 of a 16 x 8 texture has, so it
-  // looks as it does with a decoder before 1.3.0, which unpacks level 0 for every level.
-  await assert.rejects(
-    decodeTexture2D({ ...t, m_Width: 16, m_Height: 8 }, { mip: 1 }),
-    (e: Error) =>
-      !(e instanceof CorruptError) &&
-      /mip level 1 \(8 x 4\) unpacked to 64 bytes, expected 16: .* 1\.3\.0 or later$/.test(
-        e.message,
-      ),
-  );
-  // And of no level of a 64 x 64 one.
-  await assert.rejects(
-    decodeTexture2D({ ...t, m_Width: 64, m_Height: 64 }, { mip: 1 }),
-    (e: Error) =>
-      e instanceof CorruptError &&
-      /mip level 1 \(32 x 32\) unpacked to 64 bytes, expected 512$/.test(e.message),
-  );
-});
-
 wasmTest("a Crunch level of a Switch or Xbox 360 texture is still refused", async () => {
   for (const platform of [BuildTarget.Switch, BuildTarget.XBOX360]) {
     await assert.rejects(

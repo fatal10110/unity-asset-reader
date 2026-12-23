@@ -397,6 +397,10 @@ Unpacks mip level `level` of Crunch compressed data, by default 0, the largest. 
 as wide and high as the one before, rounded down, but at least 1 pixel. Resolves to `null` when the
 data does not unpack or has no such level.
 
+Damaged data resolves to `null`, or to blocks when the damage does not show (since 1.3.0). Some of it
+stops the WebAssembly module, which is then dropped, and the next call loads it again, in a browser
+with the options `initialize()` got.
+
 #### `unpack_unity_crunch(data: Uint8Array | ArrayBuffer, level?: number): Promise<Uint8Array | null>`
 
 Unpacks mip level `level` of Unity Crunch compressed data, as `unpack_crunch` does.

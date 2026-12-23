@@ -10,6 +10,7 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import ts from "typescript";
 import { decode_bc1 } from "../src/index.js";
+import { DXT1_CRUNCHED } from "./crunch-file.js";
 
 type Reply = { ok: true; out: Uint8Array | null } | { ok: false; message: string };
 
@@ -24,6 +25,7 @@ function inWebWorker(job: {
   locateDir?: string;
   bc1?: Uint8Array;
   dispose?: "before decode" | "before initialize";
+  crunch?: Uint8Array;
 }): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./web-worker-entry.mjs", import.meta.url), {
@@ -113,6 +115,14 @@ describe("initialize() in a Web Worker scope", () => {
 
   it("decodes after dispose() and another initialize() (#416)", async () => {
     const reply = await inWebWorker({ wasmPath: wasmDir, bc1, dispose: "before initialize" });
+    assert.ok(reply.ok, reply.ok ? "" : reply.message);
+    assert.deepStrictEqual(reply.out, await decode_bc1(bc1, 4, 4));
+  });
+
+  it("loads the module again from wasmPath after Crunch data trapped (#480)", async () => {
+    const crunch = new Uint8Array(DXT1_CRUNCHED);
+    crunch[97] = 0xff; // see crunch-damaged.test.ts
+    const reply = await inWebWorker({ wasmPath: wasmDir, bc1, crunch });
     assert.ok(reply.ok, reply.ok ? "" : reply.message);
     assert.deepStrictEqual(reply.out, await decode_bc1(bc1, 4, 4));
   });
