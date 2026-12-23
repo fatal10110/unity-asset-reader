@@ -20,11 +20,19 @@ const XBOX360_SWAPPED: ReadonlySet<number> = new Set([F.ARGB4444, F.RGB565, F.DX
  * it applies to, a copy of `data` with the bytes of every 16-bit word
  * swapped (a trailing odd byte stays); otherwise `data` itself.
  *
+ * DXT3 is refused (R9): AssetStudio does not decode it and UnityPy does not
+ * swap it, though both swap DXT1 and DXT5, whose blocks it shares. Decoding
+ * it as stored could give a wrong image with no error.
+ *
  * @param data the image data, every mip level, as upstream swaps it
  * @param platform the texture's `BuildTarget`
  * @param format `m_TextureFormat`
+ * @throws {UnsupportedError} for an Xbox 360 DXT3 texture
  */
 export function xbox360Swap(data: Uint8Array, platform: number, format: number): Uint8Array {
+  if (platform === BuildTarget.XBOX360 && format === F.DXT3) {
+    throw new UnsupportedError("Xbox 360 texture format", format, "DXT3: no known byte order");
+  }
   if (platform !== BuildTarget.XBOX360 || !XBOX360_SWAPPED.has(format)) return data;
   // A copy: `data` is a view into the file, which decoding must not change.
   const out = new Uint8Array(data.length);
@@ -135,7 +143,7 @@ export interface SwitchLayout {
  * @param width `m_Width`, a non-negative integer
  * @param height `m_Height`, a non-negative integer
  * @throws {UnsupportedError} when the texture is swizzled but its format has
- *   no texel shape above (Crunch, ETC, PVRTC, ASTC HDR, the half and float
+ *   no texel shape above (Crunch, DXT3, ETC, PVRTC, ASTC HDR, the half and float
  *   formats but ARGBFloat, ...), or the GOBs per block are more than 32, the
  *   most the Tegra block-linear layout has
  */

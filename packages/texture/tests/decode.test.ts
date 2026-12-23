@@ -249,16 +249,22 @@ wasmTest("BC4 is AssetStudio's red-only form of the UnityPy grayscale golden", a
   assert.equal(sha256(gray), t.golden.rgbaSha256);
 });
 
-wasmTest("ATC and signed EAC (no editor writes them) = UnityPy on generated data", async () => {
+wasmTest("ATC, signed EAC, DXT3 and BGR24 = UnityPy on generated data", async () => {
   const synthetic = syntheticGoldens();
   assert.deepEqual(Object.keys(synthetic).sort(), [
     "ATC_RGB4",
     "ATC_RGBA8",
+    "BGR24",
+    "BGR24 mip 1",
+    "DXT3",
+    "DXT3 mip 1",
     "EAC_RG_SIGNED",
     "EAC_R_SIGNED",
   ]);
   for (const [name, g] of Object.entries(synthetic)) {
-    assert.equal(g.format, TextureFormat[name as keyof typeof TextureFormat], name);
+    // A "mip 1" is decoded on its own here, in its place in dxt3-bgr24.test.ts.
+    const format = name.replace(" mip 1", "") as keyof typeof TextureFormat;
+    assert.equal(g.format, TextureFormat[format], name);
     const imageData = syntheticBytes(name, g.inputSize);
     assert.equal(sha256(imageData), g.inputSha256, name);
     const rgba = await decodeStored(texture(g.format, g.width, g.height, imageData));
@@ -413,8 +419,8 @@ wasmTest("PVRTC whose block counts are not powers of two is a CorruptError", asy
   );
 });
 
-wasmTest("DXT3 and formats nothing decodes are an UnsupportedError", async () => {
-  for (const format of [TextureFormat.DXT3, 75, 1000]) {
+wasmTest("ARGBFloat and other formats with no decoder are an UnsupportedError", async () => {
+  for (const format of [TextureFormat.ARGBFloat, TextureFormat.RGBFloat, 75, 1000]) {
     await assert.rejects(
       decodeTexture2D(texture(format, 4, 4, new Uint8Array(64))),
       (e: Error) =>
@@ -508,9 +514,9 @@ wasmTest("0 x N, N x 0, 0 x 0, no image data: an empty image, on any platform (#
   );
 });
 
-wasmTest("0 x N, N x 0, 0 x 0: DXT3 and formats with no decoder are still refused", async () => {
+wasmTest("0 x N, N x 0, 0 x 0: formats with no decoder are still refused", async () => {
   for (const [w, h] of ZERO_SIZES) {
-    for (const format of [TextureFormat.DXT3, 1000]) {
+    for (const format of [TextureFormat.ARGBFloat, 1000]) {
       await assert.rejects(
         decodeTexture2D(texture(format, w, h, new Uint8Array(0))),
         (e: Error) =>
@@ -548,7 +554,7 @@ wasmTest("at 0 x 0 exactly the formats refused with pixels are refused (#139)", 
       assert.deepEqual(out, { data: new Uint8Array(0), width: 0, height: 0 }, `${format}`);
     }
   }
-  assert.ok(sized.includes(TextureFormat.DXT3) && sized.includes(1000), `${sized}`);
+  assert.ok(sized.includes(TextureFormat.ARGBFloat) && sized.includes(1000), `${sized}`);
   assert.ok(sized.length < formats.length / 2, `${sized}`);
   assert.deepEqual(empty, sized);
 });

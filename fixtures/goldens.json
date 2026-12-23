@@ -321388,6 +321388,38 @@
       "inputSize": 128,
       "inputSha256": "b1befe6027099040d6aaef097944b6b942c82e6228515ecfe0eefb0aa0f3f10c",
       "rgbaSha256": "0b930dbef844ba465acb19a3d0d451d87346cb1f3e5995e9e49cb63c6042cfae"
+    },
+    "DXT3": {
+      "format": 11,
+      "width": 22,
+      "height": 14,
+      "inputSize": 384,
+      "inputSha256": "f1f7b632bd432307428f67cb36ef8ccb89b0c1ae819075a84c1852a8e0f1ff8a",
+      "rgbaSha256": "e037cca9ac5d0256b54e442bb9147b7ecc8e42cff2156755a374dae047efe3b2"
+    },
+    "DXT3 mip 1": {
+      "format": 11,
+      "width": 11,
+      "height": 7,
+      "inputSize": 96,
+      "inputSha256": "64000a0c8bd5eac0027ecd8a4e5738bc102392da00cb54656a12207707b8dadb",
+      "rgbaSha256": "48c3f3c79bb04aec03a615d7f6c6802f33d2e4c2986717a3dadca7408d5d84f5"
+    },
+    "BGR24": {
+      "format": 8,
+      "width": 22,
+      "height": 14,
+      "inputSize": 924,
+      "inputSha256": "0538919c5bdd0d1fc667b814bd1122011a8b1e0c9ac641e0e255f559f7b75b32",
+      "rgbaSha256": "d7eb201ce2975a959a884986a6e1798ab4df31fd85d85556106d59c5a7b1ad1d"
+    },
+    "BGR24 mip 1": {
+      "format": 8,
+      "width": 11,
+      "height": 7,
+      "inputSize": 231,
+      "inputSha256": "ee3727c434f154c007e573897c098ebde0772d673490a627bdbbb3d8d95d5315",
+      "rgbaSha256": "67e7d1c6a81634065922d3549fad099652b0fc437fc054d8f282e86dd59e8577"
     }
   },
   "platform": {
@@ -321414,6 +321446,18 @@
       "inputSha256": "c71ff00d7156f2fa2c42fe4d1bc4effcd8fe3a67575077d7e5e345a4219cfc99",
       "rgbaSha256": "75f3895d7e7a6e9b96e46f904141be043e2eeb06a695a3314d7ecb27631be39a",
       "rgbaTopDownSha256": "a289ca6d929ebee520207f7a32406be85f6e1fa7b02beefd6d04dcc350d208c8"
+    },
+    "Switch BGR24": {
+      "platform": 38,
+      "format": 8,
+      "width": 12,
+      "height": 6,
+      "platformBlob": "000000000000000002000000",
+      "fourColor": null,
+      "inputSize": 2048,
+      "inputSha256": "9a2566be75336954e43859fd10f402bbf0d32fba6396424848de7cb1395db906",
+      "rgbaSha256": "53195a5b4e652950d27c70702e972e54ccc27adbade4a1f93653c7412f2e00c8",
+      "rgbaTopDownSha256": "1e1c60d6f17c2419b6897d216e0a406e607815831cd424a9441f22d91351dbb7"
     },
     "Switch ARGB4444": {
       "platform": 38,

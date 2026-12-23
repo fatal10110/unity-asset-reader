@@ -1,4 +1,5 @@
 // Ported from AssetStudio.Utility/Texture2DConverter.cs, AssetStudio/Math/Half.cs and HalfHelper.cs (MIT, © Perfare / RazTools / Razviar)
+// Ported from UnityPy/export/Texture2DConverter.py (MIT, © K0lb3)
 
 import { CorruptError, TextureFormat, UnsupportedError } from "unity-asset-reader";
 
@@ -29,6 +30,7 @@ export const BYTES_PER_PIXEL: ReadonlyMap<number, number> = new Map([
   [TextureFormat.RGBA32, 4],
   [TextureFormat.ARGB32, 4],
   [TextureFormat.RGB565, 2],
+  [TextureFormat.BGR24, 3],
   [TextureFormat.R16, 2],
   [TextureFormat.RGBA4444, 2],
   [TextureFormat.BGRA32, 4],
@@ -53,7 +55,7 @@ export const BYTES_PER_PIXEL: ReadonlyMap<number, number> = new Map([
  * Covers Alpha8, RGB24, RGBA32, ARGB32, BGRA32, RGB565, ARGB4444, RGBA4444,
  * R8, R16, RG16, RG32, RGB48, RGBA64, RHalf, RGHalf, RGBAHalf, RFloat, RGFloat,
  * RGBAFloat, RGB9e5Float and YUY2 - the formats upstream decodes in C#, not
- * through the block decoder.
+ * through the block decoder - and BGR24, which only UnityPy decodes.
  * Channels a format lacks are 0 (colour) or 255 (alpha); Alpha8's colour is
  * white. Half and float channels are scaled by 255, rounded half to even and
  * clamped to 0..255, so HDR values saturate and NaN becomes 0.
@@ -124,6 +126,11 @@ export function convertPlain(
     case TextureFormat.RGB24:
       for (let i = 0; i < pixels; i++) {
         put(out, i, data[i * 3]!, data[i * 3 + 1]!, data[i * 3 + 2]!, 255);
+      }
+      break;
+    case TextureFormat.BGR24: // UnityPy only: AssetStudio has no case for it
+      for (let i = 0; i < pixels; i++) {
+        put(out, i, data[i * 3 + 2]!, data[i * 3 + 1]!, data[i * 3]!, 255);
       }
       break;
     case TextureFormat.RGBA32:

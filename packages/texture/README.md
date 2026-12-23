@@ -441,13 +441,15 @@ Every export. Each one has full JSDoc (parameters, return values, what it throws
 (see [How it is tested](#how-it-is-tested)):
 
 - **Editor-built:** the test texture was made by the Unity editor.
-- **Synthetic:** generated block data. No current editor writes those formats.
+- **Synthetic:** generated data, not built by the Unity editor.
 
 | Group | Formats | Decoded by | Tested on |
 |---|---|---|---|
 | Plain | `Alpha8`, `ARGB4444`, `RGB24`, `RGBA32`, `ARGB32`, `RGB565`, `R16`, `RGBA4444`, `BGRA32`, `RHalf`, `RGHalf`, `RGBAHalf`, `RFloat`, `RGFloat`, `RGBAFloat`, `RGB9e5Float`, `YUY2` | TypeScript | editor-built (6000.3), all 17 |
 | | `R8`, `RG16`, `RG32`, `RGB48`, `RGBA64` | TypeScript | editor-built (2019.4, 6000.6), all five |
+| | `BGR24` | TypeScript | synthetic |
 | BC | `DXT1` (BC1), `DXT5` (BC3), `BC4`, `BC5`, `BC6H`, `BC7` | WASM `decode_bc1`, `decode_bc3` to `decode_bc7` | editor-built (6000.3) |
+| | `DXT3` (BC2) | WASM `decode_bc3` for the color, TypeScript for the alpha | synthetic |
 | ETC | `ETC_RGB4` (ETC1), `ETC2_RGB`, `ETC2_RGBA1`, `ETC2_RGBA8` | WASM `decode_etc1`, `decode_etc2`, `decode_etc2a1`, `decode_etc2a8` | editor-built (6000.3) |
 | | `ETC_RGB4_3DS`, `ETC_RGBA8_3DS` | WASM, the decoder of `ETC_RGB4` / `ETC2_RGBA8` | `ETC_RGB4` / `ETC2_RGBA8` fixture data |
 | EAC | `EAC_R`, `EAC_RG` | WASM `decode_eacr`, `decode_eacrg` | editor-built (6000.3) |
@@ -469,8 +471,9 @@ Details worth knowing:
 - Channels a format lacks are 0 (color) or 255 (alpha). `Alpha8` is white with that alpha.
 - `DXT1Crunched` / `DXT5Crunched` from before Unity 2017.3 use the original crunch format. It is
   unpacked too (with `unpack_crunch`).
-- `DXT5` color is decoded in 4-color mode, as the S3TC spec says. On blocks with `c0 <= c1`
-  that differs from AssetStudio (see [Not supported](#not-supported)).
+- `DXT3` and `DXT5` color is decoded in 4-color mode, as the S3TC spec says. On `DXT5` blocks
+  with `c0 <= c1` that differs from AssetStudio (see [Not supported](#not-supported)).
+- AssetStudio decodes neither `DXT3` nor `BGR24`; both match UnityPy.
 
 ### Mip levels
 
@@ -492,7 +495,8 @@ const half = await decodeTexture2D(obj.read(), { mip: 1 });
 - Checked against the Unity editor's own pixels of every level (`GetPixels32(mip)`), for
   `RGBA32` (also at a size that is not a power of two), `DXT1`, `DXT5`, `BC7`, `ETC2_RGB`,
   `ETC2_RGBA8`, `ASTC_4x4` and `ASTC_6x6`, in the four fixture editors; the level layout of every
-  other block format against Unity's stored image size.
+  other block format but `DXT3` against Unity's stored image size. `DXT3` and `BGR24` levels are
+  checked against UnityPy on generated data.
 
 ### Cubemaps, texture arrays and 3D textures
 
@@ -526,9 +530,11 @@ const depth = await decodeTexture3D(volume.read()); // m_Depth slices at level 0
 ### Platforms
 
 - **Switch:** swizzled textures are deswizzled first (as UnityPy does; AssetStudio has no Switch
-  support). Formats with no known Switch layout, such as Crunch, ETC, PVRTC and ASTC HDR, are
-  refused.
+  support). Formats with no known Switch layout, such as Crunch, `DXT3`, ETC, PVRTC and ASTC
+  HDR, are refused. A swizzled texture stores `RGB24` as `RGBA32` and `BGR24` as `BGRA32`, and is
+  decoded as that.
 - **Xbox 360:** the byte order of `ARGB4444`, `RGB565`, `DXT1` and `DXT5` is swapped back.
+  `DXT3` is refused: no reference implementation has its byte order.
 - **PS4, PS5:** refused. Their textures can be tiled, and no reference implementation detiles them
   yet ([#130](https://github.com/fatal10110/unity-asset-reader/issues/130)).
 - **Every other build target** (Windows, macOS, Linux, Android, iOS, WebGL, ...): the image data
@@ -538,8 +544,8 @@ const depth = await decodeTexture3D(volume.read()); // m_Depth slices at level 0
 
 Each of these throws `UnsupportedError`, whose `kind` and `found` say what was refused:
 
-- Formats: `DXT3`, `ARGBFloat`, `RGBFloat`, `BGR24`, and signed plain formats (values 75–82).
-  `YUY2` of odd width. (A swizzled Switch texture stores `BGR24` as `BGRA32`; that one decodes.)
+- Formats: `ARGBFloat`, `RGBFloat`, and signed plain formats (values 75–82). `YUY2` of odd width.
+  `DXT3` in an Xbox 360 or a swizzled Switch texture.
 - `R16_Alt`: this fork-only enum member conflicts with Unity's `ASTC_HDR_4x4` value 66.
   Unity's format numbers are preserved; use `R16` (9) for unsigned single-channel 16-bit data.
 - Textures built for PS4 or PS5.

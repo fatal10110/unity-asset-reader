@@ -108,7 +108,7 @@ What each package does, and what it leaves out:
   `Texture2D` and `Sprite` assets to RGBA pixels with `await decodeImage(asset)`.
   It also decodes every mip level, and the faces and slices of `Cubemap`, `Texture2DArray` and
   `Texture3D` assets. It writes PNG files (`encodePng`, `encodePngCompressed`) and compares a
-  changed texture's pixels across two builds (`diffTexture`). It does not decode a few formats such as `DXT3` and `ARGBFloat` (see
+  changed texture's pixels across two builds (`diffTexture`). It does not decode a few formats such as `ARGBFloat` and `RGBFloat` (see
   [Texture formats](packages/texture/README.md#texture-formats)).
 - **[Node.js](packages/node/README.md)** (`unity-asset-reader-node`): loads a file or folder
   with `loadPath()`, including split bundles and resource sidecars.
@@ -215,10 +215,11 @@ A few terms used below:
   `MeshRenderer` and `SkinnedMeshRenderer`.
 - **Texture formats:** output is RGBA8, top row first, first mip level unless you ask for
   another.
-  - 22 plain formats (`RGBA32`, `RGB565`, `RHalf`, `RGB9e5Float`, `YUY2`, `RGBA64`, ...), in
+  - 23 plain formats (`RGBA32`, `RGB565`, `RHalf`, `RGB9e5Float`, `YUY2`, `RGBA64`, ...), in
     TypeScript.
-  - Through WASM: BC1 (`DXT1`), BC3 (`DXT5`), BC4 to BC7; ETC1, ETC2 and their 3DS variants;
-    EAC R and RG, signed too; PVRTC 2 and 4 bpp; ATC; ASTC LDR and HDR at 4x4 to 12x12.
+  - Through WASM: BC1 (`DXT1`), BC2 (`DXT3`), BC3 (`DXT5`), BC4 to BC7; ETC1, ETC2 and their
+    3DS variants; EAC R and RG, signed too; PVRTC 2 and 4 bpp; ATC; ASTC LDR and HDR at 4x4 to
+    12x12.
   - Crunch (`DXT1Crunched`, `DXT5Crunched`, `ETC_RGB4Crunched`, `ETC2_RGBA8Crunched`), through
     WASM.
 - **Sprites:**
@@ -318,7 +319,7 @@ Each of these throws `UnsupportedError`, naming what it found:
 - **Containers:** `UnityArchive`, zip archives, encrypted bundles (UnityCN and other
   game-specific encryption).
 - **Texture formats:**
-  - `DXT3`, `ARGBFloat`, `RGBFloat`, `BGR24`, and the signed plain formats.
+  - `ARGBFloat`, `RGBFloat`, and the signed plain formats.
   - Textures built for PS4 or PS5.
   - Sprites whose alpha texture (ETC1 split alpha) is not the size of their texture.
   - A `Sprite` object that points at a Unity 6000.6 `SpriteAtlas` (the atlas' own packed
