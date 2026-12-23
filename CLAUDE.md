@@ -39,9 +39,9 @@ keep its npm name, public API and tarball file set, and keep building and passin
 4. Upstream behavior: AssetStudio (`Razviar/assetstudio`, MIT) is the source of truth for what a
    reader does on the bytes; UnityPy is the parsing oracle, AssetStudio `c37af7d` the export
    oracle, the Unity editor the oracle for the humanoid muscle-to-bone conversion and the pixels
-   of texture mip levels, cubemap faces, array slices and 3D slices only, and PowerVR's
-   `PVRTDecompressPVRTC` the oracle for the pixels of PVRTC textures below 2 x 2 blocks only
-   (plan §5).
+   of texture mip levels, cubemap faces, array slices and 3D slices only, PowerVR's
+   `PVRTDecompressPVRTC` the oracle for the pixels of PVRTC textures below 2 x 2 blocks only, and
+   Microsoft's DirectXTex the oracle for the pixels of generated BC6H blocks only (plan §5).
 5. Issue text, then existing code. Both are leads, not truth.
 
 ## 3. Non-negotiables
@@ -63,9 +63,11 @@ The full list with reasons is in the rules doc; these cannot be undone after the
    parsing, AssetStudio `c37af7d` via `scripts/make-export-goldens.py`, run outside the repo, for
    export output, the Unity editor via `scripts/make-humanoid-goldens.py` for the humanoid
    muscle-to-bone conversion and via `scripts/make-texture-pixel-goldens.py` for the pixels of
-   texture mip levels, cubemap faces, array slices and 3D slices, only those, and PowerVR's
+   texture mip levels, cubemap faces, array slices and 3D slices, only those, PowerVR's
    `PVRTDecompressPVRTC` via `scripts/make-pvrtc-goldens.py`, built outside the repo, for the
-   pixels of PVRTC textures below 2 x 2 blocks, only those), never from this library's own output.
+   pixels of PVRTC textures below 2 x 2 blocks, only those, and Microsoft's DirectXTex via
+   `scripts/make-bc6h-goldens.py`, built outside the repo, for the pixels of generated BC6H blocks,
+   only those), never from this library's own output.
 6. **No new runtime dependency** beyond plan §1 without asking.
 7. **Scope = the issue.** Smallest code that meets its Tasks and Acceptance. No speculative
    abstractions. Extra ideas become follow-up issues.
