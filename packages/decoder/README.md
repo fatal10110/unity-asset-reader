@@ -495,7 +495,7 @@ npm install
 npm run build:wasm
 
 # Build TypeScript
-npm run build:ts
+npm run build:rollup
 
 # Or build both at once
 npm run build
@@ -507,7 +507,7 @@ npm test
 ### Build Scripts
 
 - `npm run build:wasm` - Build the WebAssembly module using Docker and Emscripten
-- `npm run build:ts` - Compile TypeScript
+- `npm run build:rollup` - Compile TypeScript
 - `npm run build` - Build both WASM and TypeScript
 - `npm test` - Run tests
 
