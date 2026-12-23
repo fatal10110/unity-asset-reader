@@ -39,6 +39,7 @@ import {
 } from "./cubic.js";
 import { BindingCustomType } from "./custom.js";
 import { qconj, qmul, sampleHumanoid, type Quat } from "./humanoid.js";
+import { posesHumanBones } from "./muscle.js";
 import { CLASS, hierarchy, type Scene } from "./tos.js";
 
 const MESH_FILTER = 33;
@@ -125,7 +126,7 @@ const sceneAnimator = (scene: Scene, root: ObjectReader, rootGo: ObjectReader) =
 /**
  * Which bindings of a clip {@link writeScene} writes a channel for: a
  * Transform's four channels, a SkinnedMeshRenderer's blend shapes, and the
- * humanoid muscles when the root's Animator has a humanoid Avatar. Upstream
+ * humanoid muscles and `RootQ` when the root's Animator has a humanoid Avatar. Upstream
  * steps over every other one without naming it (`ReadCurveData`,
  * ModelConverter.cs:983), and over the muscles, which it does not convert.
  */
@@ -137,7 +138,9 @@ export function writtenBindings(
   const humanoid = animator !== undefined && humanAvatar(scene, animator) !== undefined;
   return ({ typeID, attribute, customType, isPPtrCurve }) => {
     if (typeID === CLASS.Transform) return attribute >= 1 && attribute <= 4;
-    if (customType === BindingCustomType.AnimatorMuscle) return humanoid;
+    if (customType === BindingCustomType.AnimatorMuscle) {
+      return humanoid && posesHumanBones(attribute);
+    }
     return typeID === SKINNED && customType === BindingCustomType.BlendShape && isPPtrCurve !== 1;
   };
 }

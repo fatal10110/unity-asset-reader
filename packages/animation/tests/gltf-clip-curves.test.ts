@@ -60,7 +60,7 @@ function parse(glb: Uint8Array): { meshes: number; channels: Record<string, Chan
     assert.ok(!(id in channels), `one channel for ${id}`);
     channels[id] = { path: id, interpolation, input: floats(input), output: floats(output) };
   }
-  return { meshes: json.meshes.length, channels };
+  return { meshes: json.meshes?.length ?? 0, channels };
 }
 
 const words = (list: number[]) => new Uint8Array(Uint32Array.from(list, (w) => w >>> 0).buffer);
@@ -323,15 +323,80 @@ test("an unknown Transform channel is stepped over, as ReadCurveData does", () =
   assert.throws(() => clipCurves(env, walk), CorruptError);
 });
 
-test("an unknown muscle still stops a scene with a humanoid Avatar, whose muscles are written", () => {
-  const env = load(loadFixture("editor/2019.4.41f2/scene/lz4/scene"));
-  const named = (type: number, name: string) =>
-    env.objects.find((o) => o.type === type && o.read<GameObject>().m_Name === name)!;
-  const muscle = named(74, "muscle");
-  patchBinding(muscle, (b) => b.attribute === 42, { attribute: 999 });
-  assert.throws(
-    () => sceneToGltf(env, named(1, "humanoid"), { clips: [muscle] }),
-    /humanoid muscle/,
-  );
-  assert.doesNotThrow(() => sceneToGltf(env, named(1, "scene"), { clips: [muscle] }));
+test("a muscle binding no human bone is posed by does not stop a humanoid scene", () => {
+  const humanoidScene = () => {
+    const env = load(loadFixture("editor/2019.4.41f2/scene/lz4/scene"));
+    const named = (type: number, name: string) =>
+      env.objects.find((o) => o.type === type && o.read<GameObject>().m_Name === name)!;
+    return { env, root: named(1, "humanoid"), muscle: named(74, "muscle") };
+  };
+  const write = (attribute: number) => {
+    const { env, root, muscle } = humanoidScene();
+    patchBinding(muscle, (b) => b.attribute === 42, { attribute });
+    return parse(sceneToGltf(env, root, { clips: [muscle] }));
+  };
+  // 137 is SpineTDOF.x: a name AssetStudio knows, and no muscle either.
+  const expected = write(137);
+  const plain = humanoidScene();
+  const all = parse(sceneToGltf(plain.env, plain.root, { clips: [plain.muscle] }));
+  assert.deepEqual(Object.keys(expected.channels), Object.keys(all.channels));
+  // Muscle 42 is written: without its curve the pose differs.
+  assert.notDeepEqual(expected, all);
+  // The first value past the last muscle, and others.
+  for (const attribute of [200, 201, 999]) {
+    assert.deepEqual(write(attribute), expected, `attribute ${attribute}`);
+    const { env, muscle } = humanoidScene();
+    patchBinding(muscle, (b) => b.attribute === 42, { attribute });
+    assert.throws(() => clipCurves(env, muscle), UnsupportedError);
+  }
+});
+
+test("an unknown binding before a dense or a constant curve is stepped over (#485)", () => {
+  // An unknown property's curve (1 float), then Body's position (3 floats). A missing
+  // skip throws for the property, a wrong step starts inside the position.
+  const frame = (t: number) => [100 + t, 1 + t, 2 + t, 3 + t];
+  const none = { m_FrameCount: 0, m_CurveCount: 0, m_SampleArray: [] };
+  const cases = {
+    dense: [
+      { m_FrameCount: 2, m_CurveCount: 4, m_SampleArray: [...frame(0), ...frame(10)] },
+      { data: [] },
+      [-1, 2, 3, -11, 12, 13],
+    ],
+    // A constant has a key at 0 and one at the clip's end, here the dense clip's: 2 frames.
+    constant: [{ ...none, m_FrameCount: 2 }, { data: frame(0) }, [-1, 2, 3, -1, 2, 3]],
+  } as const;
+  for (const [what, [dense, constant, expected]] of Object.entries(cases)) {
+    const { env, root, walk } = legacyScene();
+    patch(walk, (data) => {
+      const clip = data.m_MuscleClip.m_Clip.data;
+      const bindings = data.m_ClipBindingConstant.genericBindings;
+      const position = bindings.find((b) => b.typeID === 4 && b.attribute === 1)!;
+      return {
+        m_MuscleClip: {
+          ...data.m_MuscleClip,
+          m_Clip: {
+            data: {
+              ...clip,
+              m_StreamedClip: { ...clip.m_StreamedClip, data: [], curveCount: 0 },
+              m_DenseClip: { ...clip.m_DenseClip, ...dense, m_SampleRate: 2 },
+              m_ConstantClip: constant,
+            },
+          },
+        } as unknown as AnimationClip["m_MuscleClip"],
+        m_ClipBindingConstant: {
+          genericBindings: [{ ...bindings.find(isActive)!, customType: 45 }, position],
+          pptrCurveMapping: [],
+        },
+      };
+    });
+    const { channels } = parse(sceneToGltf(env, root, { clips: [walk] }));
+    assert.deepEqual(Object.keys(channels), ["Body.translation"], what);
+    const { input, output, interpolation } = channels["Body.translation"]!;
+    assert.equal(interpolation, "CUBICSPLINE", what);
+    assert.deepEqual(input, [0, what === "dense" ? 0.5 : 1], what);
+    // Each key is its in tangent, its value (x mirrored) and its out tangent.
+    assert.equal(output.length, 18, what);
+    assert.deepEqual([...output.slice(3, 6), ...output.slice(12, 15)], expected, what);
+    assert.throws(() => clipCurves(env, walk), UnsupportedError, what);
+  }
 });
