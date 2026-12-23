@@ -98,6 +98,10 @@ the `.gz` one. That is what core's `open()` does; `load()` itself refuses gzip, 
 platform's inflate is async. `loadPath()` uses `node:zlib`'s sync one instead, so it stays
 synchronous.
 
+One difference: `loadPath()` also reads a file with zero padding after the gzip stream. `open()`
+refuses it with a `CorruptError` in browsers and in current Node versions; Node 20 and 22.12 ignore
+the padding there too.
+
 A `.resS` or `.resource` file is raw asset data, so it is never unwrapped, even when its first
 bytes look like gzip.
 

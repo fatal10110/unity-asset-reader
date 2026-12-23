@@ -161,8 +161,11 @@ const env = await open(url, {
 | `step` | `"fetch"`: bytes of a URL, `Request`, `Response` or `Blob` arrived. `"unpack"`: a storage block of a bundle was unpacked |
 | `index` | The source's place in the array you passed (0 for a single source) |
 | `file`, `container` | The file's name, and for a nested bundle the containers it came out of |
-| `done`, `total` | Bytes or blocks so far, and in all. `total` is missing while the size of a download is not known (no `Content-Length`, or a compressed response); in a file's last report it equals `done` |
+| `done`, `total` | Bytes or blocks so far, and in all. `total` is missing while the size of a download is not known (no `Content-Length`, or a compressed response); in a file's last report it equals `done`. See the note on other origins below |
 
+- For a compressed download from another origin, `total` can be the compressed size, and is then
+  missing once `done` is past it. The browser hides `Content-Encoding` from the page, so `open()`
+  cannot tell. The server can show it: `Access-Control-Expose-Headers: Content-Encoding`.
 - Bytes you pass in are not fetched, and inflating gzip is not reported.
 - A bundle that is one block, as LZMA bundles usually are, is reported once, when it is done.
 - Blocks are unpacked in the synchronous part. A page can only show them when `open()` runs in a
@@ -337,7 +340,10 @@ for (const obj of env.objects) {
 
 Returned bytes are views into your input or into the decompressed blocks, never copies. A small
 view keeps its whole buffer alive. To keep a small piece and let the rest be garbage-collected,
-copy it (`data.slice()`).
+copy it: `new Uint8Array(data)`. (`data.slice()` does not copy when your input was a Node `Buffer`.)
+
+The one exception is input in shared memory (a `Uint8Array` over a `SharedArrayBuffer`): it is copied
+once when it comes in, because browsers do not decode text or inflate gzip there.
 
 ### Load several files together
 
@@ -489,8 +495,8 @@ worker.postMessage({ id: 1, type: "load", sources: [file] }); // a File, a URL s
 
 - **Copy byte arrays before you post them.** The arrays in `asset.data` and `env.files` are views
   into the whole unpacked bundle. Posting one sends all of it, and transferring its buffer takes the
-  bundle away from the `Env`. Post `bytes.slice()` and transfer that copy's `buffer`, as `get` does
-  in `cdn-worker.js`. The pixels of a decoded image are not part of the bundle.
+  bundle away from the `Env`. Post `new Uint8Array(bytes)` and transfer that copy's `buffer`, as `get`
+  does in `cdn-worker.js`. The pixels of a decoded image are not part of the bundle.
 - To send bytes to the Worker, transfer their buffer:
   `worker.postMessage({ ..., sources: [{ name, data }] }, [data])`.
 - `cancel` arrives while files are fetched, not while they are parsed. `worker.terminate()` stops

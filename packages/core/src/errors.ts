@@ -141,6 +141,15 @@ export interface Failure {
 export type OnError = "throw" | "skip" | ((failure: Failure) => void);
 
 /**
+ * Whether `value` is an error, of this realm or another one: under Jest, those of
+ * the platform (`fetch`, streams) are of another. Internal: not exported from
+ * the package.
+ */
+export function isError(value: unknown): value is Error {
+  return value instanceof Error || Object.prototype.toString.call(value) === "[object Error]";
+}
+
+/**
  * What to call with each failure under `onError`, or `undefined` when a
  * failure throws. Internal: not exported from the package.
  *

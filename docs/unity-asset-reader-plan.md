@@ -231,6 +231,7 @@ env.get('Assets/UI/Icon.png')                  // by container path, case-insens
   fallback would stop `switch` from narrowing `data`); `typeName` names every class.
 - `load()` takes one input or an array; an input is bytes or `{ name?, data }`, a missing name
   becomes `input <index>`. Loose files still need their real names (resource and externals lookup).
+  Bytes in shared memory are copied once when they come in (revision 2026-12-23d).
 - `open()` is the async way in. It only gets the bytes (global `fetch` or `options.fetch`,
   `Blob.arrayBuffer()`), names each file after its URL's last path segment or `File.name`, throws on
   a non-OK response, then calls `load()`. Parsing stays sync (D4). `signal` and `onProgress` are
@@ -315,6 +316,10 @@ interface OpenProgress {
   total?: number              // absent while a download's size is not known
 }
 ```
+
+- **`total` of a compressed cross-origin download can be the compressed size**, and is then absent
+  once `done` is past it. The browser hides `Content-Encoding` there, so `open()` cannot tell; it is
+  documented, not guessed (revision 2026-12-23d).
 
 - **An abort rejects with the signal's reason** (an `AbortError` by default) in every `onError` mode:
   it is not one item's failure. It takes effect while bytes are fetched and between async steps, not
@@ -1116,3 +1121,13 @@ differently from AssetStudio.
   else all.
 - Not checked against an editor: that the vertices are in the batch root's space, or in world space
   without one. No fixture is statically batched.
+
+**Revision 2026-12-23d** (#488, owner's decision): edge cases of `open()` and `load()`.
+
+- Input in shared memory (a `Uint8Array` over a `SharedArrayBuffer`) is copied once when it comes in.
+  Browsers' `TextDecoder` and `DecompressionStream` refuse such bytes. Other input is still never
+  copied (R7). D6 is about our WASM and does not change.
+- `OpenProgress.total` can be the compressed size for a compressed cross-origin download. This is
+  documented, because script cannot see the difference.
+- `loadPath()` reads a gzip file followed by zero padding, and `open()` refuses it, except on Node 20
+  and 22.12. This is documented and not changed.
