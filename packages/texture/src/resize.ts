@@ -72,8 +72,12 @@ interface Kernel {
  * and rows of 128 or 256 pixels or more convert bytes with `b * (1 / 255)`
  * and may round floats half to even; a channel can then differ by 1. This is
  * its scalar arithmetic, which the executed AssetStudio reference (#153,
- * a 32 -> 64 atlas) matches to the byte where the FMA sum does not. A wider
- * variant atlas reference would pin the row conversions too.
+ * a 32 -> 64 atlas) matches to the byte where the FMA sum does not. Measured
+ * (#514) over whole generated images, random colours and a gradient, against
+ * ImageSharp 2.1.3 on .NET 8.0.33, Linux x64 with AVX2 and FMA, the largest
+ * difference was 1. It occurred in at most 0.005% of the channels when
+ * doubling (six sizes, 32x32 to 512x64) and in at most 0.14% (47 of 32,768)
+ * when halving 512x64.
  *
  * @param image the texture, top row first
  * @param toWidth the width to resize it to
