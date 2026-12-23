@@ -447,6 +447,25 @@ module), which has no `window`. Decode large textures there to keep the page res
 - Webpack 5 / Vite / Rollup
 - Server-side rendering (SSR): call `initialize()` in client-side code only
 
+#### `dispose(): void`
+
+Releases the WebAssembly module and its memory (since 1.3.0). WASM memory never shrinks, so the
+memory one large decode needed stays in use until you call this. Without a loaded module it does
+nothing.
+
+```typescript
+const pixels = await decode_bc7(data, 16384, 16384);
+dispose();
+```
+
+- Calls made before `dispose()` still finish, also those waiting for the module to load. The load is
+  not cancelled, but its module is not kept for later calls.
+- In Node.js the next decode call loads the module again.
+- In a browser or Web Worker, call `initialize()` again before the next decode, with its options:
+  they are not kept. Without it the decode call rejects, as before the first `initialize()`.
+
+The JavaScript engine frees the memory at its next garbage collection, not at once.
+
 ## Building from Source
 
 ### Prerequisites
