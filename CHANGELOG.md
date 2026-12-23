@@ -1215,6 +1215,16 @@ Needs `unity-asset-reader-node` 2.1.0 (`readPath()`), `unity-asset-reader` 2.1.0
   class, container path, path id and source file.
 - **The help points to `--mesh glb`** (#386) for meshes without UVs or normals, whose `.obj` some
   readers refuse.
+- **`extract` shortens a file name over 255 bytes of UTF-8** (#491), such as one of 126 Cyrillic
+  letters, which Linux refused, so the asset failed. The file gets the start of the name, the path id
+  and the name of its source file. **Behavior change** on a file system that counts characters, not
+  bytes, such as NTFS, which took some of these names in full. The new manifest field `name` has the
+  asset's full name.
+- **A standard output that cannot be written, such as a file on a full disk, is one `error:` line**
+  (#491) with exit status 1, or 2 for `diff`. It was a stack trace, or a cut file with exit status 0
+  when the disk filled up partway.
+- **The tables of `ls` and `diff` escape control characters** (#491): a name with a line break takes
+  one row, and terminal sequences are not sent to the terminal. `--json` is unchanged.
 
 ### 1.0.0 - 2026-11-26
 

@@ -65,8 +65,8 @@ Commands:
                                Vorbis AudioClips as .ogg (skipped without it)
     --manifest <file>          also write a JSON array with an entry per asset:
                                output file, status (written, skipped,
-                               unsupported, failed), type, container path,
-                               path id, file and file index
+                               unsupported, failed), type, name, container
+                               path, path id, file and file index
   dump <input> --path-id <n>   one object's type tree as JSON
     --file <name>              the file holding it, when several have that id
     --file-index <n>           the same by file index, as ls shows it, when
@@ -497,8 +497,20 @@ function diffBuilds(oldInput: string, newInput: string, json: boolean, io: Io): 
   return rows.length > 0 ? 1 : 0;
 }
 
-/** Columns padded to their widest cell, two spaces apart, the last one not padded. */
-function table(rows: string[][]): string {
+/**
+ * Columns padded to their widest cell, two spaces apart, the last one not padded.
+ * A control character, which could end the row or command the terminal, is
+ * written as its JSON escape, `\u001b`.
+ */
+function table(raw: string[][]): string {
+  const rows = raw.map((row) =>
+    row.map((cell) =>
+      cell.replace(
+        /[\u0000-\u001f\u007f-\u009f]/g,
+        (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+      ),
+    ),
+  );
   const widths: number[] = [];
   for (const row of rows) {
     row.forEach((cell, i) => (widths[i] = Math.max(widths[i] ?? 0, cell.length)));
