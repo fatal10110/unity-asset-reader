@@ -91,17 +91,19 @@ wasmTest("Switch: DXT3 with no block-linear blob decodes as linear", async () =>
   assert.equal(sha256(reverseRows(out.data, out.width)), levels[0]!.rgbaSha256);
 });
 
-test("Xbox 360: DXT3 is refused, as no upstream has its byte order; BGR24 is as stored", async () => {
-  const platform = BuildTarget.XBOX360;
+wasmTest("Xbox 360: DXT3 is refused, as no upstream has its byte order", async () => {
   await assert.rejects(
-    decodeTexture2D({ ...mipped("DXT3").input, platform }),
+    decodeTexture2D({ ...mipped("DXT3").input, platform: BuildTarget.XBOX360 }),
     (e: Error) =>
       e instanceof UnsupportedError &&
       e.kind === "Xbox 360 texture format" &&
       e.found === TextureFormat.DXT3,
   );
+});
+
+test("Xbox 360: BGR24 decodes as stored", async () => {
   const { input, levels } = mipped("BGR24");
-  const out = await decodeTexture2D({ ...input, platform });
+  const out = await decodeTexture2D({ ...input, platform: BuildTarget.XBOX360 });
   assert.equal(sha256(reverseRows(out.data, out.width)), levels[0]!.rgbaSha256);
 });
 
