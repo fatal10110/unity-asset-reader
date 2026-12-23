@@ -174,7 +174,7 @@ export async function decodeTexture3D(
   return out;
 }
 
-/** The Crunch formats: their decoder unpacks level 0 of one image only. */
+/** The Crunch formats: how a Crunch cubemap stores its faces is not known (see decodeCubemap). */
 const CRUNCH: ReadonlySet<number> = new Set([
   TextureFormat.DXT1Crunched,
   TextureFormat.DXT5Crunched,

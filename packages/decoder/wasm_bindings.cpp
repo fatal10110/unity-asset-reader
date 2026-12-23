@@ -2,6 +2,7 @@
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
 #include <stdint.h>
+#include <cmath>
 #include <cstring>
 #include <memory>
 #include <vector>
@@ -358,29 +359,53 @@ val decode_astc_wrapper(val typedArray, uint32_t width, uint32_t height,
                          ASTC_PADDING);
 }
 
+// The level count in a Crunch file's header (crn_header::m_levels, one byte). Read here because
+// the two crn_decomp.h, which declare the header, cannot be included together.
+static const size_t CRN_LEVELS_OFFSET = 16;
+
+// Whether the Crunch file `data` has mip level `level`. The unpackers do not check: they read
+// the offset of a level past the last from the bytes after the table (#347). Level 0 is left to
+// them. `level` is a double, so a negative or fractional one is refused, not converted.
+static bool has_crunch_level(const std::vector<uint8_t>& data, double level) {
+    if (level == 0) {
+        return true;
+    }
+    return data.size() > CRN_LEVELS_OFFSET && level > 0 && level < data[CRN_LEVELS_OFFSET] &&
+           level == std::floor(level);
+}
+
 // Wrapper for the Crunch unpackers. The needed size is in the file's own header, and crnd
 // refuses input shorter than it.
 template<typename UnpackFunc>
-val unpack_generic(const val& typedArray, UnpackFunc unpack_func) {
+val unpack_generic(const val& typedArray, double level, UnpackFunc unpack_func) {
     std::vector<uint8_t> data;
-    if (!read_input(typedArray, 1, data)) {
+    if (!read_input(typedArray, 1, data) || !has_crunch_level(data, level)) {
         return val::null();
     }
 
     void* ret = nullptr;
     uint32_t ret_size = 0;
-    const bool ok = unpack_func(data.data(), data.size(), 0, &ret, &ret_size);
+    const bool ok = unpack_func(data.data(), data.size(), static_cast<uint32_t>(level), &ret,
+                                &ret_size);
     // Allocated with new[] by the unpacker, which leaves it set when it fails later on.
     const std::unique_ptr<uint8_t[]> owned(static_cast<uint8_t*>(ret));
     return ok ? copy_output(owned.get(), ret_size) : val::null();
 }
 
 val unpack_crunch_wrapper(val typedArray) {
-    return unpack_generic(typedArray, crunch_unpack_level);
+    return unpack_generic(typedArray, 0, crunch_unpack_level);
+}
+
+val unpack_crunch_level_wrapper(val typedArray, double level) {
+    return unpack_generic(typedArray, level, crunch_unpack_level);
 }
 
 val unpack_unity_crunch_wrapper(val typedArray) {
-    return unpack_generic(typedArray, unity_crunch_unpack_level);
+    return unpack_generic(typedArray, 0, unity_crunch_unpack_level);
+}
+
+val unpack_unity_crunch_level_wrapper(val typedArray, double level) {
+    return unpack_generic(typedArray, level, unity_crunch_unpack_level);
 }
 
 // Emscripten bindings
@@ -404,6 +429,8 @@ EMSCRIPTEN_BINDINGS(texture2ddecoder) {
     function("decode_atc_rgba8", &decode_atc_rgba8_wrapper);
     function("decode_astc", &decode_astc_wrapper);
     function("unpack_crunch", &unpack_crunch_wrapper);
+    function("unpack_crunch", &unpack_crunch_level_wrapper);
     function("unpack_unity_crunch", &unpack_unity_crunch_wrapper);
+    function("unpack_unity_crunch", &unpack_unity_crunch_level_wrapper);
 }
 

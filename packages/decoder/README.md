@@ -391,13 +391,15 @@ Decodes ATC RGBA8 compressed texture to BGRA.
 
 ### Crunch Decoders
 
-#### `unpack_crunch(data: Uint8Array | ArrayBuffer): Promise<Uint8Array | null>`
+#### `unpack_crunch(data: Uint8Array | ArrayBuffer, level?: number): Promise<Uint8Array | null>`
 
-Unpacks Crunch compressed data.
+Unpacks mip level `level` of Crunch compressed data, by default 0, the largest. Each level is half
+as wide and high as the one before, rounded down, but at least 1 pixel. Resolves to `null` when the
+data does not unpack or has no such level.
 
-#### `unpack_unity_crunch(data: Uint8Array | ArrayBuffer): Promise<Uint8Array | null>`
+#### `unpack_unity_crunch(data: Uint8Array | ArrayBuffer, level?: number): Promise<Uint8Array | null>`
 
-Unpacks Unity Crunch compressed data.
+Unpacks mip level `level` of Unity Crunch compressed data, as `unpack_crunch` does.
 
 ### Initialization
 

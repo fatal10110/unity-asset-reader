@@ -492,8 +492,10 @@ const half = await decodeTexture2D(obj.read(), { mip: 1 });
 - `n` must be below the mip count (`m_MipCount`, or before Unity 5.2 the full chain when
   `m_MipMap` is set): a larger or negative one, or a fraction, is a `RangeError`. Data built by
   hand sets `m_MipCount` to decode past level 0.
-- Level 0 only, an `UnsupportedError` past it: the Crunch formats (the WASM decoder unpacks only
-  their first level), and Switch and Xbox 360 textures (no reference reads their later levels).
+- Level 0 only, an `UnsupportedError` past it: Switch and Xbox 360 textures (no reference reads
+  their later levels).
+- Levels past the first of the Crunch formats need `texture2ddecoder-wasm` 1.3.0 or later. They are
+  checked against the same levels of uncrunched copies, not against the editor's pixels.
 - Checked against the Unity editor's own pixels of every level (`GetPixels32(mip)`), for
   `RGBA32` (also at a size that is not a power of two), `DXT1`, `DXT5`, `BC7`, `ETC2_RGB`,
   `ETC2_RGBA8`, `ASTC_4x4` and `ASTC_6x6`, in the four fixture editors; the level layout of every
@@ -559,7 +561,7 @@ Each of these throws `UnsupportedError`, whose `kind` and `found` say what was r
 
 Not provided at all:
 
-- Mip levels other than the first of Crunch, Switch and Xbox 360 textures.
+- Mip levels other than the first of Switch and Xbox 360 textures.
 - Crunch cubemaps, and `Cubemap`, `Texture2DArray` and `Texture3D` of Switch, Xbox 360, PS4 and
   PS5 builds.
 - `CubemapArray` ([#357](https://github.com/fatal10110/unity-asset-reader/issues/357)).

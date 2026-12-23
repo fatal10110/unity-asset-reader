@@ -110,9 +110,10 @@ run with `npx`. Studio CLI's is AssetStudioMod's own CLI, which `node-asset-stud
 Notes on these rows:
 
 - **Mip levels and layered textures:** our `unity-asset-reader-texture` decodes any mip level of
-  a `Texture2D` (except Crunch, Switch and Xbox 360 ones past the first), and every face or slice
-  of a `Cubemap`, `Texture2DArray` or `Texture3D` at any level. Their pixels are checked against
-  the Unity editor's. It does not read `CubemapArray`.
+  a `Texture2D` (except Switch and Xbox 360 ones past the first), and every face or slice of a
+  `Cubemap`, `Texture2DArray` or `Texture3D` at any level. Their pixels are checked against the
+  Unity editor's, except those of Crunch levels past the first, which are compared with the same
+  levels of uncrunched copies. It does not read `CubemapArray`.
   - Studio JS exports "the base mip of each layer" of a `Texture2DArray`, so its mip-level ✗.
   - AssetStudioMod lists `Texture2DArray` among the types it converts to images.
 - **Build comparison:** our core's `diff(oldEnv, newEnv)` matches the assets of two loaded builds

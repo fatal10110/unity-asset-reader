@@ -297,27 +297,6 @@ test("options.mip that is not a whole number from 0: TypeError or RangeError", a
   }
 });
 
-wasmTest("Crunch decodes level 0 only: a later level is an UnsupportedError", async () => {
-  const windows = "editor/6000.3.25f1/block/windows";
-  const crunched = load([{ name: windows, data: loadFixture(windows) }])
-    .objects.filter((obj) => obj.type === ClassID.Texture2D)
-    .map((obj) => obj.read<Texture2DData>())
-    .filter((t) => /Crunched/.test(t.m_Name));
-  assert.equal(crunched.length, 2);
-  for (const t of crunched) {
-    assert.ok(t.m_MipCount! > 1, t.m_Name);
-    await decodeTexture2D(t, { mip: 0 });
-    await assert.rejects(
-      decodeTexture2D(t, { mip: 1 }),
-      (e: Error) =>
-        e instanceof UnsupportedError &&
-        e.kind === "texture format" &&
-        /only mip level 0 unpacks/.test(e.message),
-      t.m_Name,
-    );
-  }
-});
-
 wasmTest(
   "Switch and Xbox 360 decode level 0 only: a later level is an UnsupportedError",
   async () => {
