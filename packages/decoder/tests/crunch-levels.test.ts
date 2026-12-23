@@ -4,23 +4,9 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import AdmZip from "adm-zip";
 import * as decoder from "../src/index.js";
+import { DXT1_CRUNCHED } from "./crunch-file.js";
 
 // Mip levels of Crunch data (#347).
-
-/**
- * The image data of `28_DXT1Crunched` in the repository's own
- * `fixtures/bundles/editor/6000.3.25f1/block/windows` bundle (fixtures/BUILDING.md section 8):
- * 32 x 16, six levels. The samples in `samples.zip` have one level.
- */
-const DXT1_CRUNCHED = Buffer.from(
-  "SHgAXvhgAAABZC3sACAAEAYBAAAAAAAAAAAAAAEAAAAAAABeAACKACAAAOgAACgACgAAAAAAAAAAAAAAAAAAAAAA" +
-    "KwABEAAAATsAAAFMAAABUwAAAVgAAAFdAAABYQCCMEDDCDDEEx7NkpajjRXwRINgIDYAEACGJt0rDG7aJKQ8n124" +
-    "lHjd2GXvfeQJgAgBsw2YBgg0H2MIcONb+st/0Kjyqp4nH4yGQzTKPOD42xqNalPu3MO65+3qu4YIJRGLik/D1Tq3" +
-    "wP3ANGJAUDGurdSpuzUiFMrQPQyO7MlxbO8cg8IhIhx+/ABCbADADEBAAE48wqpAB3AGZdg3kAWXajyP49EfRtbW" +
-    "1tSlKV2d2YACJikAAAAAwgwmngeRpB2ABA+iBgAAhClZeTi2UzH0ACpgAAAAEIMAMkr4JHKKTywpMFsDxXbcgBz/" +
-    "0FiTGhN1wYgojlqM1gD69jr5wNjbzYBEkgA=",
-  "base64",
-);
 
 /** Bytes of each level: blocks across x blocks down x 8, for 32x16, 16x8, 8x4, 4x2, 2x1, 1x1. */
 const LEVEL_BYTES = [8 * 4 * 8, 4 * 2 * 8, 2 * 1 * 8, 8, 8, 8];

@@ -1,7 +1,8 @@
 // Worker body for web-worker.test.ts. It runs in a Node `worker_threads` Worker, makes the
 // global scope look like a browser Web Worker (`WorkerGlobalScope` exists, `window`,
 // `document` and `process` do not), then loads the decoder, runs initialize(), optionally
-// dispose() (and initialize() again) and one BC1 decode, and posts the outcome back.
+// dispose() (and initialize() again), a Crunch unpack and one BC1 decode, and posts the outcome
+// of the decode back.
 //
 // Plain JS, and the decoder arrives already transpiled: the Worker runs without tsx (the test
 // starts it with an empty `execArgv`). tsx's require hook reads `process`, which is gone by the
@@ -13,7 +14,7 @@ import { readFile } from "node:fs/promises";
 /**
  * @type {{
  *   decoderJs: string, wasmPath?: string, locateDir?: string, bc1?: Uint8Array,
- *   dispose?: "before decode" | "before initialize",
+ *   dispose?: "before decode" | "before initialize", crunch?: Uint8Array,
  * }}
  */
 const job = workerData;
@@ -44,6 +45,9 @@ try {
   await decoder.initialize({ wasmPath, locateFile });
   if (job.dispose) decoder.dispose();
   if (job.dispose === "before initialize") await decoder.initialize({ wasmPath, locateFile });
+  if (job.crunch && (await decoder.unpack_unity_crunch(job.crunch)) !== null) {
+    throw new Error("the damaged Crunch data unpacked");
+  }
   const out = job.bc1 ? await decoder.decode_bc1(job.bc1, 4, 4) : null;
   parentPort.postMessage({ ok: true, out });
 } catch (error) {
