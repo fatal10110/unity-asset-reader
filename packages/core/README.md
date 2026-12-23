@@ -427,10 +427,10 @@ const env = await open(file, { maxDecompressedBytes: 256 * 1024 * 1024 });
   - type tree strings that together take more than 8 times the string buffer they are in;
   - objects of a SerializedFile that share bytes and together take more than 8 times the file.
 - Reading an object by its type tree (`asset.data`, `obj.read()`, `readTypeTree()`) throws a
-  `CorruptError` when it holds far more values than its bytes allow, such as thousands of empty
-  structs in an object of 0 bytes. The objects of a file may together hold 4 values per byte of the
-  file beyond the 4 per byte of their own (#510). No object of our fixtures, built with Unity, holds
-  any beyond its own.
+  `CorruptError` when it holds more values than 4 per byte, plus one per type tree node, plus 1024,
+  such as a long array whose elements each hold many empty structs. The objects of a file may
+  together hold 4 values per byte of the file beyond the 4 per byte of their own (#510). No object
+  of our fixtures, built with Unity, holds any beyond its own.
 - So what `asset.data` makes of a file is limited in proportion to its size, but a crafted file can
   still take thousands of times its size in memory (#519). Call
   [`asset.release()`](#free-the-data-of-an-asset) after each asset to hold the data of one at a
