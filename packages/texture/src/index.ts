@@ -12,7 +12,7 @@ export type {
 } from "./image.js";
 export { convertPlain } from "./convert.js";
 export type { RgbaImage } from "./convert.js";
-export { decodeTexture2D, initTexture } from "./decode.js";
+export { decodeTexture2D, disposeTexture, initTexture } from "./decode.js";
 export type { DecodeTexture2DOptions, InitTextureOptions } from "./decode.js";
 export { encodePng, encodePngCompressed } from "./png.js";
 export { decodeSprite, packedSprites } from "./sprite.js";
