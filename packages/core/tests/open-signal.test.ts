@@ -3,7 +3,7 @@
 // storage blocks unpacked.
 
 import assert from "node:assert/strict";
-import { createServer } from "node:http";
+import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { gzipSync } from "node:zlib";
@@ -53,16 +53,15 @@ const inChunks = () =>
     },
   });
 
-/** Called when the client closes a connection that `/stall` keeps open. */
-let onClosed = (): void => {};
+/** Called with the response to each request that the server has received and leaves open. */
+let onHeld = (_: ServerResponse): void => {};
 let base = "";
 const server = createServer((req, res) => {
   const path = new URL(req.url!, "http://x").pathname;
-  if (path === "/never") return void res.on("close", () => onClosed());
+  if (path === "/never") return onHeld(res);
   if (path === "/stall") {
-    res.on("close", () => onClosed());
     res.writeHead(200, { "content-length": "1000" }).write(new Uint8Array(10));
-    return;
+    return onHeld(res);
   }
   if (path === "/a.bundle") {
     return void res.writeHead(200, { "content-length": bundle.length }).end(bundle);
@@ -110,21 +109,39 @@ test("a signal that has aborted already rejects before anything is fetched", asy
   }
 });
 
-test("an abort during the request or the body rejects with AbortError in every mode", async () => {
-  for (const path of ["/never", "/stall"]) {
-    for (const onError of MODES) {
-      const controller = new AbortController();
-      const closed = new Promise<void>((resolve) => {
-        onClosed = resolve;
-      });
-      const opening = open([`${base}${path}`, bundle], { signal: controller.signal, onError });
-      setTimeout(() => controller.abort(), 30);
-      await assert.rejects(opening, isAbortError);
-      // The global `fetch` got the signal, so the request itself has ended.
-      await closed;
+// The time limit only makes a request that never ends fail the test instead of hanging the suite.
+const LIMIT = { timeout: 60_000 };
+test(
+  "an abort during the request or the body rejects with AbortError in every mode",
+  LIMIT,
+  async () => {
+    for (const path of ["/never", "/stall"]) {
+      for (const onError of MODES) {
+        const controller = new AbortController();
+        const { signal } = controller;
+        const held = new Promise<ServerResponse>((resolve) => {
+          onHeld = resolve;
+        });
+        let onProgress = (_: OpenProgress): void => {};
+        const arrived = new Promise<void>((resolve) => {
+          onProgress = ({ step }) => step === "fetch" && resolve();
+        });
+        const opening = open([`${base}${path}`, bundle], { signal, onError, onProgress });
+        const rejected = assert.rejects(opening, isAbortError);
+        // Abort once the server has the request, and for `/stall` once the client has
+        // part of the body. `rejected` fails the test if `open()` ends before that.
+        const response = await Promise.race([held, rejected]);
+        assert.ok(response);
+        const closed = new Promise((resolve) => response.on("close", resolve));
+        if (path === "/stall") await Promise.race([arrived, rejected]);
+        controller.abort();
+        await rejected;
+        // The global `fetch` got the signal, so the request itself has ended.
+        await closed;
+      }
     }
-  }
-});
+  },
+);
 
 test("an abort rejects with the reason it was given, and a timeout with TimeoutError", async () => {
   const controller = new AbortController();

@@ -27,6 +27,17 @@ export function jsonReplacer(_key: string, value: unknown): unknown {
   return value;
 }
 
+/**
+ * `text` with each control character, which could end the line or command the terminal, written as
+ * its JSON escape, `\u001b`. For names from a file, and messages that quote them.
+ */
+export function escapeControls(text: string): string {
+  return text.replace(
+    /[\u0000-\u001f\u007f-\u009f]/g,
+    (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}
+
 /** "file, path id N", for reports. */
 export function where(reader: ObjectReader): string {
   return `${reader.fileName}, path id ${reader.pathId}`;

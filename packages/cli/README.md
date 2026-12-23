@@ -352,6 +352,8 @@ A command whose output is cut off by its reader, as in `ls ui.bundle | head -1`,
 exits with the status it would have had: `diff old/ new/ | head -8` still gives 1 when they differ.
 
 Messages go to standard error; results (the table, JSON, the files written) to standard output.
+The reports of `ls`, `extract` and `--skip-errors`, and the output of `info`, write control
+characters as the table of [`ls`](#ls-list-the-objects) does, so each report is one line.
 
 ## License
 
