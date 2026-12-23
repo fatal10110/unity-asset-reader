@@ -147,6 +147,19 @@ export function muscleName(attribute: number): string {
 /** The number of muscles `HumanTrait.MuscleName` lists: the body's, then each hand's fingers. */
 export const MUSCLE_COUNT = TDOF_START - MUSCLES_START;
 
+/** `RootQ.x`, the first of the body rotation's four attributes. */
+const ROOT_Q_START = ROOT + 3;
+
+/**
+ * Whether a humanoid muscle binding's attribute poses the human bones, that is
+ * whether `sampleHumanoid` reads its curve: `RootQ` and the {@link MUSCLE_COUNT}
+ * muscles, not the motion, body position, IK goal and translation DoF curves,
+ * nor a value past the last one.
+ */
+export const posesHumanBones = (attribute: number): boolean =>
+  (attribute >= ROOT_Q_START && attribute < LIMBS) ||
+  (attribute >= MUSCLES_START && attribute < TDOF_START);
+
 let byName: Map<string, number> | undefined;
 
 /**

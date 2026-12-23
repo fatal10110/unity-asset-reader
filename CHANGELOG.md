@@ -1010,6 +1010,12 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 
 ### 2.0.1 - Unreleased
 
+- **`sceneToGltf()` writes a legacy clip's compressed rotation curves** (#484), unpacked as
+  AssetStudio's FBX export unpacks them, as `LINEAR` rotation channels. Before, they were left out
+  without an error. `clipCurves()` still leaves them out, as AssetStudio's `.anim` does.
+- **An unknown binding no longer stops `sceneToGltf()`** (#485): bindings whose curves glTF has no
+  channel for are skipped without naming them. Before, one custom property AssetStudio does not know
+  threw an `UnsupportedError` and the whole scene was lost. `clipCurves()` still throws it.
 - **`sceneToGltf()` writes only the submeshes a statically batched renderer draws** (#482). Before,
   every batched object got the whole combined mesh, moved by its own transform. The mesh is now on a
   node of its own under the static batch root, or at the root of the glTF scene without one. A batch

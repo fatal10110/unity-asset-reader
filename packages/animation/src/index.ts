@@ -4,9 +4,11 @@ import {
   type AnimationClip,
   type AnimationEvent,
   type Env,
+  type GenericBinding,
   type Keyframe,
   type ObjectReader,
 } from "unity-asset-reader";
+import { unpackRotationCurve } from "./compressed.js";
 import {
   convertMuscleClip,
   type CurveKey,
@@ -15,7 +17,7 @@ import {
   type TransformCurve,
 } from "./converter.js";
 import { customCurveResolver } from "./custom.js";
-import { rootGameObject, writeScene } from "./gltf.js";
+import { rootGameObject, writeScene, writtenBindings } from "./gltf.js";
 import { buildTOS, CLASS, findTOS, Scene } from "./tos.js";
 
 export type {
@@ -82,8 +84,9 @@ function checkKeyTimes(curves: Curves, clip: string): void {
  * on path `""`, not converted to bones. The legacy curve arrays follow, each
  * curve unless a decoded one has its path (and for a float curve its
  * attribute and class id), as upstream's `Union`; object reference curves are
- * never merged, as upstream compares them by reference. Upstream leaves
- * `m_CompressedRotationCurves` compressed, so they are not here either.
+ * never merged, as upstream compares them by reference. Upstream's `.anim`
+ * leaves `m_CompressedRotationCurves` compressed, so they are not here either;
+ * {@link sceneToGltf} writes them.
  *
  * Isomorphic and sync. Each call reads what it needs from `env` again.
  *
@@ -108,10 +111,14 @@ export function clipCurves(env: Env, clip: ObjectReader): ClipCurves {
   return readClip(new Scene(env), clip).curves;
 }
 
-/** The GameObject a scene is exported from, and its hierarchy's paths ({@link buildTOS}). */
+/**
+ * The GameObject a scene is exported from, its hierarchy's paths
+ * ({@link buildTOS}) and the bindings it writes ({@link writtenBindings}).
+ */
 interface ExportedRoot {
   gameObject: ObjectReader;
   tos: Map<number, string>;
+  written: (binding: GenericBinding) => boolean;
 }
 
 /**
@@ -123,7 +130,8 @@ interface ExportedRoot {
  * and blend shapes too, whether or not {@link findTOS} finds the Animator that
  * plays the clip (it does not through an `AnimatorOverrideController`). The
  * hierarchy wins over what `findTOS` found for the same hash, as ModelConverter's
- * `GetPathFromHash` asks it (`CreateBonePathHash`) before the Avatar.
+ * `GetPathFromHash` asks it (`CreateBonePathHash`) before the Avatar. Bindings
+ * the scene does not write are left out, so one with no known name does no harm.
  */
 function readClip(
   scene: Scene,
@@ -147,6 +155,7 @@ function readClip(
     data,
     tos,
     customCurveResolver(scene, clip, root?.gameObject),
+    root?.written,
   );
   const transform = <T>(c: {
     curve: { m_Curve: Keyframe<T>[] };
@@ -193,7 +202,9 @@ export interface SceneToGltfOptions {
   /**
    * The AnimationClips (class 74, objects of the same `env`) to write as glTF
    * animations, each read as {@link clipCurves} reads it, with its paths and
-   * blend shapes named from the root's hierarchy too. None by default.
+   * blend shapes named from the root's hierarchy too, without the bindings glTF
+   * has no channel for, and with a legacy clip's compressed rotation curves.
+   * None by default.
    */
   clips?: ObjectReader[];
 }
@@ -250,9 +261,14 @@ export interface SceneToGltfOptions {
  *   key (infinite slope) holds its value and jumps one float32 step before
  *   the next key, or makes the whole channel `STEP` when every key is
  *   stepped; weighted tangents fall back to plain Hermite (the curves carry
- *   no weights). Skipped, as glTF has no channel for them: `m_IsActive`
- *   and every other float or object reference curve, curves whose path
- *   names no node, and a clip left without channels.
+ *   no weights). A legacy clip's `m_CompressedRotationCurves` are unpacked as
+ *   ModelConverter unpacks them, into `LINEAR` rotation channels: it reads
+ *   their times and quaternions, not their packed slopes. A path with a plain
+ *   quaternion curve too keeps the plain one. Skipped, as glTF has no channel
+ *   for them: `m_IsActive` and every other float or object reference curve,
+ *   curves whose path names no node, and a clip left without channels. A
+ *   binding glTF has no channel for is not named, so an unknown one, which
+ *   {@link clipCurves} throws for, does not stop the scene.
  * - Humanoid clips: when the root's Animator has a humanoid Avatar, a clip's
  *   muscle curves and `RootQ` become a `LINEAR` rotation channel per human
  *   bone, sampled at the clip's `m_SampleRate` and every key: each muscle an
@@ -284,8 +300,11 @@ export interface SceneToGltfOptions {
  * @throws {CorruptError} when a mesh's indices, bone indices or blend shapes
  *   point past its data, a renderer draws a submesh its mesh does not have, a
  *   vertex's weights sum to nothing that scales to 1, or the hierarchy or the root's ancestors have a cycle
- *   or the hierarchy is over 1024 levels deep
- * @throws {Error} what {@link clipCurves} throws, and when a GameObject of
+ *   or the hierarchy is over 1024 levels deep, or a compressed rotation curve
+ *   has fewer quaternions than times, ends before its items do or holds a
+ *   quaternion that is not of unit length
+ * @throws {Error} what {@link clipCurves} throws, but for a binding glTF
+ *   has no channel for, and when a GameObject of
  *   the hierarchy has no Transform
  * @example
  * const animator = env.objects.find((o) => o.type === 95)!;
@@ -300,10 +319,21 @@ export function sceneToGltf(
   // One scene for all, so that the objects the clips and the nodes share are read once.
   const scene = new Scene(env);
   const gameObject = rootGameObject(scene, root);
-  const exported = { gameObject, tos: buildTOS(scene, gameObject) };
+  const exported: ExportedRoot = {
+    gameObject,
+    tos: buildTOS(scene, gameObject),
+    written: writtenBindings(scene, root),
+  };
   const clips = (options.clips ?? []).map((clip) => {
     const { data, curves } = readClip(scene, clip, exported);
-    return { name: data.m_Name, curves, sampleRate: data.m_SampleRate };
+    // Only a legacy clip plays them (ModelConverter.cs:811).
+    const packed = data.m_Legacy ? data.m_CompressedRotationCurves : [];
+    return {
+      name: data.m_Name,
+      curves,
+      compressed: packed.map((c) => unpackRotationCurve(c, data.m_Name)),
+      sampleRate: data.m_SampleRate,
+    };
   });
   return writeScene(scene, root, clips);
 }
