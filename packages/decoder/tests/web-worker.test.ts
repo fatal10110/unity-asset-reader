@@ -23,6 +23,7 @@ function inWebWorker(job: {
   wasmPath?: string;
   locateDir?: string;
   bc1?: Uint8Array;
+  dispose?: "before decode" | "before initialize";
 }): Promise<Reply> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL("./web-worker-entry.mjs", import.meta.url), {
@@ -101,6 +102,18 @@ describe("initialize() in a Web Worker scope", () => {
     const reply = await inWebWorker({ wasmPath: wasmDir, bc1 });
     assert.ok(reply.ok, reply.ok ? "" : reply.message);
     assert.ok(reply.out);
+    assert.deepStrictEqual(reply.out, await decode_bc1(bc1, 4, 4));
+  });
+
+  it("needs initialize() again after dispose() (#416)", async () => {
+    const reply = await inWebWorker({ wasmPath: wasmDir, bc1, dispose: "before decode" });
+    assert.strictEqual(reply.ok, false);
+    assert.match(reply.ok ? "" : reply.message, /requires wasmPath/);
+  });
+
+  it("decodes after dispose() and another initialize() (#416)", async () => {
+    const reply = await inWebWorker({ wasmPath: wasmDir, bc1, dispose: "before initialize" });
+    assert.ok(reply.ok, reply.ok ? "" : reply.message);
     assert.deepStrictEqual(reply.out, await decode_bc1(bc1, 4, 4));
   });
 });

@@ -1188,8 +1188,11 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
 
 ## texture2ddecoder-wasm
 
-### 1.2.7 - Unreleased
+### 1.3.0 - Unreleased
 
+- **`dispose()` releases the WASM module and its memory** (#416). The heap one large decode grew
+  stayed for the page's lifetime. Calls made before it still finish; afterwards Node.js loads the
+  module again at the next decode, and a browser needs `initialize()` again.
 - **Data shorter than the image needs decodes to `null`** (#387). The decoders read past its end
   and returned garbage pixels.
 - **Concurrent first calls load the module once** (#387). Each one loaded its own copy, and one

@@ -175,7 +175,7 @@ WebAssembly modules cannot be bundled into JavaScript files. They must be:
 The package ships a helper that does the copy: `npx texture2ddecoder-copy-wasm public/wasm`. Most
 sections below use a plain `cp` or a bundler plugin instead; the result is the same.
 
-**Without copying** (since 1.2.7): the package exports `./wasm/*`, so a bundler that emits files as
+**Without copying** (since 1.3.0): the package exports `./wasm/*`, so a bundler that emits files as
 URL assets can serve both files itself. Pass the glue's URL as `wasmPath` and the binary's through
 `locateFile`:
 
