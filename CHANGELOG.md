@@ -140,6 +140,9 @@ versioning policy below explains when they ship in a minor version.
   the option `diff()` still throws, and the message now names the asset's file, class and path id.
 - **`diff()` lists a field named like an `Object.prototype` member** (#381), such as `constructor`
   or `toString`, in `fields` when only one build has it.
+- **`diff()` compares bytes by content, whatever class holds them** (#487). An unchanged asset with
+  streamed data was listed as modified when one build was loaded from a `Buffer`, as
+  `readFileSync()` gives it, and the other from a plain `Uint8Array`, as `loadPath()` reads it.
 - **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
   resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
   `index.d.ts`. The exported types are the same.
