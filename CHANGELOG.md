@@ -1010,6 +1010,14 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 
 ### 2.0.1 - Unreleased
 
+- **`sceneToGltf()` writes only the submeshes a statically batched renderer draws** (#482). Before,
+  every batched object got the whole combined mesh, moved by its own transform. The mesh is now on a
+  node of its own under the static batch root, or at the root of the glTF scene without one. A batch
+  root outside the exported hierarchy is an `UnsupportedError`, a submesh the mesh does not have a
+  `CorruptError`.
+- **`sceneToGltf()` writes bone weights that sum to 1** (#483), as glTF requires. Weights the Khronos
+  validator would refuse are scaled, and a vertex whose weights are all 0 is on its first bone. All
+  others are unchanged.
 - **`sceneToGltf()` keeps the curves of clips played through an override controller** (#472). Paths
   and blend shapes are now also named from the exported root's own hierarchy, first, as AssetStudio
   does. Before, nodes no loaded `Avatar` names and every blend shape were left out without an error.

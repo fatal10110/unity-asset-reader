@@ -1103,3 +1103,16 @@ blocks, and only those, the oracle is Imagination's own decoder, `PVRTDecompress
 - Data too short for 2 x 2 blocks is still decoded at the texture's own size, as before.
 - Not checked against an editor: that Unity stores level 0 of such a texture as 2 x 2 blocks.
 - §5 and R12 updated.
+
+**Revision 2026-12-23c** (#482, owner's decision): `sceneToGltf()` places a statically batched mesh
+differently from AssetStudio.
+
+- The combined mesh's vertices are placed already. AssetStudio therefore resets the position and
+  rotation of the object and of all its parents (`ConvertMeshRenderer`, marked `TODO combine mesh`).
+  That moves every other child of those parents.
+- Here the mesh gets a node of its own: a child of the `m_StaticBatchRoot`'s node, or a root node of
+  the glTF scene without one. No other node changes, and the object's own node has no mesh.
+- Which submeshes are written is AssetStudio's rule: `m_StaticBatchInfo`, else `m_SubsetIndices`,
+  else all.
+- Not checked against an editor: that the vertices are in the batch root's space, or in world space
+  without one. No fixture is statically batched.
