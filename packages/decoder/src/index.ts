@@ -500,26 +500,34 @@ export async function decode_astc(
 /**
  * Unpack Crunch compressed data
  * Uses typed array for binary-safe data transfer
+ * @param level - Mip level to unpack, 0 (the default) being the largest
+ * @returns The level's block data, or `null` when the data does not unpack or has no such level
  */
-export async function unpack_crunch(data: Uint8Array | ArrayBuffer): Promise<Uint8Array | null> {
+export async function unpack_crunch(
+  data: Uint8Array | ArrayBuffer,
+  level = 0,
+): Promise<Uint8Array | null> {
   const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
   // Pass as Uint8Array directly
-  const result = wasmModule.unpack_crunch(uint8Data);
+  const result = wasmModule.unpack_crunch(uint8Data, level);
   return wasmOutputToUint8Array(result);
 }
 
 /**
  * Unpack Unity Crunch compressed data
  * Uses typed array for binary-safe data transfer
+ * @param level - Mip level to unpack, 0 (the default) being the largest
+ * @returns The level's block data, or `null` when the data does not unpack or has no such level
  */
 export async function unpack_unity_crunch(
   data: Uint8Array | ArrayBuffer,
+  level = 0,
 ): Promise<Uint8Array | null> {
   const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
   // Pass as Uint8Array directly
-  const result = wasmModule.unpack_unity_crunch(uint8Data);
+  const result = wasmModule.unpack_unity_crunch(uint8Data, level);
   return wasmOutputToUint8Array(result);
 }
 

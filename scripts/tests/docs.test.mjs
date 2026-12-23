@@ -334,7 +334,9 @@ test("texture and root README: every TextureFormat not decoded is listed as not 
 
 test("decoder README: Supported Formats has one row per function the WASM exports", () => {
   const bindings = read("packages/decoder/wasm_bindings.cpp");
-  const exported = [...bindings.matchAll(/^\s*function\("(\w+)"/gm)].map((m) => m[1]);
+  // An overload (unpack_crunch with a level) is one function.
+  const names = [...bindings.matchAll(/^\s*function\("(\w+)"/gm)].map((m) => m[1]);
+  const exported = [...new Set(names)];
   assert.ok(exported.length > 0, "no function() bindings in wasm_bindings.cpp");
   const table = section(read("packages/decoder/README.md"), "## Supported Formats");
   const rows = table
