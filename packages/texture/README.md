@@ -592,6 +592,10 @@ Known differences and open questions:
 - `DXT5` blocks with `c0 <= c1` decode differently from AssetStudio, because this package
   decodes `DXT5` color in 4-color mode, as the S3TC spec says
   ([#137](https://github.com/fatal10110/unity-asset-reader/issues/137)).
+- `BC6H` blocks with a color endpoint at half its range or at its maximum can decode differently
+  from AssetStudio, because this package follows the format's rule for the largest endpoint
+  ([#490](https://github.com/fatal10110/unity-asset-reader/issues/490)). It needs
+  `texture2ddecoder-wasm` 1.3.0 or later.
 - `Rotate90`-packed sprites are turned the way AssetStudio turns them, which no test bundle has
   confirmed against Unity's packer yet
   ([#160](https://github.com/fatal10110/unity-asset-reader/issues/160)).

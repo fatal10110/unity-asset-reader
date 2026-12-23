@@ -427,6 +427,13 @@ sprites (#34).
   (UnityPy's LDR `astc-encoder` gives its magenta error colour for every
   block). The tests check those against AssetStudio's hashes below; BC4 also
   against the golden, through the one-to-one red to grayscale map.
+- **BC6H endpoints: Pillow** (#490). "Up to 1 apart" holds for the BC6H fixture,
+  not for every block. AssetStudio's decoder turns an endpoint at half its range
+  into the maximum, so channels can be more than 250 apart, and rounds the real
+  maximum down. The format gives only `(1 << bits) - 1` that special case, as
+  Pillow does, and so do the decoder's bindings. The fixture has no block this
+  changes, so its hashes below still hold. `bc6h-block-goldens.json` has Pillow's
+  pixels of generated blocks of every mode (`BUILDING.md` section 34).
 - **Synthetic goldens** (`synthetic` in `goldens.json`, #32). ATC has no
   fixture, and signed EAC had none before #288 (its synthetic goldens stay), so
   `make-goldens.py` hands UnityPy's `parse_image_data`

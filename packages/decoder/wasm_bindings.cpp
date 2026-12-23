@@ -17,6 +17,7 @@
 #include "crunch.h"
 #include "unitycrunch.h"
 #include "color.h"
+#include "fp16.h"
 
 using namespace emscripten;
 
@@ -143,8 +144,193 @@ val decode_bc5_wrapper(val typedArray, uint32_t width, uint32_t height) {
     return decode_blocks(typedArray, width, height, 4, 4, 16, decode_bc5);
 }
 
+// BC6H (unsigned), with the format's rule for the largest endpoint (#490). The submodule's
+// decode_bc6 widens an endpoint to 16 bits with a special case for the largest value, but
+// tests for 1 << (bits - 1), half the range, so dark endpoints became 65535. The D3D11 BC6H
+// format and Khronos BPTC say (1 << bits) - 1. The function is static there and the submodule
+// stays pinned to upstream, so its block decoder is restated here: the same bit layout,
+// interpolation and half float to 8 bit rounding, so blocks without such an endpoint decode
+// as before. Reserved modes stay all zero.
+
+// The endpoints of a block: two per subset, for each channel.
+enum Bc6hEndpoint : uint8_t { R0, R1, R2, R3, G0, G1, G2, G3, B0, B1, B2, B3 };
+
+// The next `count` bits of the block go to `endpoint`, from bit `shift` up.
+struct Bc6hField {
+    Bc6hEndpoint endpoint;
+    uint8_t count;
+    uint8_t shift;
+};
+
+struct Bc6hMode {
+    uint8_t mode;         // the first two bits, or all five when the second one is set
+    bool transformed;     // endpoints 1 to 3 are signed differences from endpoint 0
+    bool partitioned;     // two subsets and 3-bit indices, else one and 4-bit indices
+    uint8_t endpoint_bits;
+    uint8_t delta_bits[3];  // of endpoints 1 to 3, for R, G and B
+    Bc6hField fields[24];   // in stream order, up to the first with count 0
+};
+
+static const Bc6hMode BC6H_MODES[] = {
+    {0, true, true, 10, {5, 5, 5},
+     {{G2, 1, 4}, {B2, 1, 4}, {B3, 1, 4}, {R0, 10, 0}, {G0, 10, 0}, {B0, 10, 0}, {R1, 5, 0},
+       {G3, 1, 4}, {G2, 4, 0}, {G1, 5, 0}, {B3, 1, 0}, {G3, 4, 0}, {B1, 5, 0}, {B3, 1, 1},
+       {B2, 4, 0}, {R2, 5, 0}, {B3, 1, 2}, {R3, 5, 0}, {B3, 1, 3}}},
+    {1, true, true, 7, {6, 6, 6},
+     {{G2, 1, 5}, {G3, 1, 4}, {G3, 1, 5}, {R0, 7, 0}, {B3, 1, 0}, {B3, 1, 1}, {B2, 1, 4},
+       {G0, 7, 0}, {B2, 1, 5}, {B3, 1, 2}, {G2, 1, 4}, {B0, 7, 0}, {B3, 1, 3}, {B3, 1, 5},
+       {B3, 1, 4}, {R1, 6, 0}, {G2, 4, 0}, {G1, 6, 0}, {G3, 4, 0}, {B1, 6, 0}, {B2, 4, 0},
+       {R2, 6, 0}, {R3, 6, 0}}},
+    {2, true, true, 11, {5, 4, 4},
+     {{R0, 10, 0}, {G0, 10, 0}, {B0, 10, 0}, {R1, 5, 0}, {R0, 1, 10}, {G2, 4, 0}, {G1, 4, 0},
+       {G0, 1, 10}, {B3, 1, 0}, {G3, 4, 0}, {B1, 4, 0}, {B0, 1, 10}, {B3, 1, 1}, {B2, 4, 0},
+       {R2, 5, 0}, {B3, 1, 2}, {R3, 5, 0}, {B3, 1, 3}}},
+    {3, false, false, 10, {10, 10, 10},
+     {{R0, 10, 0}, {G0, 10, 0}, {B0, 10, 0}, {R1, 10, 0}, {G1, 10, 0}, {B1, 10, 0}}},
+    {6, true, true, 11, {4, 5, 4},
+     {{R0, 10, 0}, {G0, 10, 0}, {B0, 10, 0}, {R1, 4, 0}, {R0, 1, 10}, {G3, 1, 4}, {G2, 4, 0},
+       {G1, 5, 0}, {G0, 1, 10}, {G3, 4, 0}, {B1, 4, 0}, {B0, 1, 10}, {B3, 1, 1}, {B2, 4, 0},
+       {R2, 4, 0}, {B3, 1, 0}, {B3, 1, 2}, {R3, 4, 0}, {G2, 1, 4}, {B3, 1, 3}}},
+    {7, true, false, 11, {9, 9, 9},
+     {{R0, 10, 0}, {G0, 10, 0}, {B0, 10, 0}, {R1, 9, 0}, {R0, 1, 10}, {G1, 9, 0}, {G0, 1, 10},
+       {B1, 9, 0}, {B0, 1, 10}}},
+    {10, true, true, 11, {4, 4, 5},
+     {{R0, 10, 0}, {G0, 10, 0}, {B0, 10, 0}, {R1, 4, 0}, {R0, 1, 10}, {B2, 1, 4}, {G2, 4, 0},
+       {G1, 4, 0}, {G0, 1, 10}, {B3, 1, 0}, {G3, 4, 0}, {B1, 5, 0}, {B0, 1, 10}, {B2, 4, 0},
+       {R2, 4, 0}, {B3, 1, 1}, {B3, 1, 2}, {R3, 4, 0}, {B3, 1, 4}, {B3, 1, 3}}},
+    {11, true, false, 12, {8, 8, 8},
+     {{R0, 10, 0}, {G0, 10, 0}, {B0, 10, 0}, {R1, 8, 0}, {R0, 1, 11}, {R0, 1, 10}, {G1, 8, 0},
+       {G0, 1, 11}, {G0, 1, 10}, {B1, 8, 0}, {B0, 1, 11}, {B0, 1, 10}}},
+    {14, true, true, 9, {5, 5, 5},
+     {{R0, 9, 0}, {B2, 1, 4}, {G0, 9, 0}, {G2, 1, 4}, {B0, 9, 0}, {B3, 1, 4}, {R1, 5, 0},
+       {G3, 1, 4}, {G2, 4, 0}, {G1, 5, 0}, {B3, 1, 0}, {G3, 4, 0}, {B1, 5, 0}, {B3, 1, 1},
+       {B2, 4, 0}, {R2, 5, 0}, {B3, 1, 2}, {R3, 5, 0}, {B3, 1, 3}}},
+    {15, true, false, 16, {4, 4, 4},
+     {{R0, 10, 0}, {G0, 10, 0}, {B0, 10, 0}, {R1, 4, 0}, {R0, 1, 15}, {R0, 1, 14}, {R0, 1, 13},
+       {R0, 1, 12}, {R0, 1, 11}, {R0, 1, 10}, {G1, 4, 0}, {G0, 1, 15}, {G0, 1, 14}, {G0, 1, 13},
+       {G0, 1, 12}, {G0, 1, 11}, {G0, 1, 10}, {B1, 4, 0}, {B0, 1, 15}, {B0, 1, 14}, {B0, 1, 13},
+       {B0, 1, 12}, {B0, 1, 11}, {B0, 1, 10}}},
+    {18, true, true, 8, {6, 5, 5},
+     {{R0, 8, 0}, {G3, 1, 4}, {B2, 1, 4}, {G0, 8, 0}, {B3, 1, 2}, {G2, 1, 4}, {B0, 8, 0},
+       {B3, 1, 3}, {B3, 1, 4}, {R1, 6, 0}, {G2, 4, 0}, {G1, 5, 0}, {B3, 1, 0}, {G3, 4, 0},
+       {B1, 5, 0}, {B3, 1, 1}, {B2, 4, 0}, {R2, 6, 0}, {R3, 6, 0}}},
+    {22, true, true, 8, {5, 6, 5},
+     {{R0, 8, 0}, {B3, 1, 0}, {B2, 1, 4}, {G0, 8, 0}, {G2, 1, 5}, {G2, 1, 4}, {B0, 8, 0},
+       {G3, 1, 5}, {B3, 1, 4}, {R1, 5, 0}, {G3, 1, 4}, {G2, 4, 0}, {G1, 6, 0}, {G3, 4, 0},
+       {B1, 5, 0}, {B3, 1, 1}, {B2, 4, 0}, {R2, 5, 0}, {B3, 1, 2}, {R3, 5, 0}, {B3, 1, 3}}},
+    {26, true, true, 8, {5, 5, 6},
+     {{R0, 8, 0}, {B3, 1, 1}, {B2, 1, 4}, {G0, 8, 0}, {B2, 1, 5}, {G2, 1, 4}, {B0, 8, 0},
+       {B3, 1, 5}, {B3, 1, 4}, {R1, 5, 0}, {G3, 1, 4}, {G2, 4, 0}, {G1, 5, 0}, {B3, 1, 0},
+       {G3, 4, 0}, {B1, 6, 0}, {B2, 4, 0}, {R2, 5, 0}, {B3, 1, 2}, {R3, 5, 0}, {B3, 1, 3}}},
+    {30, false, true, 6, {6, 6, 6},
+     {{R0, 6, 0}, {G3, 1, 4}, {B3, 1, 0}, {B3, 1, 1}, {B2, 1, 4}, {G0, 6, 0}, {G2, 1, 5},
+       {B2, 1, 5}, {B3, 1, 2}, {G2, 1, 4}, {B0, 6, 0}, {G3, 1, 5}, {B3, 1, 3}, {B3, 1, 5},
+       {B3, 1, 4}, {R1, 6, 0}, {G2, 4, 0}, {G1, 6, 0}, {G3, 4, 0}, {B1, 6, 0}, {B2, 4, 0},
+       {R2, 6, 0}, {R3, 6, 0}}},
+};
+
+// The two-subset partitions: bit i is the subset of pixel i.
+static const uint16_t BC6H_PARTITIONS[32] = {
+    0xcccc, 0x8888, 0xeeee, 0xecc8, 0xc880, 0xfeec, 0xfec8, 0xec80,
+    0xc800, 0xffec, 0xfe80, 0xe800, 0xffe8, 0xff00, 0xfff0, 0xf000,
+    0xf710, 0x008e, 0x7100, 0x08ce, 0x008c, 0x7310, 0x3100, 0x8cce,
+    0x088c, 0x3110, 0x6666, 0x366c, 0x17e8, 0x0ff0, 0x718e, 0x399c,
+};
+
+// The pixel of subset 1 whose index has one bit less; in subset 0 it is pixel 0.
+static const uint8_t BC6H_ANCHORS[32] = {
+    15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15,
+    15, 2, 8, 2, 2, 8, 8, 15, 2, 8, 2, 2, 8, 8, 2, 2,
+};
+
+static const uint8_t BC6H_WEIGHTS_3[8] = {0, 9, 18, 27, 37, 46, 55, 64};
+static const uint8_t BC6H_WEIGHTS_4[16] = {0,  4,  9,  13, 17, 21, 26, 30,
+                                           34, 38, 43, 47, 51, 55, 60, 64};
+
+// Reads `count` bits (at most 10) of the 16-byte block at bit `pos` and moves `pos` past them.
+static inline uint32_t bc6h_read(const uint8_t* data, uint32_t& pos, uint32_t count) {
+    uint32_t value = 0;
+    for (uint32_t i = 0; i < count; i++, pos++)
+        value |= (data[pos >> 3] >> (pos & 7) & 1u) << i;
+    return value;
+}
+
+static inline uint32_t bc6h_unquantize(uint32_t value, uint32_t bits) {
+    if (bits >= 15 || value == 0)
+        return value;
+    if (value == (1u << bits) - 1)
+        return 0xffff;
+    return ((value << 15) + 0x4000) >> (bits - 1);
+}
+
+static inline uint8_t bc6h_half_to_u8(uint16_t half) {
+    // Never negative, infinite or NaN: the largest value is 0x7bff.
+    return static_cast<uint8_t>(std::fmin(std::round(fp16_ieee_to_fp32_value(half) * 255), 255.0f));
+}
+
+static void decode_bc6h_block(const uint8_t* data, uint32_t* outbuf) {
+    uint32_t pos = 0;
+    uint32_t mode_bits = bc6h_read(data, pos, 2);
+    if (mode_bits & 2)
+        mode_bits |= bc6h_read(data, pos, 3) << 2;
+    const Bc6hMode* mode = nullptr;
+    for (const Bc6hMode& m : BC6H_MODES)
+        if (m.mode == mode_bits)
+            mode = &m;
+    if (!mode) {
+        std::memset(outbuf, 0, 16 * 4);
+        return;
+    }
+
+    uint32_t ep[12] = {};
+    for (const Bc6hField& f : mode->fields)
+        ep[f.endpoint] |= bc6h_read(data, pos, f.count) << f.shift;
+
+    const uint32_t bits = mode->endpoint_bits;
+    for (int channel = 0; channel < 3; channel++) {
+        uint32_t* e = ep + channel * 4;
+        if (mode->transformed) {
+            const uint32_t sign = 1u << (mode->delta_bits[channel] - 1);
+            for (int i = 1; i < 4; i++)
+                e[i] = (e[0] + (e[i] ^ sign) - sign) & ((1u << bits) - 1);
+        }
+        for (int i = 0; i < 4; i++)
+            e[i] = bc6h_unquantize(e[i], bits);
+    }
+
+    const uint32_t partition = mode->partitioned ? bc6h_read(data, pos, 5) : 0;
+    const uint32_t subsets = mode->partitioned ? BC6H_PARTITIONS[partition] : 0;
+    const uint32_t index_bits = mode->partitioned ? 3 : 4;
+    const uint8_t* weights = mode->partitioned ? BC6H_WEIGHTS_3 : BC6H_WEIGHTS_4;
+    for (uint32_t i = 0; i < 16; i++) {
+        const uint32_t subset = subsets >> i & 1;
+        const bool anchor = i == (subset ? BC6H_ANCHORS[partition] : 0);
+        const uint32_t weight = weights[bc6h_read(data, pos, index_bits - anchor)];
+        uint8_t rgb[3];
+        for (int channel = 0; channel < 3; channel++) {
+            const uint32_t* e = ep + channel * 4 + subset * 2;
+            const uint32_t value = (e[0] * (64 - weight) + e[1] * weight + 32) >> 6;
+            rgb[channel] = bc6h_half_to_u8(static_cast<uint16_t>(value * 31 >> 6));
+        }
+        outbuf[i] = color(rgb[0], rgb[1], rgb[2], 255);
+    }
+}
+
+static int decode_bc6h_unsigned(const uint8_t* data, uint32_t w, uint32_t h, uint32_t* image) {
+    const uint32_t num_blocks_x = (w + 3) / 4;
+    const uint32_t num_blocks_y = (h + 3) / 4;
+    uint32_t buffer[16];
+    for (uint32_t by = 0; by < num_blocks_y; by++) {
+        for (uint32_t bx = 0; bx < num_blocks_x; bx++, data += 16) {
+            decode_bc6h_block(data, buffer);
+            copy_block_buffer(bx, by, w, h, 4, 4, buffer, image);
+        }
+    }
+    return 1;
+}
+
 val decode_bc6_wrapper(val typedArray, uint32_t width, uint32_t height) {
-    return decode_blocks(typedArray, width, height, 4, 4, 16, decode_bc6);
+    return decode_blocks(typedArray, width, height, 4, 4, 16, decode_bc6h_unsigned);
 }
 
 val decode_bc7_wrapper(val typedArray, uint32_t width, uint32_t height) {
