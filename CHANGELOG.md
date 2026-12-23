@@ -176,6 +176,13 @@ versioning policy below explains when they ship in a minor version.
   loaded scenes and prefabs: the root GameObjects, then each GameObject below one with its
   Transform, components and parent. A cycle, a child listed twice or a hierarchy over 1024 levels
   deep throws a `CorruptError`.
+- **Small crafted files no longer hang `load()` or exhaust the memory** (#486), whatever
+  `maxDecompressedBytes` is. Files that Unity writes load as before.
+  - A `UnityWebData` container or a bundle whose files overlap throws a `CorruptError`. Nested, a
+    thousand bytes of them made 16 million files. Empty files may still lie anywhere.
+  - Type tree nodes that name the same string share it, and a type tree whose strings together take
+    more than 8 times their string buffer throws a `CorruptError`. A bundle of 8 kB ended the
+    process with an out of memory error.
 
 ### 2.0.0 - 2026-11-26
 

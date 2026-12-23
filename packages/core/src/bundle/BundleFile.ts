@@ -7,6 +7,7 @@ import { LZMA_HEADER_SIZE, LZMA_PROPS_SIZE, lzmaDecompress } from "../codec/lzma
 import { CorruptError, UnsupportedError } from "../errors.js";
 import { BinaryReader, toSize } from "../io/BinaryReader.js";
 import { SIGNATURE_MAX_LENGTH } from "./detect.js";
+import { refuseOverlap } from "./overlap.js";
 
 /** The 16-byte hash of the uncompressed data, read and ignored like upstream. */
 const UNCOMPRESSED_DATA_HASH_SIZE = 16;
@@ -184,8 +185,9 @@ type HeaderStart = Pick<BundleHeader, "signature" | "version" | "unityVersion" |
  * @returns the header and every unpacked file, in directory order
  * @throws {UnsupportedError} for a container, archive flag or compression type
  *   this library does not implement
- * @throws {CorruptError} when the bundle is truncated, or a size, offset or
- *   count in it disagrees with the bytes that are there
+ * @throws {CorruptError} when the bundle is truncated, a size, offset or
+ *   count in it disagrees with the bytes that are there, or two files that are
+ *   not empty overlap
  */
 export function readBundle(data: Uint8Array): BundleFile {
   return readBundleWithin(data, { limit: DEFAULT_MAX_DECOMPRESSED_BYTES, used: 0 });
@@ -599,7 +601,7 @@ function readBlocks(
 
 /** Cut each directory node out of the stitched blocks (upstream `ReadFiles`). */
 function readFiles(nodes: DirectoryNode[], blocksData: Uint8Array): StreamFile[] {
-  return nodes.map((node) => {
+  const files = nodes.map((node) => {
     const end = node.offset + node.size;
     if (end > blocksData.length) {
       throw new CorruptError(
@@ -609,6 +611,8 @@ function readFiles(nodes: DirectoryNode[], blocksData: Uint8Array): StreamFile[]
     }
     return { path: node.path, data: blocksData.subarray(node.offset, end), flags: node.flags };
   });
+  refuseOverlap("node", files, blocksData);
+  return files;
 }
 
 /**

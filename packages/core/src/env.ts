@@ -144,6 +144,10 @@ export interface LoadOptions {
    * ({@link LoadInput.unpackedBytes}). There is no limit on several inputs
    * together. A size a file declares is checked before it is allocated.
    *
+   * Bytes that are not unpacked do not count: the input itself, and what
+   * parsing makes of the files. Whatever the limit is, a file whose entries
+   * share bytes to grow past its size is refused with a `CorruptError` (#486).
+   *
    * A higher limit lets nested containers add up to more; one bundle still
    * unpacks to at most 2147483647 bytes.
    */
