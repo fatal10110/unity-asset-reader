@@ -20,7 +20,9 @@ import {
   type MeshData,
   type MeshFilter,
   type ObjectReader,
+  type PPtr,
   type SkinnedMeshRenderer,
+  type StaticBatchInfo,
   type Transform,
 } from "unity-asset-reader";
 import type { CurveKey, Curves } from "./converter.js";
@@ -62,6 +64,16 @@ interface WrittenMesh {
   index: number;
   fullWeights: number[];
   channels: string[];
+}
+
+/**
+ * What a renderer says about static batching: Unity 5.5 and later have
+ * `m_StaticBatchInfo`, older ones `m_SubsetIndices` (Renderer.cs:177).
+ */
+interface BatchedRenderer {
+  m_StaticBatchInfo?: StaticBatchInfo;
+  m_SubsetIndices?: ArrayLike<number>;
+  m_StaticBatchRoot: PPtr;
 }
 
 /**
@@ -181,22 +193,50 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
   if (parent) parent.children = [rootIndex];
   const human = animator && humanTarget(scene, animator, nodes, byPath, rootIndex);
 
+  // The vertices of a statically batched mesh are placed already, relative to
+  // m_StaticBatchRoot, or in world space without one. So the mesh gets a node of
+  // its own there. Upstream resets the object and all its parents instead
+  // (ModelConverter.cs:567), which moves their other children.
+  const worldNodes: number[] = [];
+  const addBatchNode = (go: ObjectReader, renderer: ObjectReader, root: PPtr): number => {
+    const node: GltfNode = { name: scene.read<GameObject>(go).m_Name };
+    const index = gltf.addNode(node);
+    nodes.push(node);
+    if (scene.env.resolve(root, renderer).status === "null") {
+      worldNodes.push(index);
+      return index;
+    }
+    const transform = scene.tryGet(root, renderer, CLASS.Transform);
+    const above = transform && byTransform.get(transform);
+    if (above === undefined) {
+      throw new UnsupportedError(
+        "static batch root",
+        `path id ${root.m_PathID}`,
+        `GameObject "${node.name}": its batched mesh is placed relative to a Transform that is ` +
+          "not a node of the exported hierarchy",
+      );
+    }
+    (nodes[above]!.children ??= []).push(index);
+    return index;
+  };
+
   // Each node's renderer: a SkinnedMeshRenderer, or a MeshRenderer with its MeshFilter.
-  const meshes = new Map<number, WrittenMesh>();
+  // `node` is the one that holds the mesh: the object's own, or a batched mesh's.
+  const meshes = new Map<number, WrittenMesh & { node: number }>();
   // Only the root's own hierarchy, as ConvertTransforms (ModelConverter.cs:150) converts
   // renderers; the ancestors chained above it are frames only.
   objects.forEach((go, index) => {
     if (index < ancestors.length) return;
     const skinned = scene.component(go, SKINNED);
     const filter = skinned ? undefined : scene.component(go, MESH_FILTER);
-    const holder = skinned ?? (scene.component(go, CLASS.MeshRenderer) && filter);
-    if (!holder) return;
+    const renderer = skinned ?? scene.component(go, CLASS.MeshRenderer);
+    const holder = skinned ?? filter;
+    if (!renderer || !holder) return;
     const smr = skinned && scene.read<SkinnedMeshRenderer>(skinned);
     const ptr = smr ? smr.m_Mesh : scene.read<MeshFilter>(holder).m_Mesh;
     const meshObj = scene.tryGet(ptr, holder, CLASS.Mesh);
     if (!meshObj) return;
     const mesh = scene.read<MeshData>(meshObj);
-    const node = nodes[index]!;
     // The skin's joints, the first bone each is, and the joint of every bone.
     const joints: number[] = [];
     const firstBones: number[] = [];
@@ -247,8 +287,12 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
         return joint;
       });
     }
-    const written = writeMesh(gltf, mesh, jointOf);
-    meshes.set(index, written);
+    const batch = scene.read<BatchedRenderer>(renderer);
+    const drawn = batchedSubMeshes(batch);
+    const written = writeMesh(gltf, mesh, jointOf, drawn);
+    const at = drawn ? addBatchNode(go, renderer, batch.m_StaticBatchRoot) : index;
+    const node = nodes[at]!;
+    meshes.set(index, { ...written, node: at });
     node.mesh = written.index;
     if (joints.length > 0) {
       // convert * bindpose * convert, convert = Scale(-1, 1, 1) (ModelConverter.cs:483):
@@ -347,8 +391,8 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
       weights.get(node!)!.set(target, c.keyframes);
     }
     for (const [node, animated] of weights) {
-      const { fullWeights } = meshes.get(node)!;
-      const held = nodes[node]!.weights ?? [];
+      const { fullWeights, node: at } = meshes.get(node)!;
+      const held = nodes[at]!.weights ?? [];
       const components = fullWeights.map((full, i): ScalarKey[] => {
         const keys = animated.get(i);
         if (!keys) return [{ time: 0, value: held[i] ?? 0, inSlope: 0, outSlope: 0 }];
@@ -359,12 +403,12 @@ export function writeScene(scene: Scene, root: ObjectReader, clips: SceneClip[])
           outSlope: k.outSlope / full,
         }));
       });
-      add(node, "weights", sampleCurves(components));
+      add(at, "weights", sampleCurves(components));
     }
     if (channels.length > 0) gltf.addAnimation({ name: unique, channels, samplers });
   }
 
-  gltf.addScene([ancestors.length > 0 ? 0 : rootIndex]);
+  gltf.addScene([ancestors.length > 0 ? 0 : rootIndex, ...worldNodes]);
   return gltf.toGlb();
 }
 
@@ -440,6 +484,19 @@ function humanoidChannels(
 }
 
 /**
+ * The submeshes a renderer draws of a statically batched mesh, which holds many
+ * objects' (ConvertMeshRenderer, ModelConverter.cs:278). `undefined` when the
+ * renderer is not batched and draws the whole mesh.
+ */
+function batchedSubMeshes(renderer: BatchedRenderer): Set<number> | undefined {
+  const { m_StaticBatchInfo: info, m_SubsetIndices: subset } = renderer;
+  if (info && info.subMeshCount > 0) {
+    return new Set(Array.from({ length: info.subMeshCount }, (_, i) => info.firstSubMesh + i));
+  }
+  return subset && subset.length > 0 ? new Set(Array.from(subset)) : undefined;
+}
+
+/**
  * Make one vertex's weights sum to 1, as glTF asks, where the Khronos validator
  * would refuse them: scaled, or all on the first bone when every one is 0.
  * Weights it accepts stay as they are.
@@ -491,9 +548,14 @@ function split<T>(keys: CurveKey<T>[], parts: (v: T) => number[]): ScalarKey[][]
  * and normals negated, the winding reversed, UV v as `1 - v`; `JOINTS_0` and
  * `WEIGHTS_0` when it is skinned, `jointOf` the skin's joint of each bone (empty
  * when it is not); a morph target per blend shape channel, its last (full
- * weight) frame.
+ * weight) frame. Only the submeshes in `drawn`, or all without it.
  */
-function writeMesh(gltf: GltfWriter, mesh: MeshData, jointOf: number[]): WrittenMesh {
+function writeMesh(
+  gltf: GltfWriter,
+  mesh: MeshData,
+  jointOf: number[],
+  drawn: Set<number> | undefined,
+): WrittenMesh {
   const name = mesh.m_Name;
   const count = mesh.vertexCount;
   const stride = (values: Float32Array | undefined, allowed: number[], what: string) => {
@@ -633,8 +695,17 @@ function writeMesh(gltf: GltfWriter, mesh: MeshData, jointOf: number[]): Written
     channels.push(channel.name);
   }
 
+  // Upstream skips a batched submesh the mesh does not have; here it is an error (R9).
+  for (const i of drawn ?? []) {
+    if (i >= mesh.indices.length) {
+      throw new CorruptError(
+        `Mesh "${name}": a renderer draws submesh ${i}, past the ${mesh.indices.length} submeshes`,
+      );
+    }
+  }
   const wide = count > 0xffff;
   const primitives = mesh.indices.flatMap((triangles, i) => {
+    if (drawn && !drawn.has(i)) return [];
     // glTF has no empty accessor, so a submesh without triangles is left out.
     if (triangles.length === 0) return [];
     if (triangles.length % 3 !== 0) {
