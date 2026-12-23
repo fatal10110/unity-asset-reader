@@ -57,11 +57,11 @@ function texture(name: string): Texture2DData {
  * Crunch the y one, so those two are compared with BC7, which keeps more of both, as well.
  */
 const PAIRS: readonly (readonly [string, string, readonly number[]])[] = [
-  ["28_DXT1Crunched", "10_DXT1", [6, 7, 12, 51, 3, 0]],
-  ["28_DXT1Crunched", "25_BC7", [7, 5, 10, 30, 3, 0]],
+  ["28_DXT1Crunched", "10_DXT1", [8, 9, 16, 68, 3, 0]],
+  ["28_DXT1Crunched", "25_BC7", [9, 6, 13, 40, 3, 0]],
   ["29_DXT5Crunched", "12_DXT5", [7, 8, 14, 52, 3, 0]],
   ["29_DXT5Crunched", "25_BC7", [8, 6, 13, 32, 3, 0]],
-  ["64_ETC_RGB4Crunched", "34_ETC_RGB4", [10, 10, 17, 18, 26, 1]],
+  ["64_ETC_RGB4Crunched", "34_ETC_RGB4", [13, 13, 22, 24, 34, 1]],
   ["65_ETC2_RGBA8Crunched", "47_ETC2_RGBA8", [12, 15, 22, 19, 31, 1]],
 ];
 
@@ -69,8 +69,13 @@ const PAIRS: readonly (readonly [string, string, readonly number[]])[] = [
 function difference(a: Uint8Array, b: Uint8Array, alpha: boolean): number {
   assert.equal(a.length, b.length);
   let sum = 0;
-  for (let i = 0; i < a.length; i++) if (alpha || i % 4 !== 3) sum += Math.abs(a[i]! - b[i]!);
-  return sum / a.length;
+  let compared = 0;
+  for (let i = 0; i < a.length; i++) {
+    if (!alpha && i % 4 === 3) continue;
+    sum += Math.abs(a[i]! - b[i]!);
+    compared++;
+  }
+  return sum / compared;
 }
 
 for (const [crunched, copy, bounds] of PAIRS) {
