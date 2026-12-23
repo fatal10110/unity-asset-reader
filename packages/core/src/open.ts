@@ -13,7 +13,7 @@ import {
   type LoadSource,
   type OpenedInput,
 } from "./env.js";
-import { UnsupportedError, failureReporter, type FailureWhere } from "./errors.js";
+import { UnsupportedError, failureReporter, isError, type FailureWhere } from "./errors.js";
 
 // The package compiles with `lib: ["ES2020"]` and no DOM or node types (R4),
 // so the WHATWG types `open()` takes are declared here by the members it
@@ -97,6 +97,10 @@ export interface OpenProgress {
    * Absent while the size of a download is not known: the response has no
    * `Content-Length`, or it is compressed (`Content-Encoding`) and the length is
    * not that of the bytes. In the last report of a file it equals `done`.
+   *
+   * For a compressed download from another origin it can be the compressed size,
+   * and is then absent once `done` is past it: a browser hides `Content-Encoding`
+   * from the page unless the server lists it in `Access-Control-Expose-Headers`.
    */
   total?: number;
 }
@@ -497,8 +501,10 @@ function namingUrl(error: unknown, href: string): unknown {
   // has a getter-only `message`, so assigning to it throws in strict mode
   // and silently does nothing in sloppy mode. Aborts, timeouts and callers'
   // own error classes are rethrown untouched. A `Response` made by hand has no
-  // URL to name.
-  if (!(error instanceof TypeError) || !href) return error;
+  // URL to name. The name tells a `TypeError` of another realm, as Node's own
+  // are under Jest.
+  const isTypeError = error instanceof TypeError || (isError(error) && error.name === "TypeError");
+  if (!isTypeError || !href) return error;
   const wrapped = new TypeError(`${href}: ${error.message}`);
   Object.defineProperty(wrapped, "cause", {
     value: error,
@@ -524,6 +530,8 @@ async function fromResponse(
   download: Download | undefined,
 ): Promise<LoadSource> {
   if (!response.ok) {
+    // One that arrives once the call is over: nothing else ends its download.
+    if (download?.call.over) cancelBody(response);
     const status = `${response.status}${response.statusText ? ` ${response.statusText}` : ""}`;
     throw new Error(`${href || "response"}: HTTP ${status}`);
   }
@@ -551,7 +559,14 @@ interface StreamedResponse {
       read(): Promise<{ done: boolean; value?: unknown }>;
       cancel(): Promise<void>;
     };
+    cancel?(): Promise<void>;
   } | null;
+}
+
+/** Cancel a response's body that nobody reads, when it is a WHATWG stream. */
+function cancelBody(response: ResponseLike): void {
+  const { body } = response as StreamedResponse;
+  if (typeof body?.getReader === "function") body.cancel?.().catch(() => {});
 }
 
 /**
