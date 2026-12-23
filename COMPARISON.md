@@ -170,7 +170,7 @@ Studio JS inherits the formats documented by unityfs-js.
 | Format | Our library | unity-js | unityfs-js | Studio JS | Studio CLI | unity-asset | Studio Web | decoder.js |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | BC1 / DXT1 | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
-| BC2 / DXT3 | ✗ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
+| BC2 / DXT3 | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | BC3 / DXT5 | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | BC4 / BC5 | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | BC6H | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ | ✓ |
