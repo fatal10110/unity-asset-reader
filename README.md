@@ -337,7 +337,7 @@ Not provided at all:
 
 - decoding video;
 - exporting models as FBX;
-- mip levels other than the first of Crunch, Switch and Xbox 360 textures;
+- mip levels other than the first of Switch and Xbox 360 textures;
 - the `CubemapArray` class;
 - JPEG encoding;
 - writing or repacking bundles.

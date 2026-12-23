@@ -6773,8 +6773,8 @@ Why these sizes and formats:
 
 - The editor compresses a mipmapped texture only at power-of-two sides (section 8), so only
   `RGBA32` has a non-power-of-two size.
-- No Crunch: the WASM decoder unpacks only the first level of Crunch data, so a Crunch level
-  past the first is an `UnsupportedError` (the section 8 Crunch textures test that).
+- No Crunch yet (#347): the levels past the first of the section 8 Crunch textures are compared with
+  the uncrunched copies in the same bundles instead.
 
 ### The project
 
@@ -7504,7 +7504,8 @@ What the editor writes, as the readers and the oracle confirm:
   `RGBA_BC7_UNorm` (109), `RGBA_ETC2_SRGB` (123), `RGBA_ETC2_UNorm` (124), `RGBA_ASTC4X4_SRGB`
   (129) and `RGBA_ASTC4X4_UNorm` (130). The editor reports the ASTC ones as `ASTC_4x4` (48);
   UnityPy's experimental map says 54, the same blocks.
-- No Crunch: the WASM decoder unpacks only the first level of Crunch data (section 29).
+- No Crunch: `decodeCubemap` refuses it, and the other two classes have no verified Crunch
+  `GraphicsFormat`.
 
 ### The project
 

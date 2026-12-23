@@ -306,9 +306,9 @@ export async function ensureTexture(options?: InitTextureOptions): Promise<void>
  * Crunch formats only exist in Unity's variant.
  *
  * Mip levels past the first (`options.mip`) are decoded for every format and
- * platform above except three, which give level 0 only: Crunch (the decoder
- * unpacks only its first level), and Switch and Xbox 360 textures, whose
- * later levels' console layout no upstream reads.
+ * platform above except two, which give level 0 only: Switch and Xbox 360
+ * textures, whose later levels' console layout no upstream reads. Those of a
+ * Crunch texture need `texture2ddecoder-wasm` 1.3.0 or later.
  *
  * @param texture a Texture2D as `obj.read()` returns it, or one built by
  *   hand. Only `m_Width`, `m_Height`, `m_TextureFormat` and `imageData` are
@@ -333,7 +333,9 @@ export async function ensureTexture(options?: InitTextureOptions): Promise<void>
  *   `options.mip` is not a number
  * @throws {RangeError} when `options.mip` is not a whole number from 0 to the
  *   mip count less 1
- * @throws {Error} for a block or Crunch format before {@link initTexture} has finished
+ * @throws {Error} for a block or Crunch format before {@link initTexture} has finished,
+ *   and for a mip level past the first of a Crunch texture when the installed
+ *   `texture2ddecoder-wasm` is older than 1.3.0 and unpacks level 0 instead
  * @throws {UnsupportedError} for a format with no decoder here (ARGBFloat,
  *   RGBFloat, the signed plain formats, and values `TextureFormat` does not
  *   name); for a Switch-swizzled texture, also a format with no known Switch
@@ -344,14 +346,14 @@ export async function ensureTexture(options?: InitTextureOptions): Promise<void>
  *   decoder, YUY2 of odd width), not the console ones: it has no pixels to
  *   lay out (#139). Also for an ETC Crunch format with `options.crunch` set to
  *   `"original"` (kind `"texture format"`): the original crunch has no ETC
- *   formats. And for a mip level past the first of a Crunch texture (kind
- *   `"texture format"`) or of a Switch or Xbox 360 texture (kind
- *   `"texture platform"`)
+ *   formats. And for a mip level past the first of a Switch or Xbox 360
+ *   texture (kind `"texture platform"`)
  * @throws {CorruptError} when the image data is shorter than the first level
  *   needs (for Switch, the padded level), or than the levels up to and
- *   including `options.mip`; when the Crunch data does not unpack,
- *   the block decoder refuses the data (such as PVRTC whose block counts are
- *   not powers of two), or the size is not a non-negative integer
+ *   including `options.mip`; when the Crunch data does not unpack, or has no
+ *   level `options.mip` of the texture's size there; when the block
+ *   decoder refuses the data (such as PVRTC whose block counts are not powers
+ *   of two), or the size is not a non-negative integer
  * @example
  * await initTexture();
  * const { data, width, height } = await decodeTexture2D(obj.read());
@@ -416,13 +418,15 @@ export async function decodeTexture2D(
   }
   const platform = texture.platform ?? BuildTarget.UnknownPlatform;
   refuseTiledPlatform(platform);
-  if (mip > 0) refuseLevel(format, platform);
+  if (mip > 0) refuseLevel(platform);
   // Upstream's order: the Xbox swap, then (UnityPy) the Switch deswizzle, then decode.
   const data = xbox360Swap(texture.imageData, platform, format);
   const layout =
     mip > 0 ? undefined : switchLayout(platform, texture.m_PlatformBlob, format, width, height);
   let image: RgbaImage;
-  if (mip > 0 || storedPadded(format, data, width, height)) {
+  if (mip > 0 && CRUNCHED.has(format)) {
+    image = await decodeCrunchLevel(texture, crunch, width, height, mip);
+  } else if (mip > 0 || storedPadded(format, data, width, height)) {
     image = await decodeLevel(texture, format, data, width, height, mip);
   } else if (layout === undefined) {
     image = await decodeLinear(texture, crunch, format, data, width, height);
@@ -461,7 +465,7 @@ async function decodeLinear(
   if (codec === undefined) return plain(data, width, height, format);
 
   // Crunch is neither byte-swapped nor swizzled, so its data is `imageData`.
-  const blocks = unpackedFormat === undefined ? data : await unpack(texture, crunch);
+  const blocks = unpackedFormat === undefined ? data : await unpack(texture, crunch, 0);
   const need =
     Math.ceil(width / codec.blockWidth) * Math.ceil(height / codec.blockHeight) * codec.blockBytes;
   if (blocks.length < need) {
@@ -538,6 +542,38 @@ async function decodeLevel(
   return crop(stored, level.width, level.height);
 }
 
+/**
+ * Level `mip`, past the first, of a Crunch texture, with the rows as stored:
+ * the unpacker picks the level, so no offset is worked out here.
+ */
+async function decodeCrunchLevel(
+  texture: Texture2DInput,
+  crunch: Crunch | undefined,
+  width: number,
+  height: number,
+  mip: number,
+): Promise<RgbaImage> {
+  const format = CRUNCHED.get(texture.m_TextureFormat)!;
+  const level = levelLayout(format, width, height, mip);
+  const blocks = await unpack(texture, crunch, mip);
+  if (blocks.length !== level.bytes) {
+    const found =
+      `${describe(texture.m_TextureFormat)} mip level ${mip} (${level.width} x ${level.height}) ` +
+      `unpacked to ${blocks.length} bytes, expected ${level.bytes}`;
+    // ponytail: a decoder before 1.3.0 ignores the level and unpacks level 0. Its size gives
+    // that away, except where both levels are one block (a texture up to 4 x 4); a dependency
+    // range from 1.3.0 on rules the old decoder out.
+    if (blocks.length === levelLayout(format, width, height, 0).bytes) {
+      throw new Error(
+        `${found}: that is the size of level 0, which texture2ddecoder-wasm before 1.3.0 ` +
+          "unpacks for every level; install 1.3.0 or later",
+      );
+    }
+    throw new CorruptError(found);
+  }
+  return decodeLinear(texture, undefined, format, blocks, level.width, level.height);
+}
+
 /** One mip level: its size in pixels, the size it is stored at, and its bytes. */
 export interface LevelLayout {
   width: number;
@@ -597,16 +633,7 @@ export function mipCountOf(
 }
 
 /** Refuse a mip level past the first where only the first can be read. */
-function refuseLevel(format: number, platform: number): void {
-  if (CRUNCHED.has(format)) {
-    // ponytail: texture2ddecoder-wasm's Crunch bindings unpack level 0 only; a
-    // binding taking the level would lift this.
-    throw new UnsupportedError(
-      "texture format",
-      format,
-      `${describe(format)}: only mip level 0 unpacks, the Crunch decoder has no other level`,
-    );
-  }
+function refuseLevel(platform: number): void {
   if (platform === BuildTarget.Switch || platform === BuildTarget.XBOX360) {
     throw new UnsupportedError(
       "texture platform",
@@ -730,8 +757,12 @@ function noDecoder(format: number): UnsupportedError {
   return new UnsupportedError("texture format", format, `${name}: no decoder for it`);
 }
 
-/** Upstream `UnpackCrunch`: the first level of a Crunch texture, as block data. */
-async function unpack(texture: Texture2DInput, crunch: Crunch | undefined): Promise<Uint8Array> {
+/** Upstream `UnpackCrunch`, which unpacks level 0 only: level `mip` of a Crunch texture, as blocks. */
+async function unpack(
+  texture: Texture2DInput,
+  crunch: Crunch | undefined,
+  mip: number,
+): Promise<Uint8Array> {
   const format = texture.m_TextureFormat;
   const unity =
     crunch === undefined
@@ -740,11 +771,12 @@ async function unpack(texture: Texture2DInput, crunch: Crunch | undefined): Prom
         texture.m_DownscaleFallback !== undefined ||
         texture.m_IsAlphaChannelOptional !== undefined
       : crunch === "unity";
-  const out = await (unity ? unpack_unity_crunch : unpack_crunch)(texture.imageData);
+  const out = await (unity ? unpack_unity_crunch : unpack_crunch)(texture.imageData, mip);
   if (out === null) {
     throw new CorruptError(
       `${describe(format)} image data (${texture.imageData.length} bytes) does not unpack as ` +
-        `${unity ? "Unity's" : "the original (pre-2017.3)"} Crunch`,
+        `${unity ? "Unity's" : "the original (pre-2017.3)"} Crunch` +
+        (mip > 0 ? `, or has no mip level ${mip}` : ""),
     );
   }
   return out;

@@ -523,6 +523,9 @@ WASM.
 - **`DXT3` (BC2) and `BGR24` textures decode** (#333), every mip level included; they used to throw
   `UnsupportedError`. `convertPlain` takes `BGR24` too. `DXT3` is still refused in an Xbox 360 or
   a swizzled Switch texture. AssetStudio decodes neither format; the pixels match UnityPy's.
+- **Mip levels past the first of Crunch textures decode** (#347), with `texture2ddecoder-wasm` 1.3.0
+  or later; they used to throw `UnsupportedError`. An older decoder unpacks level 0 for every level,
+  which throws an `Error` that says so.
 - **The plain formats (RGBA32, RGB565, RHalf, ...) decode without the WASM decoder** (#389).
   `decodeTexture2D`, `decodeSprite`, `decodeCubemap`, `decodeTexture2DArray` and
   `decodeTexture3D` need `initTexture()` only for block-compressed and Crunch formats.
@@ -1197,6 +1200,8 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
 
 ### 1.3.0 - Unreleased
 
+- **`unpack_crunch` and `unpack_unity_crunch` take a mip level** (#347), by default 0 as before. A
+  level the file does not have gives `null`.
 - **`dispose()` releases the WASM module and its memory** (#416). The heap one large decode grew
   stayed for the page's lifetime. Calls made before it still finish; afterwards Node.js loads the
   module again at the next decode, and a browser needs `initialize()` again.
