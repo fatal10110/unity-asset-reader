@@ -89,6 +89,8 @@ file's index. The index numbers the unpacked files from 0, in the order `info` l
   unknown one is a usage error (exit status 2).
 - `--json` prints a JSON array of `{ type, name, path, pathId, size, file, fileIndex }` objects
   instead, with the path id as a decimal string.
+- In the table, a control character in a name or path is written as its JSON escape: `\u000a` for a
+  line break, `\u001b` for the start of a terminal sequence. `diff` does the same.
 
 ### `info`: what is in it
 
@@ -152,6 +154,10 @@ Writes each asset to `out/<class>/<name>.<ext>`, and prints each file it wrote.
 - Only assets that share all three, such as two builds of one bundle or two sprites of the same
   name in a Unity 6000.6 atlas, are numbered in the order they are read: the second one gets `_2`.
 - An asset without a name is named by its path id.
+- A file name has at most 255 bytes in UTF-8, extension included, the most Linux takes. A longer one
+  is cut between two characters and always gets the path id and the name of the asset's file:
+  `<start of the name>_<path id>_<file>.png`. Two that are the same even so are numbered as above.
+  The [manifest](#what-was-written---manifest) has the name in full.
 - Scenes, and the folders of Spine skeletons, are told apart the same way.
 
 **When an asset cannot be written**, `extract` says so on standard error and goes on with the next
@@ -209,7 +215,8 @@ Writes each skeleton `spineSkeletons()` of `unity-asset-reader-spine` finds to a
 - the skeleton data as stored: `.json`, or `.skel.bytes` for Spine's binary export;
 - each atlas text as stored, `.txt`;
 - each page the atlas text names, under that name, so a Spine runtime finds it next to the atlas.
-  It is always PNG data.
+  It is always PNG data. A page name over 255 bytes is shortened like any other, so rename the page
+  in the atlas text before loading it.
 
 A skeleton whose atlas is in another bundle needs both: pass their directory. A page that none of
 the atlas's textures is called after, or whose file name another page of the skeleton has, is
@@ -227,6 +234,7 @@ ones it could not write included:
     "output": "TextAsset/hello.txt",
     "status": "written",
     "type": "TextAsset",
+    "name": "hello",
     "path": "assets/fixtures/shared/hello.txt",
     "pathId": "-4527522604521991290",
     "file": "CAB-71fca072df859359e7a6b09ff7151c53",
@@ -241,6 +249,8 @@ ones it could not write included:
 - When a damaged hierarchy leaves no roots to go by, `--scene` reports one failure, `scenes`, which
   has no entry.
 - `status` is `written`, `skipped`, `unsupported` or `failed`.
+- `name` is the asset's name in full, also when the file has a shorter one, and `""` when it cannot
+  be read. In the entry of a Spine file it is the file's name before any shortening.
 - The other fields are those of `ls --json`: the class, the container path (`""` without one), the
   path id as a decimal string, and the file inside the bundle that holds the asset, with its index.
   A sprite of a Unity 6000.6 atlas has the atlas's.
@@ -327,7 +337,7 @@ error, so a script can test for changes as it would with the `diff` command.
 | Status | When |
 |---|---|
 | 0 | Done. Assets `extract` skips or does not support do not count as failures. |
-| 1 | The input could not be read, an asset failed, an output file could not be written, or [`--skip-errors`](#files-that-cannot-be-read---skip-errors) left something out. |
+| 1 | The input could not be read, an asset failed, an output file or standard output could not be written (a full disk), or [`--skip-errors`](#files-that-cannot-be-read---skip-errors) left something out. |
 | 2 | The command line is wrong: an unknown command, option or `--type` class, a missing `-o` or `--path-id`, several inputs. |
 
 `diff` is the exception:
@@ -336,7 +346,7 @@ error, so a script can test for changes as it would with the `diff` command.
 |---|---|
 | 0 | The two builds do not differ. |
 | 1 | They differ. |
-| 2 | An error: a build that cannot be read or compared, or a wrong command line. |
+| 2 | An error: a build that cannot be read or compared, a standard output that cannot be written, or a wrong command line. |
 
 A command whose output is cut off by its reader, as in `ls ui.bundle | head -1`, stops printing and
 exits with the status it would have had: `diff old/ new/ | head -8` still gives 1 when they differ.

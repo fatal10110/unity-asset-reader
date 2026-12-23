@@ -77,6 +77,11 @@ export interface ManifestEntry {
   output: string;
   status: Status;
   type: string;
+  /**
+   * The asset's name in full, also when the file has a shorter one; `""` when it
+   * cannot be read. For a Spine file, the file name asked for.
+   */
+  name: string;
   /** The container path, `""` without one. A packed sprite has its atlas's. */
   path: string;
   /** A decimal string. A packed sprite has its atlas's. */
@@ -193,6 +198,7 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
   }
   if (options.spine) for (const job of spineJobs(env)) jobs.push(job);
   const names = uniqueNames(jobs.map((job) => (job.file ? [job.file] : jobNames(job))));
+  const fitted = fitter(names);
   const manifest: ManifestEntry[] = [];
   const fileIndex = fileIndexer(env);
   let pathsRead = true;
@@ -202,14 +208,18 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
     let what = `${job.label} (${where(reader)})`;
     let status: Status;
     let output = "";
+    let name = "";
     try {
-      what = `${job.label} "${job.name()}" (${where(reader)})`;
+      name = job.name();
+      what = `${job.label} "${name}" (${where(reader)})`;
       const result = await job.export();
       if ("skip" in result) {
         status = "skipped";
         io.err(`skipped: ${what}: ${result.skip}\n`);
       } else {
-        const file = job.file ?? `${names[i]!}.${result.ext}`;
+        const file = job.file
+          ? fitted(...splitExtension(job.file), reader)
+          : fitted(names[i]!, `.${result.ext}`, reader, safeName(name));
         const path = join(options.output, file);
         mkdirSync(dirname(path), { recursive: true });
         writeFileSync(path, result.bytes);
@@ -236,6 +246,7 @@ export async function extract(env: Env, options: ExtractOptions, io: Io): Promis
       output,
       status,
       type: job.type,
+      name,
       path,
       pathId: reader.pathId.toString(),
       file: reader.fileName,
@@ -352,8 +363,12 @@ function* spineJobs(env: Env): Generator<Job> {
     };
   }
 
-  const folders = uniqueNames(
+  const names = uniqueNames(
     skeletons.map(({ name, skeleton }) => nameForms("Spine", () => name, skeleton.reader)),
+  );
+  const fitted = fitter(names);
+  const folders = skeletons.map(({ name, skeleton }, i) =>
+    fitted(names[i]!, "", skeleton.reader, safeName(name)),
   );
   for (const [i, { skeleton, atlases }] of skeletons.entries()) {
     const files = new Map<string, Asset>();
@@ -581,4 +596,54 @@ function uniqueNames(forms: string[][]): string[] {
     used.add(unique.toLowerCase());
     return unique;
   });
+}
+
+/** The longest file name Linux takes, in bytes of UTF-8 (`NAME_MAX`). */
+const MAX_NAME = 255;
+
+/** The longest part of a shortened name that a file name or an extension may be, in bytes. */
+const MAX_PART = 100;
+
+/** The start of `text` that fits in `bytes` bytes of UTF-8, whole characters only. */
+function cut(text: string, bytes: number): string {
+  return text.slice(0, utf8.encodeInto(text, new Uint8Array(bytes)).read);
+}
+
+/** A Spine file's path without its extension, and that: `.skel.bytes` and `.atlas.txt` are one. */
+function splitExtension(file: string): [path: string, ext: string] {
+  const ext = /(\.(skel|atlas))?\.\w+$/i.exec(file)?.[0] ?? "";
+  return [file.slice(0, file.length - ext.length), ext];
+}
+
+/**
+ * A function giving the path to write to: `path` and `ext` as they are when the
+ * file name fits in {@link MAX_NAME}. A longer one becomes the start of `name`,
+ * the path id, the name of the file the object was read from and the extension.
+ * It always gets both, as {@link nameForms}' last form: whether it is the same as
+ * another one once cut is known only when all extensions are, after the exports.
+ * What is the same even so gets a counter, in order.
+ *
+ * @param names the {@link uniqueNames} of all the files, which no shortened one may take
+ */
+function fitter(
+  names: readonly string[],
+): (path: string, ext: string, reader: ObjectReader, name?: string) => string {
+  const taken = new Set(names.map((name) => name.toLowerCase()));
+  return (path, ext, reader, name) => {
+    const slash = path.lastIndexOf("/") + 1;
+    if (Buffer.byteLength(path.slice(slash) + ext) <= MAX_NAME) return path + ext;
+    const start = name ?? path.slice(slash);
+    const end = cut(ext, MAX_PART);
+    const id = `${reader.pathId}_${cut(reader.fileName.replace(UNSAFE, "_"), MAX_PART)}`;
+    for (let n = 1; ; n++) {
+      const tail = n === 1 ? id : `${id}_${n}`;
+      const head = cut(start, MAX_NAME - Buffer.byteLength(`_${tail}${end}`));
+      const short = `${path.slice(0, slash)}${head === "" ? "" : `${head}_`}${tail}`;
+      // `names` has no extensions, but for Spine files.
+      const keys = [short.toLowerCase(), `${short}${end}`.toLowerCase()];
+      if (keys.some((key) => taken.has(key))) continue;
+      for (const key of keys) taken.add(key);
+      return short + end;
+    }
+  };
 }
