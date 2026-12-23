@@ -208,10 +208,23 @@ What the file holds:
 - **Meshes**: each SkinnedMeshRenderer's mesh, and each MeshRenderer's MeshFilter mesh, from the
   root down (the ancestors' renderers are left out, as AssetStudio does), with `POSITION`, `NORMAL`
   and `TEXCOORD_0`. No materials, tangents, colours or other UV channels.
+- **Statically batched meshes**: static batching combines many objects' meshes into one, whose
+  vertices are placed already.
+  - Each object gets only the submeshes its renderer draws.
+  - They are on a node of their own with the object's name: a child of the static batch root's node,
+    or, without a batch root, another root node of the glTF scene. The object's own node keeps its
+    transform and has no mesh.
+  - This differs from AssetStudio, which resets the position and rotation of the object and of all
+    its parents, and so moves their other children.
+  - A batch root outside the exported hierarchy throws `UnsupportedError`.
+  - Not checked against Unity: that the vertices are relative to the batch root, or in world space
+    without one.
 - **Skins**: joints from the renderer's `m_Bones`, in order, inverse bind matrices from the mesh's
   bind poses, `JOINTS_0` and `WEIGHTS_0` from its bone weights. A bone listed twice with equal bind
-  poses is one joint; a vertex weighted to both gets the sum of the weights. A renderer without
-  bones writes its mesh unskinned when the mesh has no bind poses, and throws when it has some.
+  poses is one joint; a vertex weighted to both gets the sum of the weights. Weights whose sum the
+  validator would refuse are scaled to 1, and a vertex whose weights are all 0 is on its first bone;
+  all others are the mesh's own. A renderer without bones writes its mesh unskinned when the mesh has
+  no bind poses, and throws when it has some.
 - **Blend shapes**: a morph target per channel, from its last (full weight) frame; glTF has no
   in-between frames. Weights are Unity's over that full weight, so 1 is the full shape.
 - **Animations**: `translation`, `rotation`, `scale` and blend shape `weights` channels.
