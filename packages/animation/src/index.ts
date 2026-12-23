@@ -217,11 +217,19 @@ export interface SceneToGltfOptions {
  *   ancestors, as upstream converts renderers from the root down): `POSITION`, `NORMAL` (left out when a
  *   normal is not unit length), `TEXCOORD_0`, a primitive per submesh with
  *   triangles. No materials, tangents, colours or other UV channels.
+ * - Static batching: a renderer of a combined mesh gets only the submeshes it
+ *   draws (`m_StaticBatchInfo`, or `m_SubsetIndices` before Unity 5.5). Its
+ *   vertices are placed already, so the mesh is on a node of its own, named
+ *   after the GameObject: a child of the `m_StaticBatchRoot`'s node, or without
+ *   one a second root of the glTF scene. The GameObject's node stays, without
+ *   a mesh. AssetStudio resets the object and all its parents instead.
  * - Skins: a SkinnedMeshRenderer with `m_Bones` gets a skin whose joints are
  *   the bones' nodes, in `m_Bones` order, and whose inverse bind matrices are
  *   the mesh's `m_BindPose`; `JOINTS_0` and `WEIGHTS_0` from the mesh's bone
  *   weights. A bone listed twice with equal bind poses is one joint, and a
- *   vertex weighted to both gets the sum of the weights. A renderer
+ *   vertex weighted to both gets the sum of the weights. Weights that do not
+ *   sum to 1 within the Khronos validator's tolerance are scaled to it, and a
+ *   vertex whose weights are all 0 is on its first bone. A renderer
  *   without bones writes its mesh unskinned when the mesh has no bind poses;
  *   with bind poses (upstream finds the bones by `m_BoneNameHashes`, an
  *   optimized rig) it throws `UnsupportedError`.
@@ -271,10 +279,11 @@ export interface SceneToGltfOptions {
  *   per bind pose or not nodes of the hierarchy, a bone is listed twice with
  *   different bind poses, a skinned renderer has bind poses but no
  *   `m_Bones`, a skinned mesh lacks bone weights, a mesh has no positions or
- *   triangles or a layout glTF cannot take, or a humanoid clip is over 65536
- *   samples long
+ *   triangles or a layout glTF cannot take, a static batch root is not a node
+ *   of the hierarchy, or a humanoid clip is over 65536 samples long
  * @throws {CorruptError} when a mesh's indices, bone indices or blend shapes
- *   point past its data, or the hierarchy or the root's ancestors have a cycle
+ *   point past its data, a renderer draws a submesh its mesh does not have, a
+ *   vertex's weights sum to nothing that scales to 1, or the hierarchy or the root's ancestors have a cycle
  *   or the hierarchy is over 1024 levels deep
  * @throws {Error} what {@link clipCurves} throws, and when a GameObject of
  *   the hierarchy has no Transform

@@ -187,6 +187,8 @@ says what is converted. There are no materials or textures in the file.
 - A clip that no loaded `Animator` or `Animation` plays is not written. When the controller or the
   clips are in other bundles, pass the directory that holds them all.
 - A GameObject with no mesh and no animation to write, such as a light, is reported as `skipped`.
+- A statically batched object gets only its own part of the combined mesh, on a second node with its
+  name, because the combined vertices are placed already.
 
 #### Spine skeletons: `--spine`
 
