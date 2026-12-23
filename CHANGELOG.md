@@ -526,6 +526,10 @@ WASM.
 - **Mip levels past the first of Crunch textures decode** (#347), with `texture2ddecoder-wasm` 1.3.0
   or later; they used to throw `UnsupportedError`. An older decoder unpacks level 0 for every level,
   which throws an `Error` that says so.
+- **A Crunch file of another size or format than its texture throws a `CorruptError`** (#489) that
+  names both, at every mip level. It used to decode to a scrambled image.
+- **Damaged Crunch data throws a `CorruptError`** (#480), with `texture2ddecoder-wasm` 1.3.0 or
+  later; it could reject with a `RuntimeError` and make later textures decode wrongly.
 - **The plain formats (RGBA32, RGB565, RHalf, ...) decode without the WASM decoder** (#389).
   `decodeTexture2D`, `decodeSprite`, `decodeCubemap`, `decodeTexture2DArray` and
   `decodeTexture3D` need `initTexture()` only for block-compressed and Crunch formats.
@@ -1210,6 +1214,12 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
 
 - **`unpack_crunch` and `unpack_unity_crunch` take a mip level** (#347), by default 0 as before. A
   level the file does not have gives `null`.
+- **Damaged Crunch data gives `null` or blocks** (#480). `unpack_crunch` and `unpack_unity_crunch`
+  rejected with a `RuntimeError` or a bare number, or logged a line per symbol, for a minute on one
+  small file, and good data unpacked wrongly afterwards. A header that does not fit the file is now
+  refused before unpacking. If a damaged bit stream stops the unpacker, the module is dropped and
+  the next call loads it again, in a browser with the options `initialize()` got. Valid data unpacks
+  as before.
 - **`dispose()` releases the WASM module and its memory** (#416). The heap one large decode grew
   stayed for the page's lifetime. Calls made before it still finish; afterwards Node.js loads the
   module again at the next decode, and a browser needs `initialize()` again.

@@ -7,9 +7,11 @@ interface Loaded {
   module: Untyped;
   /** The instantiation in progress, shared by every caller that arrives before it settles (#387) */
   initializing: Promise<void> | null;
+  /** What the module was loaded with, to load it again after a trap (#480) */
+  options: Parameters<typeof initialize>[0];
 }
 
-let current: Loaded = { module: null, initializing: null };
+let current: Loaded = { module: null, initializing: null, options: undefined };
 
 // Detect environment. A Web Worker (dedicated, shared or module) has no `window` and no
 // `document`, only `WorkerGlobalScope`; it loads the glue like the main thread does. The
@@ -152,7 +154,7 @@ export async function initialize(options?: {
   wasmPath?: string;
   locateFile?: (path: string, prefix: string) => string;
 }): Promise<void> {
-  await loadModule(options);
+  await withModule(() => {}, options);
 }
 
 /**
@@ -170,22 +172,30 @@ export async function initialize(options?: {
  * dispose();
  */
 export function dispose(): void {
-  current = { module: null, initializing: null };
+  current = { module: null, initializing: null, options: undefined };
 }
 
 /**
- * The loaded module, loading it with these options if needed
+ * Run `call` on the loaded module, loading it with these options if needed
  *
- * The caller uses the returned module, not `current`, which a dispose() may replace meanwhile.
+ * `call` gets the module, not `current`, which a dispose() may replace meanwhile. Nothing runs
+ * between the check that the module is there and `call`: of two calls waiting for one load, the
+ * second must not get the module when the first has just trapped in it and dropped it (#480).
  */
-async function loadModule(options?: Parameters<typeof initialize>[0]): Promise<Untyped> {
+async function withModule<T>(
+  call: (wasmModule: Untyped, loaded: Loaded) => T,
+  options?: Parameters<typeof initialize>[0],
+): Promise<T> {
   // Kept across the awaits: a load that a dispose() overtakes ends here, not in the new `current`.
   const loaded = current;
   while (!loaded.module) {
     if (!loaded.initializing) {
-      loaded.initializing = instantiate(options)
+      // Loading again after a trap, a decode call has no options of its own.
+      const used = options ?? loaded.options;
+      loaded.initializing = instantiate(used)
         .then((module) => {
           loaded.module = module;
+          loaded.options = used;
         })
         .finally(() => {
           loaded.initializing = null;
@@ -197,7 +207,7 @@ async function loadModule(options?: Parameters<typeof initialize>[0]): Promise<U
       await loaded.initializing.catch(() => {});
     }
   }
-  return loaded.module;
+  return call(loaded.module, loaded);
 }
 
 /** Create a module with these options. */
@@ -241,6 +251,32 @@ function wasmOutputToUint8Array(wasmResult: Uint8Array | null): Uint8Array | nul
 }
 
 /**
+ * Unpack one level of Crunch data with this binding, `null` when that stops in a trap
+ *
+ * The bindings check the header, but a damaged bit stream shows only while it is unpacked. The
+ * trap leaves the module's stack and heap as they were in the middle of the call, and later good
+ * data decoded wrongly there, so the module is dropped: the next call loads a new one (#480).
+ */
+function unpackCrunch(
+  binding: "unpack_crunch" | "unpack_unity_crunch",
+  data: Uint8Array | ArrayBuffer,
+  level: number,
+): Promise<Uint8Array | null> {
+  const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
+  return withModule((wasmModule, loaded) => {
+    try {
+      return wasmOutputToUint8Array(wasmModule[binding](uint8Data, level));
+    } catch (error) {
+      // A C++ exception (out of memory) comes out as a number. Other errors are about the
+      // arguments, thrown before the unpacker starts.
+      if (error instanceof Error && !(error instanceof WebAssembly.RuntimeError)) throw error;
+      loaded.module = null;
+      return null;
+    }
+  });
+}
+
+/**
  * Decode BC1 (DXT1) compressed texture to BGRA
  */
 export async function decode_bc1(
@@ -248,10 +284,10 @@ export async function decode_bc1(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_bc1(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_bc1(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -262,10 +298,10 @@ export async function decode_bc3(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_bc3(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_bc3(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -276,10 +312,10 @@ export async function decode_bc4(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_bc4(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_bc4(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -290,10 +326,10 @@ export async function decode_bc5(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_bc5(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_bc5(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -304,10 +340,10 @@ export async function decode_bc6(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_bc6(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_bc6(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -318,10 +354,10 @@ export async function decode_bc7(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_bc7(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_bc7(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -333,10 +369,10 @@ export async function decode_pvrtc(
   height: number,
   is2bpp: boolean = false,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_pvrtc(uint8Data, width, height, is2bpp);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_pvrtc(uint8Data, width, height, is2bpp)),
+  );
 }
 
 /**
@@ -347,10 +383,10 @@ export async function decode_etc1(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_etc1(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_etc1(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -361,10 +397,10 @@ export async function decode_etc2(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_etc2(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_etc2(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -375,10 +411,10 @@ export async function decode_etc2a1(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_etc2a1(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_etc2a1(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -389,10 +425,10 @@ export async function decode_etc2a8(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_etc2a8(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_etc2a8(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -403,10 +439,10 @@ export async function decode_eacr(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_eacr(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_eacr(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -417,10 +453,10 @@ export async function decode_eacr_signed(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_eacr_signed(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_eacr_signed(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -431,10 +467,10 @@ export async function decode_eacrg(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_eacrg(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_eacrg(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -445,10 +481,10 @@ export async function decode_eacrg_signed(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_eacrg_signed(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_eacrg_signed(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -459,10 +495,10 @@ export async function decode_atc_rgb4(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_atc_rgb4(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_atc_rgb4(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -473,10 +509,10 @@ export async function decode_atc_rgba8(
   width: number,
   height: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_atc_rgba8(uint8Data, width, height);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(wasmModule.decode_atc_rgba8(uint8Data, width, height)),
+  );
 }
 
 /**
@@ -491,10 +527,12 @@ export async function decode_astc(
   blockWidth: number,
   blockHeight: number,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
   const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  const result = wasmModule.decode_astc(uint8Data, width, height, blockWidth, blockHeight);
-  return wasmOutputToUint8Array(result);
+  return withModule((wasmModule) =>
+    wasmOutputToUint8Array(
+      wasmModule.decode_astc(uint8Data, width, height, blockWidth, blockHeight),
+    ),
+  );
 }
 
 /**
@@ -507,11 +545,7 @@ export async function unpack_crunch(
   data: Uint8Array | ArrayBuffer,
   level = 0,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
-  const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  // Pass as Uint8Array directly
-  const result = wasmModule.unpack_crunch(uint8Data, level);
-  return wasmOutputToUint8Array(result);
+  return unpackCrunch("unpack_crunch", data, level);
 }
 
 /**
@@ -524,11 +558,7 @@ export async function unpack_unity_crunch(
   data: Uint8Array | ArrayBuffer,
   level = 0,
 ): Promise<Uint8Array | null> {
-  const wasmModule = await loadModule();
-  const uint8Data = data instanceof ArrayBuffer ? new Uint8Array(data) : data;
-  // Pass as Uint8Array directly
-  const result = wasmModule.unpack_unity_crunch(uint8Data, level);
-  return wasmOutputToUint8Array(result);
+  return unpackCrunch("unpack_unity_crunch", data, level);
 }
 
 // Re-export all functions as default export for convenience

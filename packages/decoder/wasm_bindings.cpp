@@ -2,6 +2,7 @@
 #include <emscripten/bind.h>
 #include <emscripten/val.h>
 #include <stdint.h>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 #include <memory>
@@ -359,27 +360,114 @@ val decode_astc_wrapper(val typedArray, uint32_t width, uint32_t height,
                          ASTC_PADDING);
 }
 
-// The level count in a Crunch file's header (crn_header::m_levels, one byte). Read here because
-// the two crn_decomp.h, which declare the header, cannot be included together.
-static const size_t CRN_LEVELS_OFFSET = 16;
+// Offsets in a Crunch file's header (crn_header in both crn_decomp.h; big-endian). It is read here
+// because the two crn_decomp.h, which declare it, cannot be included together.
+static const size_t CRN_WIDTH = 12;            // 2 bytes, as the height
+static const size_t CRN_HEIGHT = 14;
+static const size_t CRN_LEVELS = 16;           // 1 byte, as the faces and the format
+static const size_t CRN_FACES = 17;
+static const size_t CRN_FORMAT = 18;
+static const size_t CRN_COLOR_ENDPOINTS = 33;  // palettes: offset (3 bytes), size (3), count (2)
+static const size_t CRN_COLOR_SELECTORS = 41;
+static const size_t CRN_ALPHA_ENDPOINTS = 49;
+static const size_t CRN_ALPHA_SELECTORS = 57;
+static const size_t CRN_TABLES_SIZE = 65;      // 2 bytes
+static const size_t CRN_TABLES_OFFSET = 67;    // 3 bytes
+static const size_t CRN_LEVEL_OFFSETS = 70;    // 4 bytes for each level
 
-// Whether the Crunch file `data` has mip level `level`. The unpackers do not check: they read
-// the offset of a level past the last from the bytes after the table (#347). Level 0 is left to
-// them. `level` is a double, so a negative or fractional one is refused, not converted.
-static bool has_crunch_level(const std::vector<uint8_t>& data, double level) {
-    if (level == 0) {
-        return true;
+// The last format (crn_format) each unpacker has: DXT5A in the original crunch, whose ETC1 is a
+// name only, and ETC2AS in Unity's.
+static const uint8_t CRN_LAST_FORMAT = 9;
+static const uint8_t CRN_LAST_FORMAT_UNITY = 14;
+
+static const uint32_t CRN_MAX_LEVELS = 16;     // cCRNMaxLevels
+
+static uint32_t read_be(const std::vector<uint8_t>& data, size_t offset, size_t bytes) {
+    uint32_t value = 0;
+    for (size_t i = 0; i < bytes; i++) {
+        value = value << 8 | data[offset + i];
     }
-    return data.size() > CRN_LEVELS_OFFSET && level > 0 && level < data[CRN_LEVELS_OFFSET] &&
-           level == std::floor(level);
+    return value;
 }
 
-// Wrapper for the Crunch unpackers. The needed size is in the file's own header, and crnd
-// refuses input shorter than it.
+// Whether the Crunch file `data` has mip level `level`, and everything its header says of that
+// level lies inside the file. The unpackers check none of it, and read or write out of bounds
+// (#347, #480). `level` is a double, so a negative or fractional one is refused, not converted.
+// The checksums are not compared: the unpackers never did, so a file with a wrong one that
+// unpacks today still does.
+static bool can_unpack_crunch(const std::vector<uint8_t>& data, double level,
+                              uint8_t last_format) {
+    const uint64_t size = data.size();
+    if (size < CRN_LEVEL_OFFSETS) {
+        return false;
+    }
+    const uint32_t levels = data[CRN_LEVELS];
+    if (levels > CRN_MAX_LEVELS ||
+        !(level >= 0 && level < levels && level == std::floor(level)) ||
+        size < CRN_LEVEL_OFFSETS + levels * 4) {
+        return false;
+    }
+    // The unpackers write each face to its own buffer, and get one buffer.
+    if (data[CRN_FACES] != 1 || data[CRN_FORMAT] > last_format) {
+        return false;
+    }
+
+    const auto inside = [&](uint64_t offset, uint64_t bytes) {
+        return bytes > 0 && offset + bytes <= size;
+    };
+    const auto palette_inside = [&](size_t field) {
+        return inside(read_be(data, field, 3), read_be(data, field + 3, 3));
+    };
+    // The endpoint count says whether the file has the pair of palettes.
+    if (read_be(data, CRN_COLOR_ENDPOINTS + 6, 2) != 0 &&
+        !(palette_inside(CRN_COLOR_ENDPOINTS) && palette_inside(CRN_COLOR_SELECTORS))) {
+        return false;
+    }
+    if (read_be(data, CRN_ALPHA_ENDPOINTS + 6, 2) != 0 &&
+        !(palette_inside(CRN_ALPHA_ENDPOINTS) && palette_inside(CRN_ALPHA_SELECTORS))) {
+        return false;
+    }
+    if (!inside(read_be(data, CRN_TABLES_OFFSET, 3), read_be(data, CRN_TABLES_SIZE, 2))) {
+        return false;
+    }
+
+    // A level's data ends where the next level's starts, the last one's at the end of the file.
+    const uint32_t index = static_cast<uint32_t>(level);
+    const uint64_t start = read_be(data, CRN_LEVEL_OFFSETS + index * 4, 4);
+    const uint64_t end =
+        index + 1 < levels ? read_be(data, CRN_LEVEL_OFFSETS + (index + 1) * 4, 4) : size;
+    if (start >= end || end > size) {
+        return false;
+    }
+
+    const uint32_t width = read_be(data, CRN_WIDTH, 2);
+    const uint32_t height = read_be(data, CRN_HEIGHT, 2);
+    if (width == 0 || height == 0) {
+        return false;
+    }
+    const uint64_t blocks_x = (std::max<uint64_t>(1, width >> index) + 3) / 4;
+    const uint64_t blocks_y = (std::max<uint64_t>(1, height >> index) + 3) / 4;
+    const uint64_t blocks = blocks_x * blocks_y;
+    // Every block has a selector symbol of its own, of at least one bit. So a size the level's
+    // data cannot fill is refused before its memory is allocated. The unpackers work the output
+    // size out in 32 bits, at up to 16 bytes a block.
+    return blocks <= (end - start) * 8 && blocks * 16 <= UINT32_MAX;
+}
+
+// crnd reports a failed CRND_ASSERT with puts() and goes on, reading or writing out of bounds: a
+// damaged bit stream logged a line per symbol and could spoil the heap for later calls (#480).
+// Nothing else here calls puts(), so this one, linked instead of the C library's, stops the
+// unpacker. src/index.ts turns the trap into null and drops the module.
+extern "C" int puts(const char*) {
+    __builtin_trap();
+}
+
+// Wrapper for the Crunch unpackers.
 template<typename UnpackFunc>
-val unpack_generic(const val& typedArray, double level, UnpackFunc unpack_func) {
+val unpack_generic(const val& typedArray, double level, uint8_t last_format,
+                   UnpackFunc unpack_func) {
     std::vector<uint8_t> data;
-    if (!read_input(typedArray, 1, data) || !has_crunch_level(data, level)) {
+    if (!read_input(typedArray, 1, data) || !can_unpack_crunch(data, level, last_format)) {
         return val::null();
     }
 
@@ -393,19 +481,19 @@ val unpack_generic(const val& typedArray, double level, UnpackFunc unpack_func) 
 }
 
 val unpack_crunch_wrapper(val typedArray) {
-    return unpack_generic(typedArray, 0, crunch_unpack_level);
+    return unpack_generic(typedArray, 0, CRN_LAST_FORMAT, crunch_unpack_level);
 }
 
 val unpack_crunch_level_wrapper(val typedArray, double level) {
-    return unpack_generic(typedArray, level, crunch_unpack_level);
+    return unpack_generic(typedArray, level, CRN_LAST_FORMAT, crunch_unpack_level);
 }
 
 val unpack_unity_crunch_wrapper(val typedArray) {
-    return unpack_generic(typedArray, 0, unity_crunch_unpack_level);
+    return unpack_generic(typedArray, 0, CRN_LAST_FORMAT_UNITY, unity_crunch_unpack_level);
 }
 
 val unpack_unity_crunch_level_wrapper(val typedArray, double level) {
-    return unpack_generic(typedArray, level, unity_crunch_unpack_level);
+    return unpack_generic(typedArray, level, CRN_LAST_FORMAT_UNITY, unity_crunch_unpack_level);
 }
 
 // Emscripten bindings
