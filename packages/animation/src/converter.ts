@@ -272,7 +272,9 @@ export function convertMuscleClip(
   };
 
   const frames = readStreamedFrames(streamed.data, owner);
-  const lastDenseFrame = f32(dense.m_FrameCount / dense.m_SampleRate);
+  // Upstream divides an `int` by a `float`: the count is a float32 first, which rounds it
+  // from 2^24 frames on.
+  const lastDenseFrame = f32(f32(dense.m_FrameCount) / dense.m_SampleRate);
   const lastSampleFrame = frames.length > 1 ? frames[frames.length - 2]!.time : 0;
   const lastFrame = Math.max(lastDenseFrame, lastSampleFrame);
 
@@ -340,7 +342,7 @@ export function convertMuscleClip(
   // A frame count without dense curves is valid and common: nothing to walk.
   const denseFrames = dense.m_CurveCount > 0 ? dense.m_FrameCount : 0;
   for (let frameIndex = 0; frameIndex < denseFrames; frameIndex++) {
-    const time = f32(frameIndex / dense.m_SampleRate);
+    const time = f32(f32(frameIndex) / dense.m_SampleRate);
     const frameOffset = frameIndex * dense.m_CurveCount;
     for (let curveIndex = 0; curveIndex < dense.m_CurveCount; ) {
       const binding = findBinding(streamCount + curveIndex);
