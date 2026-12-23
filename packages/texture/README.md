@@ -471,6 +471,7 @@ Details worth knowing:
 - Channels a format lacks are 0 (color) or 255 (alpha). `Alpha8` is white with that alpha.
 - `DXT1Crunched` / `DXT5Crunched` from before Unity 2017.3 use the original crunch format. It is
   unpacked too (with `unpack_crunch`).
+- A Crunch file whose width, height or format is not the texture's is a `CorruptError`.
 - `DXT3` and `DXT5` color is decoded in 4-color mode, as the S3TC spec says. On `DXT5` blocks
   with `c0 <= c1` that differs from AssetStudio (see [Not supported](#not-supported)).
 - AssetStudio decodes neither `DXT3` nor `BGR24`; both match UnityPy.

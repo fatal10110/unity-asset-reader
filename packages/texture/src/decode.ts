@@ -350,10 +350,10 @@ export async function ensureTexture(options?: InitTextureOptions): Promise<void>
  *   texture (kind `"texture platform"`)
  * @throws {CorruptError} when the image data is shorter than the first level
  *   needs (for Switch, the padded level), or than the levels up to and
- *   including `options.mip`; when the Crunch data does not unpack, or has no
- *   level `options.mip` of the texture's size there; when the block
- *   decoder refuses the data (such as PVRTC whose block counts are not powers
- *   of two), or the size is not a non-negative integer
+ *   including `options.mip`; when the Crunch data does not unpack, has no
+ *   level `options.mip`, or is of another size or format than the texture;
+ *   when the block decoder refuses the data (such as PVRTC whose block counts
+ *   are not powers of two), or the size is not a non-negative integer
  * @example
  * await initTexture();
  * const { data, width, height } = await decodeTexture2D(obj.read());
@@ -557,19 +557,15 @@ async function decodeCrunchLevel(
   const level = levelLayout(format, width, height, mip);
   const blocks = await unpack(texture, crunch, mip);
   if (blocks.length !== level.bytes) {
-    const found =
-      `${describe(texture.m_TextureFormat)} mip level ${mip} (${level.width} x ${level.height}) ` +
-      `unpacked to ${blocks.length} bytes, expected ${level.bytes}`;
     // ponytail: a decoder before 1.3.0 ignores the level and unpacks level 0. Its size gives
     // that away, except where both levels are one block (a texture up to 4 x 4); a dependency
-    // range from 1.3.0 on rules the old decoder out.
-    if (blocks.length === levelLayout(format, width, height, 0).bytes) {
-      throw new Error(
-        `${found}: that is the size of level 0, which texture2ddecoder-wasm before 1.3.0 ` +
-          "unpacks for every level; install 1.3.0 or later",
-      );
-    }
-    throw new CorruptError(found);
+    // range from 1.3.0 on rules the old decoder out. The file has the texture's size (unpack),
+    // so a decoder that takes a level gives the level's bytes.
+    throw new Error(
+      `${describe(texture.m_TextureFormat)} mip level ${mip} (${level.width} x ${level.height}) ` +
+        `unpacked to ${blocks.length} bytes, expected ${level.bytes}: texture2ddecoder-wasm ` +
+        "before 1.3.0 unpacks level 0 for every level; install 1.3.0 or later",
+    );
   }
   return decodeLinear(texture, undefined, format, blocks, level.width, level.height);
 }
@@ -764,6 +760,7 @@ async function unpack(
   mip: number,
 ): Promise<Uint8Array> {
   const format = texture.m_TextureFormat;
+  checkCrunchHeader(texture);
   const unity =
     crunch === undefined
       ? UNITY_ONLY_CRUNCH.has(format) ||
@@ -780,6 +777,61 @@ async function unpack(
     );
   }
   return out;
+}
+
+/** The names of `crn_format`, a Crunch file's own format number, in both crunch versions. */
+const CRN_FORMATS: readonly string[] = [
+  "DXT1",
+  "DXT3",
+  "DXT5",
+  "DXT5_CCxY",
+  "DXT5_xGxR",
+  "DXT5_xGBR",
+  "DXT5_AGBR",
+  "DXN_XY",
+  "DXN_YX",
+  "DXT5A",
+  "ETC1",
+  "ETC2",
+  "ETC2A",
+  "ETC1S",
+  "ETC2AS",
+];
+
+/**
+ * Crunch format -> the `crn_format`s that unpack to its block format. The
+ * fixtures have the first of each; the others hold the same blocks (DXT5 with
+ * its channels swapped, ETC1 without subblocks).
+ */
+const CRN_FORMATS_OF: ReadonlyMap<number, readonly string[]> = new Map([
+  [TextureFormat.DXT1Crunched, ["DXT1"]],
+  [TextureFormat.DXT5Crunched, ["DXT5", "DXT5_CCxY", "DXT5_xGxR", "DXT5_xGBR", "DXT5_AGBR"]],
+  [TextureFormat.ETC_RGB4Crunched, ["ETC1", "ETC2", "ETC1S"]],
+  [TextureFormat.ETC2_RGBA8Crunched, ["ETC2A", "ETC2AS"]],
+]);
+
+/**
+ * Refuse a Crunch file of another size or format than its texture, which
+ * unpacks to a scrambled image (#489). AssetStudio does not check this. Data
+ * that does not start as a Crunch file is left to the unpacker, which refuses it.
+ */
+function checkCrunchHeader(texture: Texture2DInput): void {
+  const { m_TextureFormat: format, m_Width, m_Height, imageData } = texture;
+  // crn_header: "Hx", then big-endian the width at 12 and the height at 14; the format at 18.
+  if (imageData.length < 19 || imageData[0] !== 0x48 || imageData[1] !== 0x78) return;
+  const width = (imageData[12]! << 8) | imageData[13]!;
+  const height = (imageData[14]! << 8) | imageData[15]!;
+  const found = CRN_FORMATS[imageData[18]!] ?? `format ${imageData[18]!}`;
+  if (
+    width !== m_Width ||
+    height !== m_Height ||
+    CRN_FORMATS_OF.get(format)?.includes(found) !== true
+  ) {
+    throw new CorruptError(
+      `${describe(format)} texture of ${m_Width} x ${m_Height} holds a Crunch file of ` +
+        `${width} x ${height} in ${found}`,
+    );
+  }
 }
 
 /** The Crunch formats only Unity's crunch (2017.3+) has. */
