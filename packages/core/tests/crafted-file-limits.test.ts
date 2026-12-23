@@ -214,3 +214,82 @@ test("type tree strings that share their ends still load", () => {
     ["m_Name", "Name", "me", "", ""],
   );
 });
+
+/** A SerializedFile (format 17) without type trees: TextAssets at these offsets into `payload`. */
+function textAssets(entries: [offset: number, size: number][], payload: Uint8Array): Uint8Array {
+  const table = Buffer.alloc(20 * entries.length);
+  entries.forEach(([offset, size], i) => {
+    table.writeUInt32LE(i + 1, 20 * i); // path id, 8 bytes
+    table.writeUInt32LE(offset, 20 * i + 8);
+    table.writeUInt32LE(size, 20 * i + 12); // then type index 0
+  });
+  const meta = Buffer.concat([
+    Uint8Array.from([
+      ...cstr("2017.4.1f1"),
+      ...le32(5), // target platform
+      0, // no type trees
+      ...le32(1), // one type: class 49, not stripped, no script, its hash
+      ...le32(49),
+      ...[0, 0xff, 0xff],
+      ...new Array<number>(16).fill(0),
+      ...le32(entries.length),
+      0, // the table is 4-aligned in the file, whose header is 20 bytes
+    ]),
+    table,
+    new Uint8Array(9), // no scripts or externals, no user information
+  ]);
+  const start = 20 + meta.length;
+  return new Uint8Array(
+    Buffer.concat([
+      Uint8Array.from([meta.length, start + payload.length, 17, start].flatMap(be32)),
+      new Uint8Array(4),
+      meta,
+      payload,
+    ]),
+  );
+}
+
+/** A TextAsset's `m_Name` of `length` characters, then an empty `m_Script`. */
+const named = (length: number) =>
+  Uint8Array.from([...le32(length), ...new Array<number>(length).fill(97), ...le32(0)]);
+
+test("10,000 objects on the same 200,000 bytes are corrupt", () => {
+  // Their names were 2 GB of text, which ended the process.
+  const payload = named(200_000);
+  const data = textAssets(
+    Array.from({ length: 10_000 }, () => [0, payload.length]),
+    payload,
+  );
+  for (const options of LIMITS) {
+    assert.throws(
+      () =>
+        load({ name: "level0", data }, options && { maxDecompressedBytes: data.length }).objects,
+      (e: unknown) =>
+        e instanceof CorruptError &&
+        /objects overlap: the first 17 of 10000 take 3400136 bytes in a 400\d{3}-byte file/.test(
+          e.message,
+        ),
+    );
+  }
+});
+
+test("objects that share bytes still load up to 8 times the file", () => {
+  const payload = named(10_000);
+  const shared = (count: number) =>
+    textAssets(
+      Array.from({ length: count }, () => [0, payload.length]),
+      payload,
+    );
+  const names = [...load({ name: "level0", data: shared(8) }).assets()].map((a) => a.name);
+  assert.deepEqual(names, new Array<string>(8).fill("a".repeat(10_000)));
+  assert.throws(() => readSerializedFile(shared(9)), /objects overlap: the first 9 of 9 take/);
+});
+
+test("an object that runs past the end is still named, not counted as overlap", () => {
+  const data = textAssets([[0, 0xffffffff]], named(4));
+  assert.equal(readSerializedFile(data).objects.length, 1);
+  assert.throws(
+    () => load({ name: "level0", data }).objects,
+    /object 1 data at \d+ of 4294967295 bytes ends at \d+, past the end/,
+  );
+});

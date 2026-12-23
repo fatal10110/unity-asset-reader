@@ -146,11 +146,11 @@ export interface LoadOptions {
    * together. A size a file declares is checked before it is allocated.
    *
    * Bytes that are not unpacked do not count: the input itself, and what
-   * parsing makes of the files. Two things throw a `CorruptError` whatever the
-   * limit is (#486): files of one bundle or `UnityWebData` container that
-   * overlap, and type tree strings that together take more than 8 times their
-   * string buffer. Objects that share bytes are not refused, and what reading
-   * them takes is not limited.
+   * parsing makes of the files. Three things throw a `CorruptError` whatever
+   * the limit is (#486, #496): files of one bundle or `UnityWebData` container
+   * that overlap, type tree strings that together take more than 8 times their
+   * string buffer, and objects that share bytes and together take more than 8
+   * times their file.
    *
    * A higher limit lets nested containers add up to more; one bundle still
    * unpacks to at most 2147483647 bytes.

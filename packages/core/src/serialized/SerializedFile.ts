@@ -24,6 +24,16 @@ const DEFAULT_UNITY_VERSION = "2.5.0f5";
  */
 export const STRIPPED_VERSION = "0.0.0";
 
+/**
+ * Most bytes the objects of one file may take together, as a multiple of the
+ * file (#496). Upstream has no limit.
+ *
+ * Unity writes objects one after the other, so together they are smaller than
+ * the file; the largest share over the fixtures is 0.99. Only objects that share
+ * bytes go above, and reading them costs memory for each one.
+ */
+const MAX_OBJECT_BYTES_PER_FILE_BYTE = 8;
+
 /** The fixed header every SerializedFile starts with, always big-endian. */
 export interface SerializedFileHeader {
   /** Bytes of metadata (types, objects, externals, ...) after the header. */
@@ -139,7 +149,8 @@ export interface SerializedFile {
  * @returns the header and metadata
  * @throws {UnsupportedError} for a format version outside 2 to 23
  * @throws {CorruptError} when the metadata is truncated or holds a count,
- *   offset or type index that cannot be right
+ *   offset or type index that cannot be right, or when objects share bytes and
+ *   together take more than 8 times the file
  */
 export function readSerializedFile(data: Uint8Array): SerializedFile {
   const reader = new BinaryReader(data, "big");
@@ -219,8 +230,19 @@ export function readSerializedFile(data: Uint8Array): SerializedFile {
 
   const objectCount = readCount(reader, "object");
   const objects: ObjectInfo[] = [];
+  const objectBytesLimit = data.length * MAX_OBJECT_BYTES_PER_FILE_BYTE;
+  let objectBytes = 0;
   for (let i = 0; i < objectCount; i++) {
-    objects.push(readObjectInfo(reader, format, bigIdEnabled, header.dataOffset, types, byClassId));
+    const info = readObjectInfo(reader, format, bigIdEnabled, header.dataOffset, types, byClassId);
+    objects.push(info);
+    // Only what the file holds of it: `ObjectReader` names an object that runs past the end.
+    objectBytes += Math.min(info.byteSize, Math.max(data.length - info.byteStart, 0));
+    if (objectBytes > objectBytesLimit) {
+      throw new CorruptError(
+        `objects overlap: the first ${i + 1} of ${objectCount} take ${objectBytes} bytes in a ` +
+          `${data.length}-byte file, expected at most ${objectBytesLimit}`,
+      );
+    }
   }
 
   const scriptTypes: LocalSerializedObjectIdentifier[] = [];
