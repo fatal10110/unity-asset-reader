@@ -195,6 +195,10 @@ versioning policy below explains when they ship in a minor version.
   - Type tree nodes that name the same string share it, and a type tree whose strings together take
     more than 8 times their string buffer throws a `CorruptError`. A bundle of 8 kB ended the
     process with an out of memory error.
+- **Objects that share bytes are limited** (#496): a SerializedFile whose objects together take more
+  than 8 times the file throws a `CorruptError`. Reading the names of 10,000 objects on the same
+  bytes, in a file of 400 kB, ended the process with an out of memory error. Objects that share
+  fewer bytes are still read, and so is every file Unity writes.
 
 ### 2.0.0 - 2026-11-26
 

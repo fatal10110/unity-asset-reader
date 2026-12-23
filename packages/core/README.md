@@ -422,11 +422,12 @@ const env = await open(file, { maxDecompressedBytes: 256 * 1024 * 1024 });
   declares is checked before it is allocated; gzip declares none, so inflating stops at the first
   chunk past the limit.
 - It counts unpacked bytes only: not the input itself, nor what is parsed from the files.
-- Two things throw a `CorruptError` whatever the limit is: files of one bundle or `UnityWebData`
-  container that overlap (empty ones may lie anywhere), and type tree strings that together take
-  more than 8 times the string buffer they are in. Unity writes neither.
-- Objects of a SerializedFile that share bytes are not refused, and what reading their names and
-  data takes is not limited: a small crafted file with many of them can still fill the memory.
+- Three things throw a `CorruptError` whatever the limit is. Unity writes none of them:
+  - files of one bundle or `UnityWebData` container that overlap (empty ones may lie anywhere);
+  - type tree strings that together take more than 8 times the string buffer they are in;
+  - objects of a SerializedFile that share bytes and together take more than 8 times the file.
+- What `asset.data` makes of a file is not limited, and a small crafted file can still fill the
+  memory with it: call [`asset.release()`](#free-the-data-of-an-asset) after each asset (#510).
 - There is no limit on several inputs together.
 - A higher limit lets nested containers add up to more. One bundle still unpacks to at most
   2147483647 bytes.
