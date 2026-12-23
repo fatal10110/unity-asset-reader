@@ -426,8 +426,15 @@ const env = await open(file, { maxDecompressedBytes: 256 * 1024 * 1024 });
   - files of one bundle or `UnityWebData` container that overlap (empty ones may lie anywhere);
   - type tree strings that together take more than 8 times the string buffer they are in;
   - objects of a SerializedFile that share bytes and together take more than 8 times the file.
-- What `asset.data` makes of a file is not limited, and a small crafted file can still fill the
-  memory with it: call [`asset.release()`](#free-the-data-of-an-asset) after each asset (#510).
+- Reading an object by its type tree (`asset.data`, `obj.read()`, `readTypeTree()`) throws a
+  `CorruptError` when it holds far more values than its bytes allow, such as thousands of empty
+  structs in an object of 0 bytes. The objects of a file may together hold 4 values per byte of the
+  file beyond the 4 per byte of their own (#510). No object of our fixtures, built with Unity, holds
+  any beyond its own.
+- So what `asset.data` makes of a file is limited in proportion to its size, but a crafted file can
+  still take thousands of times its size in memory (#519). Call
+  [`asset.release()`](#free-the-data-of-an-asset) after each asset to hold the data of one at a
+  time. That does not raise the limit above.
 - There is no limit on several inputs together.
 - A higher limit lets nested containers add up to more. One bundle still unpacks to at most
   2147483647 bytes.

@@ -199,6 +199,11 @@ versioning policy below explains when they ship in a minor version.
   than 8 times the file throws a `CorruptError`. Reading the names of 10,000 objects on the same
   bytes, in a file of 400 kB, ended the process with an out of memory error. Objects that share
   fewer bytes are still read, and so is every file Unity writes.
+- **Empty objects that share one large type tree are limited** (#510): the objects of a
+  SerializedFile may together hold 4 values per byte of the file beyond the 4 per byte of their
+  own; reading one past that by its type tree throws a `CorruptError`. The data of 10,000 objects of
+  0 bytes, in a file of 373 kB, ended the process with an out of memory error. Every fixture reads
+  as before: none of its objects holds any value beyond 4 per byte of its own.
 
 ### 2.0.0 - 2026-11-26
 
