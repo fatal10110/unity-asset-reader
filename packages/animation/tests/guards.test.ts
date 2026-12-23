@@ -188,8 +188,9 @@ const [POSITION, ROTATION] = [1, 2];
 /** Convert a clip of dense and constant curves only. */
 function convert(
   genericBindings: GenericBinding[],
-  dense: { frames: number; curves: number; samples: number[] },
+  dense: { frames: number; curves: number; samples: ArrayLike<number>; rate?: number },
   constants: number[] = [],
+  written?: (binding: GenericBinding) => boolean,
 ) {
   const clip = {
     m_Name: "synthetic",
@@ -200,7 +201,7 @@ function convert(
           m_DenseClip: {
             m_FrameCount: dense.frames,
             m_CurveCount: dense.curves,
-            m_SampleRate: 2,
+            m_SampleRate: dense.rate ?? 2,
             m_BeginTime: 0,
             m_SampleArray: dense.samples,
           },
@@ -210,7 +211,7 @@ function convert(
     },
     m_ClipBindingConstant: { genericBindings, pptrCurveMapping: [nullPtr] },
   } as unknown as AnimationClip;
-  return convertMuscleClip(clip, new Map([[0, ""]]), () => "m_Sprite");
+  return convertMuscleClip(clip, new Map([[0, ""]]), () => "m_Sprite", written);
 }
 const none = { frames: 0, curves: 0, samples: [] };
 const corrupt = (message: RegExp) => (e: unknown) =>
@@ -258,6 +259,31 @@ test("a huge m_FrameCount without dense curves is valid and ends quickly", () =>
   );
   // A runner's own timeout cannot stop a synchronous loop; one pass per frame takes over 5 s.
   assert.ok(elapsed < 2000, `took ${Math.round(elapsed)} ms`);
+});
+
+test("a frame count past 2^24 is a float32 before it is divided by the rate, as upstream's int", () => {
+  // AnimationClipConverter.cs:56, `m_FrameCount / m_SampleRate`: C# converts the int to a float
+  // first. 16777221 is no float32 (16777220 is), and one division in doubles rounds elsewhere.
+  const frames = 16777221;
+  const curves = convert([binding(114, 1)], { frames, curves: 0, samples: [], rate: 24 }, [5]);
+  const last = curves.float[0]!.keyframes[1]!.time;
+  assert.equal(last, Math.fround(16777220 / 24));
+  assert.equal(last, 699050.8125);
+  assert.notEqual(last, Math.fround(frames / 24));
+});
+
+test("a dense key past 2^24 frames is at its float32 frame number over the rate", () => {
+  // AnimationClipConverter.cs:158, `frameIndex / m_SampleRate`, for frame 16777221, the last one.
+  const frames = 16777222;
+  const samples = new Float32Array(frames);
+  samples[frames - 1] = 7;
+  let seen = 0;
+  const lastOnly = () => ++seen === frames;
+  const curves = convert([binding(114, 1)], { frames, curves: 1, samples, rate: 24 }, [], lastOnly);
+  assert.deepEqual(
+    curves.float[0]!.keyframes.map((k) => [k.time, k.value]),
+    [[699050.8125, 7]],
+  );
 });
 
 test("a transform binding wider than the dense frame is a CorruptError, not the next frame's floats", () => {
