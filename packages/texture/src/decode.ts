@@ -138,13 +138,33 @@ const PVRTC_4BPP: BlockCodec = {
 };
 
 /**
- * Upstream's block branch of `DecodeTexture2D`: format -> decoder. DXT3 is
- * not here, as upstream does not decode it either. Unity numbers from
+ * DXT3 (BC2): DXT5's colour block after 64 bits of explicit alpha, 4 bits a
+ * pixel, first pixel lowest. `decode_bc3` gives the colour (both formats
+ * decode it in 4-colour mode always); the alpha it derives is replaced.
+ */
+const decodeBc2: Decode = async (data, width, height) => {
+  const out = await decode_bc3(data, width, height);
+  if (out === null || out.length !== width * height * 4) return out; // the caller refuses it
+  const blocksAcross = Math.ceil(width / 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const block = ((y >> 2) * blocksAcross + (x >> 2)) * 16;
+      const pair = data[block + (y & 3) * 2 + ((x & 3) >> 1)]!;
+      out[(y * width + x) * 4 + 3] = ((pair >> ((x & 1) * 4)) & 0xf) * 0x11;
+    }
+  }
+  return out;
+};
+
+/**
+ * Upstream's block branch of `DecodeTexture2D`: format -> decoder, and DXT3,
+ * which AssetStudio skips and UnityPy decodes. Unity numbers from
  * `TextureFormat`, so 66-71 are the ASTC HDR formats (upstream's `R16_Alt` is
  * not ported, see #28).
  */
 const BLOCK: ReadonlyMap<number, BlockCodec> = new Map([
   [TextureFormat.DXT1, block4x4(decode_bc1, 8)],
+  [TextureFormat.DXT3, block4x4(decodeBc2, 16)],
   [TextureFormat.DXT5, block4x4(decode_bc3, 16)],
   [TextureFormat.BC4, block4x4(decode_bc4, 8)],
   [TextureFormat.BC5, block4x4(decode_bc5, 16)],
@@ -261,7 +281,8 @@ export async function ensureTexture(options?: InitTextureOptions): Promise<void>
  *
  * Console layouts are undone first, by `platform` (which `obj.read()` sets):
  * - **Xbox 360:** ARGB4444, RGB565, DXT1 and DXT5 store their 16-bit words
- *   big-endian, and are swapped back (upstream's `SwapBytesForXbox`).
+ *   big-endian, and are swapped back (upstream's `SwapBytesForXbox`). DXT3 is
+ *   refused: no upstream has a byte order for it.
  * - **Switch:** a texture whose `m_PlatformBlob` gives more than one GOB per
  *   block is in the Tegra block-linear layout. It is deswizzled over its size
  *   padded to whole blocks of GOBs, decoded at that size and cropped back
@@ -311,14 +332,15 @@ export async function ensureTexture(options?: InitTextureOptions): Promise<void>
  * @throws {RangeError} when `options.mip` is not a whole number from 0 to the
  *   mip count less 1
  * @throws {Error} for a block or Crunch format before {@link initTexture} has finished
- * @throws {UnsupportedError} for a format with no decoder here (DXT3, and
- *   formats neither this nor `convertPlain` knows); for a Switch-swizzled
- *   texture, also a format with no known Switch layout (Crunch, ETC, PVRTC,
- *   ASTC HDR, ...) or more than 32 GOBs per block; and for any PS4 or PS5
- *   texture (kind `"texture platform"`). For a texture 0 pixels wide or high
- *   only the format refusals apply (a format with no decoder, YUY2 of odd
- *   width), not the Switch and PS4/PS5 ones: it has no pixels to lay out
- *   (#139). Also for an ETC Crunch format with `options.crunch` set to
+ * @throws {UnsupportedError} for a format with no decoder here (ARGBFloat,
+ *   RGBFloat, the signed plain formats, and values `TextureFormat` does not
+ *   name); for a Switch-swizzled texture, also a format with no known Switch
+ *   layout (Crunch, DXT3, ETC, PVRTC, ASTC HDR, ...) or more than 32 GOBs per
+ *   block; for an Xbox 360 DXT3 texture (kind `"Xbox 360 texture format"`);
+ *   and for any PS4 or PS5 texture (kind `"texture platform"`). For a texture
+ *   0 pixels wide or high only the format refusals apply (a format with no
+ *   decoder, YUY2 of odd width), not the console ones: it has no pixels to
+ *   lay out (#139). Also for an ETC Crunch format with `options.crunch` set to
  *   `"original"` (kind `"texture format"`): the original crunch has no ETC
  *   formats. And for a mip level past the first of a Crunch texture (kind
  *   `"texture format"`) or of a Switch or Xbox 360 texture (kind

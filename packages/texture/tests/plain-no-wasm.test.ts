@@ -73,7 +73,7 @@ test("a 0x0 plain texture is empty, and a format with no decoder is still refuse
   const empty = await decodeTexture2D({ ...texture, m_TextureFormat: TextureFormat.Alpha8 });
   assert.deepStrictEqual(empty, { data: new Uint8Array(0), width: 0, height: 0 });
   await assert.rejects(
-    decodeTexture2D({ ...texture, m_TextureFormat: TextureFormat.DXT3 }),
+    decodeTexture2D({ ...texture, m_TextureFormat: TextureFormat.ARGBFloat }),
     (e: unknown) => e instanceof UnsupportedError && e.kind === "texture format",
   );
   await assertNotLoaded();

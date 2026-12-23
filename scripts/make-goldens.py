@@ -23,8 +23,8 @@ Per fixture (keyed by its path under fixtures/bundles/):
   container   - for a fixture holding SerializedFiles: UnityPy's `env.container`,
                 every AssetBundle's m_Container entry in order, as the path and
                 the object it resolves to  (#183)
-Plus `synthetic`: UnityPy's RGBA for generated block data in the formats no
-editor on hand writes (ATC, signed EAC - #32); `platform`: the same for the
+Plus `synthetic`: UnityPy's RGBA for generated data in the formats no editor on
+hand writes (ATC, signed EAC - #32; DXT3, BGR24 - #333); `platform`: the same for the
 console layouts no editor on hand builds (Switch swizzle, Xbox 360 byte swap),
 in both row orders; `deswizzle`: UnityPy's Switch deswizzle alone (#33); and
 `suppliedTypeTrees`: the MonoBehaviours of a build without type trees, read by
@@ -208,13 +208,19 @@ ORACLE_DISAGREES = {
 # Formats none of the fixture editors (2019.4, 2020.3, 6000.3) compresses (#32):
 # ATC, which their TextureFormat no longer has, and signed EAC, which the editor
 # refuses. UnityPy decodes synthetic_bytes(name) of each instead; see
-# synthetic_goldens().
+# synthetic_goldens(). DXT3 and BGR24 (#333) are in no fixture bundle either;
+# their "mip 1" is the next level of the same texture, on bytes of its own, and
+# the odd sizes cut blocks.
 SYNTHETIC = [
-    # name, TextureFormat, width, height, bytes per 4x4 block
-    ("ATC_RGB4", 35, 16, 8, 8),
-    ("ATC_RGBA8", 36, 16, 8, 16),
-    ("EAC_R_SIGNED", 42, 16, 8, 8),
-    ("EAC_RG_SIGNED", 44, 16, 8, 16),
+    # name, TextureFormat, width, height, block side in pixels, bytes per block
+    ("ATC_RGB4", 35, 16, 8, 4, 8),
+    ("ATC_RGBA8", 36, 16, 8, 4, 16),
+    ("EAC_R_SIGNED", 42, 16, 8, 4, 8),
+    ("EAC_RG_SIGNED", 44, 16, 8, 4, 16),
+    ("DXT3", 11, 22, 14, 4, 16),
+    ("DXT3 mip 1", 11, 11, 7, 4, 16),
+    ("BGR24", 8, 22, 14, 1, 3),
+    ("BGR24 mip 1", 8, 11, 7, 1, 3),
 ]
 # Console layouts no fixture editor can build (#33): none has the Switch or
 # Xbox 360 module. UnityPy decodes synthetic_bytes(name) of each as that
@@ -241,6 +247,7 @@ PLATFORM = [
     # name, BuildTarget, TextureFormat, width, height, log2 of Switch GOBs per block, four_color
     ("Switch RGBA32", BuildTarget.Switch, 4, 20, 10, 1, None),
     ("Switch RGB24", BuildTarget.Switch, 3, 12, 6, 2, None),
+    ("Switch BGR24", BuildTarget.Switch, 8, 12, 6, 2, None),
     ("Switch ARGB4444", BuildTarget.Switch, 2, 24, 8, 1, None),
     ("Switch DXT1", BuildTarget.Switch, 10, 36, 20, 3, (8, 1, 3)),
     ("Switch DXT5", BuildTarget.Switch, 12, 16, 16, 4, None),
@@ -831,7 +838,7 @@ def sprite_golden(obj) -> dict:
 def synthetic_bytes(name: str, size: int) -> bytes:
     """sha256(f"{name}/0") + sha256(f"{name}/1") + ..., cut to `size` bytes.
 
-    Every byte string is valid ATC or EAC block data, so no editor is needed;
+    Every byte string is valid ATC, EAC, DXT3 or BGR24 data, so no editor is needed;
     `syntheticBytes` in fixtures/helpers.ts makes the same bytes.
     """
     out = b""
@@ -841,7 +848,7 @@ def synthetic_bytes(name: str, size: int) -> bytes:
 
 
 def synthetic_goldens() -> dict:
-    """UnityPy's RGBA for block formats no editor on hand writes (#32).
+    """UnityPy's RGBA for formats no editor on hand writes (#32, #333).
 
     `parse_image_data` is what `get_image_from_texture2d` calls with a
     texture's fields; here it gets `synthetic_bytes(name)` instead. The Unity
@@ -849,8 +856,9 @@ def synthetic_goldens() -> dict:
     UnityPy's own defaults are passed.
     """
     out = {}
-    for name, fmt, width, height, block in SYNTHETIC:
-        data = synthetic_bytes(name, (width // 4) * (height // 4) * block)
+    for name, fmt, width, height, side, block in SYNTHETIC:
+        # Rounded up: a level's last blocks may be cut.
+        data = synthetic_bytes(name, -(-width // side) * -(-height // side) * block)
         image = parse_image_data(
             data, width, height, fmt, (0, 0, 0, 0), BuildTarget.UnknownPlatform, None, flip=False
         )
@@ -939,8 +947,11 @@ def platform_goldens() -> dict:
         if gobs_log2 is not None:
             blob = [0] * 8 + list(struct.pack("<I", gobs_log2))
             gobs = TextureSwizzler.get_switch_gobs_per_block(blob)
-            # Switch stores RGB24 as RGBA32, which is what UnityPy decodes it as.
-            unpacked = TextureFormat.RGBA32 if fmt == TextureFormat.RGB24 else TextureFormat(fmt)
+            # Switch stores RGB24 as RGBA32 and BGR24 as BGRA32, which UnityPy decodes them as.
+            unpacked = {
+                TextureFormat.RGB24: TextureFormat.RGBA32,
+                TextureFormat.BGR24: TextureFormat.BGRA32,
+            }.get(fmt, TextureFormat(fmt))
             texel = TextureSwizzler.TEXTURE_FORMAT_BLOCK_SIZE_MAP[unpacked]
             padded = TextureSwizzler.get_padded_texture_size(width, height, *texel, gobs)
             size = (padded[0] // texel[0]) * (padded[1] // texel[1]) * 16

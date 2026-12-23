@@ -167,8 +167,8 @@ export interface Golden {
 }
 
 /**
- * UnityPy's decode of generated block data, for a format no fixture editor
- * writes (#32): `syntheticBytes(name, inputSize)` in, RGBA8 out.
+ * UnityPy's decode of generated data, for a format no fixture editor writes
+ * (#32, #333): `syntheticBytes(name, inputSize)` in, RGBA8 out.
  */
 export interface GoldenSynthetic {
   /** Unity's `TextureFormat` value. */

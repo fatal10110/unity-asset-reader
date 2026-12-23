@@ -706,7 +706,7 @@ wasmTest(
   async () => {
     const { asset, setFormat } = patchable();
     const decodedTextures = new Map<ObjectReader, RgbaImage>();
-    setFormat(TextureFormat.DXT3);
+    setFormat(TextureFormat.ARGBFloat);
     await assert.rejects(decodeImage(asset, { decodedTextures }), UnsupportedError);
     assert.equal(decodedTextures.size, 0);
     setFormat(TextureFormat.RGBA32);
@@ -722,7 +722,7 @@ wasmTest(
 
 wasmTest("images(): an unsupported format throws by default, is left out with skip", async () => {
   const { env, asset, setFormat } = patchable();
-  setFormat(TextureFormat.DXT3); // no decoder here or upstream
+  setFormat(TextureFormat.ARGBFloat); // no decoder here or upstream
   const collect = async (options?: Parameters<typeof images>[1]) => {
     const out: DecodedImage[] = [];
     for await (const image of images(env, options)) out.push(image);

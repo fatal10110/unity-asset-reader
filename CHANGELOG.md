@@ -520,6 +520,9 @@ WASM.
 
 ### 2.1.0 - Unreleased
 
+- **`DXT3` (BC2) and `BGR24` textures decode** (#333), every mip level included; they used to throw
+  `UnsupportedError`. `convertPlain` takes `BGR24` too. `DXT3` is still refused in an Xbox 360 or
+  a swizzled Switch texture. AssetStudio decodes neither format; the pixels match UnityPy's.
 - **The plain formats (RGBA32, RGB565, RHalf, ...) decode without the WASM decoder** (#389).
   `decodeTexture2D`, `decodeSprite`, `decodeCubemap`, `decodeTexture2DArray` and
   `decodeTexture3D` need `initTexture()` only for block-compressed and Crunch formats.

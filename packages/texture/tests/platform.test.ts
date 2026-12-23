@@ -154,6 +154,7 @@ wasmTest("Switch and Xbox 360 textures = UnityPy on generated data, top row firs
   assert.deepEqual(Object.keys(goldens).sort(), [
     "Switch ARGB4444",
     "Switch BC5",
+    "Switch BGR24",
     "Switch DXT1",
     "Switch DXT5",
     "Switch RGB24",
@@ -283,7 +284,14 @@ test("switchLayout: RGB24 and BGR24 are stored as RGBA32 and BGRA32", () => {
 wasmTest("Switch: a format with no layout, or over 32 GOBs a block, is unsupported", async () => {
   // Not in UnityPy's texel map, which raises for them.
   const data = new Uint8Array(4096);
-  for (const format of [F.DXT1Crunched, F.ETC2_RGBA8, F.PVRTC_RGBA4, F.ASTC_HDR_4x4, F.RGBAHalf]) {
+  for (const format of [
+    F.DXT1Crunched,
+    F.DXT3,
+    F.ETC2_RGBA8,
+    F.PVRTC_RGBA4,
+    F.ASTC_HDR_4x4,
+    F.RGBAHalf,
+  ]) {
     await assert.rejects(
       decodeTexture2D(texture(format, 8, 8, data, BuildTarget.Switch, blob(1))),
       (e: Error) =>

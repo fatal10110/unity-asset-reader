@@ -57,7 +57,7 @@ test("a callback gets the one broken image, and the good ones are yielded", asyn
   const env = loadEnv(PLAIN);
   const all = [...env.assets("Texture2D")];
   const broken = all[1]!;
-  setFormat(env, broken, TextureFormat.DXT3); // no decoder here or upstream
+  setFormat(env, broken, TextureFormat.ARGBFloat); // no decoder here or upstream
   const failures: Failure[] = [];
   const good = await collect(env, (failure) => failures.push(failure));
   const thrown = await rejection(env);
@@ -76,7 +76,7 @@ test("a callback gets the one broken image, and the good ones are yielded", asyn
 
 test("a packed sprite is reported as a part of its atlas", async () => {
   const env = loadEnv(PACKED);
-  for (const texture of env.assets("Texture2D")) setFormat(env, texture, TextureFormat.DXT3);
+  for (const texture of env.assets("Texture2D")) setFormat(env, texture, TextureFormat.ARGBFloat);
   const failures: Failure[] = [];
   assert.deepStrictEqual(await collect(env, (failure) => failures.push(failure)), []);
   const want = [...env.assets("Texture2D", "SpriteAtlas")].flatMap(({ file, pathId, ...asset }) =>
@@ -111,7 +111,7 @@ test("an atlas that cannot be read is reported once, without a part", async () =
 
 test("what the callback throws ends the iteration, as it is", async () => {
   const env = loadEnv(PLAIN);
-  setFormat(env, [...env.assets("Texture2D")][0]!, TextureFormat.DXT3);
+  setFormat(env, [...env.assets("Texture2D")][0]!, TextureFormat.ARGBFloat);
   const stop = new Error("stop");
   let calls = 0;
   const onError = (): never => {
