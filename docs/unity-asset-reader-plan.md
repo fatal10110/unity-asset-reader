@@ -533,11 +533,13 @@ class field readers it needs are added to core.
     `fixtures/pvrtc-small-goldens.json` (`fixtures/BUILDING.md` section 33). None of its C++ is
     committed.
   - Compared exactly.
-- **Golden oracle for the pixels of generated BC6H blocks: Pillow** (2026-12-23e), for unsigned
-  BC6H only. AssetStudio stays the reference for the BC6H fixture.
-  - `scripts/make-bc6h-goldens.py` records Pillow 13.0.0's pixels of generated blocks of all 14
-    modes in `fixtures/bc6h-block-goldens.json` (`fixtures/BUILDING.md` section 34).
-  - Compared within 1 per channel: Pillow and our decoder turn half floats into 8 bits differently.
+- **Golden oracle for the pixels of generated BC6H blocks: Microsoft's DirectXTex** (2026-12-23f),
+  for unsigned BC6H only. AssetStudio stays the reference for the BC6H fixture.
+  - `scripts/make-bc6h-goldens.py` fetches `D3DXDecodeBC6HU` of microsoft/DirectXTex (MIT) at
+    `95231b6eec2af31d74ef71454059efcac9402849`, builds it **outside the repo** and records its half
+    floats of generated blocks of all 14 modes in `fixtures/bc6h-block-goldens.json`
+    (`fixtures/BUILDING.md` section 34). None of its C++ is committed.
+  - Compared exactly, each half float rounded to the nearest 8-bit value.
 - Goldens generated **once**, committed. The oracle is not a dependency of the package or CI.
 - Typetree comparison normalization (both sides): int64 → decimal string; floats compared by float32
   bit pattern (NaN/-0 safe), not by printed text; byte arrays → hex or hash.
@@ -1148,3 +1150,12 @@ as #137 did for the BC3 colour half.
   nothing calls, does not change.
 - The BC6H fixture has no block that this changes: its golden and AssetStudio's hash stay.
 - §5 and R12 updated.
+
+**Revision 2026-12-23f** (#508, owner's decision): DirectXTex replaces Pillow as the oracle for the
+generated BC6H blocks of 2026-12-23e.
+
+- Reason: Pillow cuts off the fraction when it turns a half float into 8 bits, so the comparison
+  needed a tolerance of 1. DirectXTex, the decoder of the format's author, gives the half floats
+  themselves, and the comparison is exact.
+- The blocks and the decoder do not change. The other uses of Pillow, inside UnityPy, stay.
+- §5, R12 and `CLAUDE.md` updated.
