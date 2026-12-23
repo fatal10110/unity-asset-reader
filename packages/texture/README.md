@@ -329,6 +329,24 @@ has the setup for Vite, Next.js and CDN pages. Next.js, and a root-relative `was
 Vite dev server, need `texture2ddecoder-wasm` 1.2.4 or later
 ([#171](https://github.com/fatal10110/unity-asset-reader/issues/171)).
 
+### Releasing the WASM memory
+
+WASM memory never shrinks, so what one large decode needed stays for the page's lifetime. When you
+have finished decoding, release it:
+
+```js
+disposeTexture();
+```
+
+- Afterwards `decodeImage` and `images` load the decoder again when a texture needs it, in a
+  browser with the `wasmPath` they are given. `decodeTexture2D`, `decodeSprite` and the functions
+  for cubemaps, arrays and 3D textures need `initTexture()` again.
+- Wait for the decodes in progress first: one that still needs the decoder may reject.
+- Use this, not `dispose()` of `texture2ddecoder-wasm`. That one releases the same memory, but this
+  package then still takes the decoder for loaded, so a browser's next decode of a
+  block-compressed or Crunch texture rejects until you call `initTexture({ wasmPath })`.
+- It needs `texture2ddecoder-wasm` 1.3.0 or later.
+
 ## Sprites
 
 ### How a sprite is found and cut
@@ -418,6 +436,7 @@ Every export. Each one has full JSDoc (parameters, return values, what it throws
 | `DecodedImage` | `ImageInfo & { rgba }` |
 | `DecodeImageOptions`, `ImagesOptions` | `{ wasmPath?, decodedTextures? }`, and `{ wasmPath?, decodedTextures?, onError? }` |
 | `initTexture(options?)` | Load the WASM decoder. Optional before `decodeImage` and `images`, and for plain formats; call it once, and await it, before `decodeTexture2D` and `decodeSprite` of a block-compressed or Crunch format |
+| `disposeTexture()` | Release the WASM decoder and its memory, sync. Use it instead of `dispose()` of `texture2ddecoder-wasm`; see [Releasing the WASM memory](#releasing-the-wasm-memory) |
 | `InitTextureOptions` | `{ wasmPath?, locateFile? }`, passed to `texture2ddecoder-wasm`'s `initialize` |
 | `decodeTexture2D(texture, options?)` | A `Texture2D`, as `obj.read()` returns it or built by hand (only `m_Width`, `m_Height`, `m_TextureFormat`, `imageData` required), to RGBA, top row first |
 | `DecodeTexture2DOptions` | `{ crunch?, mip? }`: `"unity"` or `"original"`, the Crunch variant of hand-built DXT Crunch data; the mip level to decode (default 0) |

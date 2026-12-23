@@ -21,6 +21,7 @@ import {
   decode_etc2a1,
   decode_etc2a8,
   decode_pvrtc,
+  dispose,
   initialize,
   unpack_crunch,
   unpack_unity_crunch,
@@ -230,7 +231,8 @@ const NOT_INITIALIZED =
   "decodeTexture2D: the texture decoder is not initialized - call `await initTexture()` " +
   "once before decoding a block-compressed or Crunch format";
 
-let initialized = false;
+/** Whether the decoder is loaded. {@link disposeTexture} replaces it, for a load it overtakes. */
+let decoder = { initialized: false };
 
 /**
  * Load the WASM block decoder. Call it once, and wait for it, before
@@ -247,26 +249,43 @@ let initialized = false;
  * await initTexture({ wasmPath: "/wasm" });
  */
 export async function initTexture(options?: InitTextureOptions): Promise<void> {
+  // Kept across the await: the decoder does not keep a module that disposeTexture() overtakes.
+  const loading = decoder;
   await initialize(options);
-  initialized = true;
+  loading.initialized = true;
 }
 
-/** The {@link initTexture} call in flight, shared by concurrent auto-inits. */
-let initializing: Promise<void> | undefined;
+/**
+ * Release the WASM block decoder and the memory it grew to, which otherwise stays for the page's
+ * lifetime. Use this, not `dispose()` of `texture2ddecoder-wasm`, which it calls: that one alone
+ * leaves this package taking the decoder for loaded. Without a loaded decoder it does nothing.
+ *
+ * Afterwards `decodeImage` and `images` load the decoder again when a texture needs it, in a
+ * browser with their `wasmPath`; {@link decodeTexture2D} and the other low-level functions need
+ * {@link initTexture} again.
+ *
+ * Wait for the decodes in progress first: one that still needs the decoder may reject.
+ *
+ * @example
+ * const image = await decodeImage(asset, { wasmPath: "/wasm" });
+ * disposeTexture();
+ */
+export function disposeTexture(): void {
+  dispose();
+  decoder = { initialized: false };
+}
 
 /**
  * {@link initTexture} with `options`, unless it has already finished: the
  * auto-init of the first decode that needs the decoder. Concurrent calls share
- * one load; a failed one is not kept, so the next call tries again. Internal: for `decodeImage`.
+ * one load; when it fails, those waiting for it try with their own options, as
+ * `initialize` does. Internal: for `decodeImage`.
  *
  * @throws what {@link initTexture} throws
  */
 export async function ensureTexture(options?: InitTextureOptions): Promise<void> {
-  if (initialized) return;
-  initializing ??= initTexture(options).finally(() => {
-    initializing = undefined;
-  });
-  await initializing;
+  // Again when disposeTexture() overtook the load: the caller is about to decode.
+  while (!decoder.initialized) await initTexture(options);
 }
 
 /**
@@ -399,7 +418,7 @@ export async function decodeTexture2D(
   checkInput(texture);
   const { crunch, mip } = checkOptions(texture.m_TextureFormat, options);
   const { m_Width: width, m_Height: height, m_TextureFormat: format } = texture;
-  if (!initialized && needsDecoder(format)) throw new Error(NOT_INITIALIZED);
+  if (!decoder.initialized && needsDecoder(format)) throw new Error(NOT_INITIALIZED);
   if (!Number.isInteger(width) || width < 0 || !Number.isInteger(height) || height < 0) {
     throw new CorruptError(`texture size ${width} x ${height} is not a non-negative integer size`);
   }
