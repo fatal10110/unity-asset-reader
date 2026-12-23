@@ -1,5 +1,5 @@
 """Tests for the lane tools: look.py, heavy, the stop signal they carry from a lanewright run, and
-lane-setup.sh. The lanewright CLI and npm are replaced by fakes.
+lane-setup.sh with decoder-wasm.sh. The lanewright CLI and npm are replaced by fakes.
 
   python3 -m unittest discover -s scripts/agent-tools -p 'test_*.py'
 """
@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 LOOK = HERE / "look.py"
 HEAVY = HERE / "heavy"
 SETUP = HERE / "lane-setup.sh"
+WASM = HERE / "decoder-wasm.sh"
 
 # Stands in for `lw --state <state> stopcheck <path>...`: prints the banner and exits 3 when a path
 # lies in the lane worktree wf-a, and records that it ran.
@@ -142,27 +143,47 @@ class HeavyTool(Base):
 class LaneSetup(Base):
     def setUp(self):
         super().setUp()
-        git = lambda *a: subprocess.run(["git", *map(str, a)], check=True, capture_output=True)
+        git = self.git
         self.primary = self.tmp / "checkout"
-        git("init", "-q", self.primary)
-        git("-C", self.primary, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init")
+        git("init", "-q", "-b", "main", self.primary)
+        for name in ("texture2ddecoder/src/bcn.cpp", "wasm_bindings.cpp", "scripts/build-wasm.sh", "scripts/patch-glue.mjs"):
+            self.write_source(name, "old")
+        self.write_source(".gitignore", "wasm/\n")
+        self.commit()
         self.wt = self.primary / ".claude" / "worktrees" / "wf-a"
         git("-C", self.primary, "worktree", "add", "-q", "--detach", self.wt)
         npm = self.tmp / "bin" / "npm"
         npm.parent.mkdir()
-        npm.write_text('#!/bin/sh\necho "$@" > npm-args\nexit ${FAKE_NPM_EXIT:-0}\n')
+        npm.write_text(
+            '#!/bin/sh\necho "$@" > npm-args\ncase "$*" in *build:wasm*) mkdir -p packages/decoder/wasm\n'
+            "cd packages/decoder/wasm && echo js > texture2ddecoder.js && echo built > texture2ddecoder.wasm;; esac\n"
+            "exit ${FAKE_NPM_EXIT:-0}\n"
+        )
         npm.chmod(0o755)
         self.env["PATH"] = f"{npm.parent}{os.pathsep}{self.env['PATH']}"
         self.wasm = self.wt / "packages/decoder/wasm/texture2ddecoder.wasm"
 
-    def setup_lane(self):
-        return subprocess.run(["sh", str(SETUP)], cwd=self.wt, env=self.env, capture_output=True, text=True).returncode
+    def git(self, *a):
+        subprocess.run(["git", *map(str, a)], check=True, capture_output=True)
 
-    def share_wasm(self, content):
-        shared = self.tmp / "unity-asset-reader-ref" / "decoder-wasm"
-        shared.mkdir(parents=True, exist_ok=True)
-        (shared / "texture2ddecoder.js").write_text("js")
-        (shared / "texture2ddecoder.wasm").write_text(content)
+    def write_source(self, name, text):
+        path = self.primary / "packages/decoder" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+
+    def commit(self):
+        self.git("-C", self.primary, "add", "packages")
+        self.git("-C", self.primary, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "-m", "c")
+
+    def run_setup(self):
+        return subprocess.run(["sh", str(SETUP)], cwd=self.wt, env=self.env, capture_output=True, text=True)
+
+    def setup_lane(self):
+        return self.run_setup().returncode
+
+    def share(self):
+        """Build and share the WASM from the primary checkout, as after a decoder change on main."""
+        return subprocess.run(["sh", str(WASM), "share"], cwd=self.primary, env=self.env, capture_output=True, text=True)
 
     def test_installs_and_works_without_a_shared_wasm_build(self):
         self.assertEqual(self.setup_lane(), 0)
@@ -170,13 +191,44 @@ class LaneSetup(Base):
         self.assertFalse(self.wasm.exists())
 
     def test_copies_the_shared_wasm_and_keeps_a_lane_build(self):
-        self.share_wasm("shared")
+        self.assertEqual(self.share().returncode, 0)
         self.assertEqual(self.setup_lane(), 0)
-        self.assertEqual(self.wasm.read_text(), "shared")
-        self.assertEqual(self.wasm.with_suffix(".js").read_text(), "js")
-        self.share_wasm("newer")
+        self.assertEqual(self.wasm.read_text(), "built\n")
+        self.assertEqual(self.wasm.with_suffix(".js").read_text(), "js\n")
+        self.wasm.write_text("the lane's")
         self.assertEqual(self.setup_lane(), 0)
-        self.assertEqual(self.wasm.read_text(), "shared")
+        self.assertEqual(self.wasm.read_text(), "the lane's")
+
+    def test_does_not_copy_a_wasm_built_from_other_sources(self):
+        for name in ("texture2ddecoder/src/bcn.cpp", "wasm_bindings.cpp", "scripts/build-wasm.sh", "scripts/patch-glue.mjs"):
+            with self.subTest(name):
+                self.write_source(name, f"new {name}")
+                self.commit()
+                self.assertEqual(self.share().returncode, 0)
+                r = self.run_setup()
+                self.assertEqual(r.returncode, 0)
+                self.assertIn("STALE", r.stdout)
+                self.assertFalse(self.wasm.exists())
+                self.git("-C", self.wt, "checkout", "-q", "--detach", "main")
+                self.assertEqual(self.setup_lane(), 0)
+                self.assertTrue(self.wasm.exists())
+                self.wasm.unlink()
+
+    def test_does_not_copy_a_wasm_without_a_stamp(self):
+        self.share()
+        (self.tmp / "unity-asset-reader-ref/decoder-wasm/sources.txt").unlink()
+        self.assertIn("STALE", self.run_setup().stdout)
+        self.assertFalse(self.wasm.exists())
+
+    def test_shares_no_build_of_uncommitted_sources_or_that_failed(self):
+        self.write_source("wasm_bindings.cpp", "uncommitted")
+        r = self.share()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("wasm_bindings.cpp", r.stderr)
+        self.write_source("wasm_bindings.cpp", "old")
+        self.env["FAKE_NPM_EXIT"] = "7"
+        self.assertEqual(self.share().returncode, 7)
+        self.assertFalse((self.tmp / "unity-asset-reader-ref/decoder-wasm").exists())
 
     def test_a_failed_install_fails_the_setup(self):
         self.env["FAKE_NPM_EXIT"] = "7"

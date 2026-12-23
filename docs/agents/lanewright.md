@@ -82,10 +82,11 @@ runs one lane: use 2 workers there. Verify runs, oracle runs and Unity builds ta
   [ -d "$REF/UnityPy" ] || git clone -q --depth 1 https://github.com/K0lb3/UnityPy "$REF/UnityPy"
   [ -x "$REF/venv-oracle/bin/python" ] || { python3 -m venv "$REF/venv-oracle" && "$REF/venv-oracle/bin/pip" -q install UnityPy==1.25.3; }
   ```
-- Optional: a build of the current decoder WASM in `unity-asset-reader-ref/decoder-wasm/`
-  (`texture2ddecoder.js`, `texture2ddecoder.wasm`; `npm run build:wasm -w texture2ddecoder-wasm`
-  needs Docker). New worktrees get a copy, so the texture decode tests run locally; without it only
-  CI's `decoder` job runs them. Rebuild it when the decoder's C++ or bindings change on `main`.
+- Optional: a build of the current decoder WASM in `unity-asset-reader-ref/decoder-wasm/`, made with
+  `sh scripts/agent-tools/decoder-wasm.sh share` (needs Docker and the decoder's submodule). New
+  worktrees get a copy, so the texture decode tests run locally; without it only CI's `decoder` job
+  runs them. The build is stamped with its sources, and a worktree with other sources does not take
+  it: run `share` again when the decoder's C++, bindings or build scripts change on `main`.
 - `npm ci` in the primary checkout: `look.py`'s `ts:` lookups use its `typescript`.
 - No open PR covers a lane, and no leftover `wf-<slug>` worktree or `feature/<slug>` branch uses a
   planned slug.
@@ -94,6 +95,9 @@ Lane worktrees and the run state (`.lanewright/<run>/`) live under `.claude/work
 (gitignored).
 
 ## Wrap up
+
+The profile's `metrics` logs every run's timings and rounds to `<state>/<run>/metrics.jsonl`;
+`lw metrics --run <run> --transcripts <dir>` reports them with the tokens per role and lane.
 
 Besides what `lanewright:run` reports: merged lanes add `CHANGELOG.md` entries under Unreleased,
 and publishing them is a separate release PR ([RELEASING.md](../../RELEASING.md)). Say which

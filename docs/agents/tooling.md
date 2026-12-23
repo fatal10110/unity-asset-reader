@@ -56,7 +56,7 @@ lanewright run shares one set in `<ref>` = `unity-asset-reader-ref`, next to the
 | `<ref>/assetstudio` | `Razviar/assetstudio` at the export-oracle revision `c37af7d` |
 | `<ref>/UnityPy` | `K0lb3/UnityPy` |
 | `<ref>/venv-oracle` | Python venv with `UnityPy==1.25.3` for `scripts/make-goldens.py` and friends |
-| `<ref>/decoder-wasm` | a decoder WASM build (`texture2ddecoder.js`, `.wasm`), copied into lane worktrees so the texture decode tests run locally |
+| `<ref>/decoder-wasm` | a decoder WASM build (`texture2ddecoder.js`, `.wasm`), copied into lane worktrees with the same decoder sources so the texture decode tests run locally |
 
 Golden regeneration, the AssetStudio .NET harness and the Unity fixture builds are documented in
 [fixtures/BUILDING.md](../../fixtures/BUILDING.md) (§2 build, §4 goldens, §17 the harness). CI
@@ -95,6 +95,9 @@ own.
   `### STOP`) inside a lane worktree of a stopping run.
 - `lane-setup.sh`: sets up a new lane worktree (the profile's `worktreeSetup`): `npm ci`, and a copy
   of the shared decoder WASM build.
+- `decoder-wasm.sh share|copy`: `share` builds the decoder WASM (Docker) and stamps the shared copy
+  with the git ids of its sources; `copy`, which `lane-setup.sh` runs, takes it only when those ids
+  match the worktree's, and prints `STALE` otherwise.
 - `lane_stop.py`: how `look.py` and `heavy` learn from lanewright that a run is stopping.
 - `look.py`, `tsdecl.mjs`: above.
 

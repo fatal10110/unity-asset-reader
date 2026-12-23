@@ -8,6 +8,7 @@
   "integrate": "squash",
   "requiredChecks": ["changes", "reader", "decoder"],
   "gates": ["ci"],
+  "metrics": true,
   "worktreeSetup": "sh scripts/agent-tools/lane-setup.sh",
   "paths": {
     "ref": "../unity-asset-reader-ref"
