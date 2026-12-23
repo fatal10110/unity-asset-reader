@@ -17,6 +17,16 @@ const HASH_SIZE = 16;
 const COMMON_STRING_FLAG = 0x80000000;
 
 /**
+ * Most bytes the strings of one blob may take together, as a multiple of its
+ * string buffer (#486). Upstream has no limit.
+ *
+ * Unity's nodes point at the start of a string, so with every offset decoded
+ * once the strings take at most the buffer itself; the largest share over the
+ * fixtures is all of it (1x). Only offsets into the middle of strings go above.
+ */
+const MAX_STRING_BYTES_PER_BUFFER_BYTE = 8;
+
+/**
  * One node of a type tree, flattened in pre-order: a node's children follow it
  * with `level` one higher.
  */
@@ -82,7 +92,8 @@ export interface SerializedType {
  * @param enableTypeTree whether the file stores type trees
  * @param isRefType `true` for an `m_RefTypes` entry
  * @throws {CorruptError} when the entry runs past the end or holds a count or
- *   string offset that cannot be right
+ *   string offset that cannot be right, or its strings take far more bytes than
+ *   the buffer they share
  */
 export function readSerializedType(
   reader: BinaryReader,
@@ -263,19 +274,35 @@ function readTypeTreeBlob(
 
   const stringBuffer = reader.readBytes(stringBufferSize);
   const strings = new BinaryReader(stringBuffer, "little");
+  const limit = stringBufferSize * MAX_STRING_BYTES_PER_BUFFER_BYTE;
+  // Nodes share strings, so each offset is decoded once.
+  const decoded = new Map<number, string>();
+  let used = 0;
+  const resolve = (value: number): string => {
+    if ((value & COMMON_STRING_FLAG) !== 0) return commonString(value & 0x7fffffff);
+    let text = decoded.get(value);
+    if (text === undefined) {
+      text = readBlobString(strings, value);
+      used += strings.position - value;
+      if (used > limit) {
+        throw new CorruptError(
+          `type tree strings overlap: ${used} bytes of them in a ${stringBufferSize}-byte ` +
+            `buffer, expected at most ${limit}`,
+        );
+      }
+      decoded.set(value, text);
+    }
+    return text;
+  };
   for (const node of nodes) {
-    node.type = readBlobString(strings, node.typeStrOffset);
-    node.name = readBlobString(strings, node.nameStrOffset);
+    node.type = resolve(node.typeStrOffset);
+    node.name = resolve(node.nameStrOffset);
   }
   return { nodes, stringBuffer };
 }
 
-/**
- * Resolve a blob string reference: an offset into the file's own string
- * buffer, or - with the high bit set - into Unity's built-in common strings.
- */
+/** Read the string at an offset into the blob's own string buffer. */
 function readBlobString(strings: BinaryReader, value: number): string {
-  if ((value & COMMON_STRING_FLAG) !== 0) return commonString(value & 0x7fffffff);
   if (value > strings.length) {
     throw new CorruptError(
       `type tree string offset ${value} is past the end of the ${strings.length}-byte buffer`,
