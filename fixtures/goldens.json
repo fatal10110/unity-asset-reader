@@ -213985,7 +213985,7 @@
               "imageSize": 720,
               "imageSha256": "b1e382b5e78672d4127df5231e2c9a1999c8393232cef8d24dbf94274c8bd0ab",
               "rgbaSha256": "88be1a9e86d790e2e106b282bf661b8f5c7ebffc7383e1c6ec73268f367607f6",
-              "oracleNote": "BC6H: UnityPy decodes with Pillow, AssetStudio with its Texture2DDecoder; they turn the half floats into 8 bits differently, channels differ by at most 1. Verdict: AssetStudio - see #32"
+              "oracleNote": "BC6H: UnityPy decodes with Pillow, AssetStudio with its Texture2DDecoder; they turn the half floats into 8 bits differently, channels of this texture differ by at most 1. Verdict: AssetStudio - see #32. Not so for blocks with an endpoint at half its range, which this texture does not have: AssetStudio makes it the maximum, the verdict there is Pillow - see #490"
             },
             "6762633878724376406": {
               "name": "29_DXT5Crunched",

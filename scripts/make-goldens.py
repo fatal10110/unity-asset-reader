@@ -181,8 +181,10 @@ ORACLE_DISAGREES = {
     # on the #32 fixtures.
     24: (
         "BC6H: UnityPy decodes with Pillow, AssetStudio with its Texture2DDecoder; they "
-        "turn the half floats into 8 bits differently, channels differ by at most 1. "
-        "Verdict: AssetStudio - see #32"
+        "turn the half floats into 8 bits differently, channels of this texture differ by at "
+        "most 1. Verdict: AssetStudio - see #32. Not so for blocks with an endpoint at half "
+        "its range, which this texture does not have: AssetStudio makes it the maximum, "
+        "the verdict there is Pillow - see #490"
     ),
     26: (
         "BC4: UnityPy decodes with Pillow into grayscale (R = G = B), AssetStudio's "

@@ -58,7 +58,7 @@ unpack to the block data underneath, which you then pass to that format's decode
 | BC3 (DXT5) | `decode_bc3` | Colour always decodes in 4-colour mode, per S3TC ([#137](https://github.com/fatal10110/unity-asset-reader/issues/137)), so on c0 <= c1 blocks it differs from AssetStudio and K0lb3/texture2ddecoder |
 | BC4 | `decode_bc4` | One channel |
 | BC5 | `decode_bc5` | Two channels |
-| BC6H | `decode_bc6` | |
+| BC6H | `decode_bc6` | Unsigned. Endpoints widen by the format's rule ([#490](https://github.com/fatal10110/unity-asset-reader/issues/490)), so blocks with an endpoint at half its range or at its maximum can differ from AssetStudio and K0lb3/texture2ddecoder |
 | BC7 | `decode_bc7` | |
 | ETC1 | `decode_etc1` | |
 | ETC2 RGB | `decode_etc2` | |

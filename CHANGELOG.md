@@ -549,6 +549,8 @@ WASM.
   names both, at every mip level. It used to decode to a scrambled image.
 - **Damaged Crunch data throws a `CorruptError`** (#480), with `texture2ddecoder-wasm` 1.3.0 or
   later; it could reject with a `RuntimeError` and make later textures decode wrongly.
+- **Dark pixels of `BC6H` textures no longer turn white** (#490), with `texture2ddecoder-wasm` 1.3.0
+  or later. This differs from AssetStudio, which has the same defect.
 - **`disposeTexture()` releases the WASM decoder and its memory** (#475). It calls the decoder's
   `dispose()`, so this version needs `texture2ddecoder-wasm` 1.3.0 or later. Afterwards
   `decodeImage` and `images` load the decoder again, and the low-level functions need
@@ -1253,6 +1255,9 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
   refused before unpacking. If a damaged bit stream stops the unpacker, the module is dropped and
   the next call loads it again, in a browser with the options `initialize()` got. Valid data unpacks
   as before.
+- **BC6H endpoints fix** (#490). An endpoint at half its range decoded as the maximum, so dark
+  pixels could turn white, and the maximum itself came out slightly low. Other blocks decode as
+  before.
 - **`dispose()` releases the WASM module and its memory** (#416). The heap one large decode grew
   stayed for the page's lifetime. Calls made before it still finish; afterwards Node.js loads the
   module again at the next decode, and a browser needs `initialize()` again.
