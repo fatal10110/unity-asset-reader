@@ -13,7 +13,7 @@ export default function TextureViewer() {
 
     // Initialize with CDN (no setup required!)
     initialize({
-      wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.1/wasm",
+      wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/wasm",
     })
       .then(() => {
         console.log("Texture decoder initialized from CDN");

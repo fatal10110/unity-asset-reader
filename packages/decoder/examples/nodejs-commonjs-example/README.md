@@ -1,118 +1,60 @@
 # Pure Node.js CommonJS Example
 
 This example shows how to use `texture2ddecoder-wasm` from Node.js with CommonJS (`require`). It
-decodes BC1 and BC3 data, then an ETC2 file, and shows how to read and write files.
-
-## Features
-
-- Pure Node.js with CommonJS modules
-- No build tools required
-- Automatic WASM initialization
-- Examples of BC1, BC3 decoding
-- File I/O
+decodes a few blocks of BC1 and BC3 data, then a real texture: a 400x400 file in ETC2 format, which
+it saves as a PNG.
 
 ## Setup
 
-```bash
-# Install dependencies
-npm install
+You need Node.js 20.19+ or 22.12+.
 
-# Run the example
+```bash
+npm install
 npm start
 ```
 
-## What This Example Shows
-
-1. **Automatic Initialization**: In Node.js, the WASM module initializes automatically on first use
-2. **CommonJS Imports**: Using `require()` to import the library
-3. **Basic Decoding**: Decoding BC1 (DXT1) and BC3 (DXT5) textures
-4. **File Operations**: How to read texture files and save decoded output
+The last step writes `decoded-etc2.png`. Without the `sharp` package, which makes the PNG, it writes
+the raw pixels to `decoded-etc2.raw`.
 
 ## Usage
 
-The example includes three demonstrations:
+The code is in [`index.js`](index.js). The core of it:
 
-### 1. BC1 (DXT1) Decoding
 ```javascript
-const { decode_bc1 } = require('texture2ddecoder-wasm');
+const fs = require("node:fs");
+const { decode_bc1 } = require("texture2ddecoder-wasm");
 
 (async () => {
-  const bc1Data = new Uint8Array([...]);
-  const decoded = await decode_bc1(bc1Data, width, height);
+  const data = fs.readFileSync("texture.bin"); // the raw blocks, without a file header
+  const pixels = await decode_bc1(data, 512, 512);
+  if (!pixels) throw new Error("The data does not decode");
+  fs.writeFileSync("output.raw", pixels); // BGRA, 4 bytes per pixel
 })();
 ```
 
-### 2. BC3 (DXT5) Decoding
-```javascript
-const { decode_bc3 } = require('texture2ddecoder-wasm');
+CommonJS has no top-level `await`, so the calls are in an `async` function.
 
-(async () => {
-  const bc3Data = new Uint8Array([...]);
-  const decoded = await decode_bc3(bc3Data, width, height);
-})();
-```
-
-### 3. Working with Files
-```javascript
-const fs = require('fs');
-const { decode_bc1 } = require('texture2ddecoder-wasm');
-
-(async () => {
-  // Read texture file
-  const textureData = fs.readFileSync('texture.bin');
-  const decoded = await decode_bc1(textureData, width, height);
-
-  // Save raw BGRA output
-  fs.writeFileSync('output.raw', decoded);
-})();
-```
+There is nothing to initialize: in Node.js the first decode call loads the WASM files from the
+installed package.
 
 ## Integration with Image Libraries
 
-The decoded output is in BGRA format (4 bytes per pixel). You can use it with popular image libraries:
+The pixels are BGRA. Image libraries want RGBA, so swap red and blue first. For example with
+[sharp](https://www.npmjs.com/package/sharp), inside the same `async` function:
 
-### Using sharp
 ```javascript
-const sharp = require('sharp');
+const sharp = require("sharp");
 
-(async () => {
-  const rgba = Uint8Array.from(decoded); // copy; the decoder returns BGRA
-  for (let i = 0; i < rgba.length; i += 4) {
-    const b = rgba[i];
-    rgba[i] = rgba[i + 2];
-    rgba[i + 2] = b;
-  }
-  await sharp(rgba, {
-    raw: { width, height, channels: 4 }
-  })
-  .toFile('output.png');
-})();
+for (let i = 0; i < pixels.length; i += 4) {
+  const blue = pixels[i];
+  pixels[i] = pixels[i + 2];
+  pixels[i + 2] = blue;
+}
+await sharp(pixels, { raw: { width: 512, height: 512, channels: 4 } }).toFile("output.png");
 ```
-
-### Using jimp
-```javascript
-const Jimp = require('jimp');
-
-(async () => {
-  const rgba = Uint8Array.from(decoded); // copy; the decoder returns BGRA
-  for (let i = 0; i < rgba.length; i += 4) {
-    const b = rgba[i];
-    rgba[i] = rgba[i + 2];
-    rgba[i + 2] = b;
-  }
-  const image = new Jimp(width, height);
-  image.bitmap.data = Buffer.from(rgba);
-  await image.writeAsync('output.png');
-})();
-```
-
-## Requirements
-
-- Node.js 20.19+ or 22.12+
-- No native dependencies - pure WebAssembly!
 
 ## Next Steps
 
-- See the [ESM example](../nodejs-esm-example/) for modern ES6 modules
-- Check the [API documentation](../../README.md) for all available decoders
-- Explore browser examples for web usage
+- [ESM example](../nodejs-esm-example/): the same with `import`
+- [API reference](../../README.md#api-reference) and
+  [supported formats](../../README.md#supported-formats)

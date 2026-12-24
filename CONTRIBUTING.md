@@ -1,23 +1,17 @@
 # Contributing to unity-asset-reader
 
-Thank you for your interest in contributing to unity-asset-reader! This guide takes you from a
-fresh clone to an open pull request: setup, building, testing, the code style and how to report
-issues.
+This guide takes you from a fresh clone to an open pull request: setup, building, testing, the code
+style and how to report issues. The rules a review checks a change against (licensing, what each
+package may import, tests) are in
+[docs/unity-asset-reader-rules.md](docs/unity-asset-reader-rules.md); read them before you write
+code.
 
 ## Quick start
 
-The shortest path from clone to pull request:
-
-1. **Fork and clone** the repository, then fetch the C++ submodule (see
-   [Installation Steps](#installation-steps)).
-2. **Install** the dependencies from the repo root: `npm ci`.
-3. **Build and test everything:** `npm run verify`. It checks lint and format, builds every
-   package, runs the tests, the browser-safety check, the published types check and the no-C#
-   guard. It needs no Docker: without a built WASM, the decoder tests and the texture decode tests
-   are skipped.
-4. **Branch from `main`**, make your change and add tests for it
-   ([Making Changes](#making-changes)).
-5. **Run `npm run verify` again**, then push and open a pull request
+1. **Fork and clone** the repository.
+2. **Branch from `main`** and install the dependencies from the repo root.
+3. **Make your change**, with tests ([Making Changes](#making-changes)).
+4. **Run `npm run verify`**, then push and open a pull request
    ([Submitting Pull Requests](#submitting-pull-requests)).
 
 ```bash
@@ -25,10 +19,10 @@ npm ci
 npm run verify
 ```
 
-Docker is needed only to build the WASM (`npm run build:wasm`,
-[Building the Project](#building-the-project)). The decoder tests and the texture decode tests
-need that WASM; without it they are skipped. Build it when you change the decoder's C++ or its
-WASM bindings.
+`npm run verify` checks lint and format, builds every package, runs all tests, and runs three
+guards: no Node.js or DOM code in the browser packages, correct published types, and no C# in the
+repo. It needs no Docker. The decoder tests and the texture decode tests need the WebAssembly
+module, and are skipped until you [build it](#build-webassembly-module).
 
 ## Table of Contents
 
@@ -44,26 +38,24 @@ WASM bindings.
 
 ## Code of Conduct
 
-This project follows a code of conduct to ensure a welcoming environment for all contributors.
 Please be respectful and considerate in all interactions.
 
 ## Getting Started
 
-Before contributing, please:
+Before you start:
 
-1. Check the existing [issues](https://github.com/fatal10110/unity-asset-reader/issues) to see
-   if your concern has already been reported.
-2. Read through this contributing guide.
-3. Familiarize yourself with the [project structure](#project-structure).
+1. Check the existing [issues](https://github.com/fatal10110/unity-asset-reader/issues) to see if
+   your concern has already been reported.
+2. Look at the [project structure](#project-structure).
 
 ## Development Setup
 
 ### Prerequisites
 
-- **Node.js** 20.19.0 or later 20.x, or 22.12.0 or later. This is the `engines` range of the
-  reader packages and the decoder (`^20.19.0 || >=22.12.0`).
+- **Node.js** 20.19.0 or later 20.x, or 22.12.0 or later (every package's `engines`:
+  `^20.19.0 || >=22.12.0`).
+- **Git**.
 - **Docker**, only to build the WebAssembly module (`npm run build:wasm`).
-- **Git**, for version control.
 
 ### Installation Steps
 
@@ -74,37 +66,30 @@ git clone https://github.com/YOUR_USERNAME/unity-asset-reader.git
 cd unity-asset-reader
 ```
 
-2. **Initialize git submodules:**
-
-```bash
-git submodule update --init --recursive
-```
-
-This downloads the C++ texture decoder source files from the upstream repository into
-`packages/decoder/texture2ddecoder/`. Only the WASM build needs them.
-
-3. **Install dependencies** (one root lockfile, all workspaces):
+2. **Install dependencies** (one root lockfile, all workspaces):
 
 ```bash
 npm ci
 ```
 
-4. **Verify Docker is installed** (only if you will build the WASM):
+3. **Only to build the WebAssembly module:** install
+   [Docker](https://www.docker.com/get-started), and fetch the C++ texture decoder, a git submodule
+   in `packages/decoder/texture2ddecoder/`:
 
 ```bash
-docker --version
+git submodule update --init --recursive
 ```
-
-If Docker is not installed, download it from
-[https://www.docker.com/get-started](https://www.docker.com/get-started).
 
 ## Building the Project
 
-To build every package (TypeScript only, no Docker), run `npm run build` from the repo root.
-`npm run verify` runs it too.
+| Command, from the repo root | Builds |
+|---|---|
+| `npm run build` | The TypeScript of every package. No Docker. `npm run verify` runs it too. |
+| `npm run build -w <package name>` | One package, e.g. `-w unity-asset-reader-texture`. |
+| `npm run build:wasm` | The decoder's WebAssembly module. Needs Docker. |
+| `npm run build:rollup` | The decoder's TypeScript, into `packages/decoder/dist/`. |
 
-The commands below build the decoder package, `texture2ddecoder-wasm`. Its build has two steps:
-the WebAssembly module, then the TypeScript.
+`npm run build -w texture2ddecoder-wasm` is the exception: it builds the WebAssembly too.
 
 ### Build WebAssembly Module
 
@@ -112,74 +97,46 @@ the WebAssembly module, then the TypeScript.
 npm run build:wasm
 ```
 
-From the repo root this delegates to `packages/decoder` (npm workspaces). This command:
-
-- Compiles the C++ to WebAssembly with the Emscripten SDK, inside Docker. The image is pinned to
-  `emscripten/emsdk:4.0.7` (the toolchain of the published 1.2.2), so every build is the same.
-- Generates `packages/decoder/wasm/texture2ddecoder.js` and `.wasm`.
-- Needs no local Emscripten installation.
-
-### Build TypeScript
-
-```bash
-npm run build:rollup
-```
-
-This bundles the decoder's TypeScript sources into `packages/decoder/dist/`.
-
-### Build Everything
-
-Both decoder steps in one line:
-
-```bash
-npm run build:wasm && npm run build:rollup
-```
+Build it when you change the decoder's C++ or its WASM bindings, or to run the tests that need it.
+The command compiles the C++ inside Docker, with a pinned Emscripten image
+(`emscripten/emsdk:4.0.7`) so that every build is the same, and writes
+`packages/decoder/wasm/texture2ddecoder.js` and `.wasm`.
 
 ## Running Tests
 
-### Run All Tests
+| Command, from the repo root | Runs |
+|---|---|
+| `npm test` | Every package's tests, then those of the repo's own scripts |
+| `npm test -w <package name>` | One package's tests; a reader package is built first |
+| `npx tsx --test <file>` | One test file |
 
-```bash
-npm test
-```
-
-From the repo root this tests every reader package, then the decoder, then the `scripts/tests`.
-The decoder tests run only when its WASM is built (`packages/decoder/wasm/texture2ddecoder.wasm`
-exists); otherwise they are skipped with a message.
+Run `npm run build` once before you test a single package or file: the packages import each other's
+builds. The decoder tests are skipped, with a message, when its WASM is not built.
 
 ### Test Structure
 
-The decoder's tests are in `packages/decoder/tests/`. Among them:
-
-- `index.test.ts`: unit tests for the decoder functions.
-- `samples.test.ts`: integration tests with real texture samples.
-
-Each reader package has its tests in `packages/<package>/tests/`. The repo's own scripts are
-tested in `scripts/tests/`.
+- `packages/<package>/tests/`: each package's tests.
+- `scripts/tests/`: the tests of the repo's scripts, docs and packaging.
+- `fixtures/`: the Unity bundles the tests read, and the expected results (goldens). Those come from
+  other tools, never from this library's own output; see
+  [fixtures/BUILDING.md](fixtures/BUILDING.md).
 
 ### Adding New Tests
 
-When you add new functionality:
-
-1. Add tests for it in the matching test file.
-2. Use descriptive test names.
-3. Test both the success and the error cases.
-4. Make sure all tests pass before you submit.
-
-An example test:
+Tests use Node.js's own test runner (`node:test`) and `node:assert`, with no framework. Add them to
+the matching test file, with descriptive names, and cover both the success and the error cases:
 
 ```typescript
-describe('New Decoder', () => {
-  it('should decode valid data', async () => {
-    const data = Buffer.alloc(16);
-    const result = await decode_new_format(data, 4, 4);
-    assert.notStrictEqual(result, null);
-  });
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CorruptError, decompressLz4 } from "../src/index.js";
 
-  it('should handle invalid input gracefully', async () => {
-    const result = await decode_new_format(Buffer.alloc(0), 0, 0);
-    assert.strictEqual(result, null);
-  });
+test("decompressLz4 copies a block of literals", () => {
+  assert.deepEqual(decompressLz4(new Uint8Array([0x10, 0x41]), 1), new Uint8Array([0x41]));
+});
+
+test("decompressLz4 refuses a block that ends early", () => {
+  assert.throws(() => decompressLz4(new Uint8Array([0x20, 0x41]), 2), CorruptError);
 });
 ```
 
@@ -187,90 +144,54 @@ describe('New Decoder', () => {
 
 ### Branch Naming
 
-Use descriptive branch names:
+- `feature/<issue>-<slug>`: new features
+- `fix/<issue>-<slug>`: bug fixes
+- `docs/<issue>-<slug>`: documentation
 
-- `feature/add-new-decoder`: new features
-- `fix/memory-leak`: bug fixes
-- `docs/update-readme`: documentation updates
-- `refactor/optimize-bc7`: refactoring
-
-For work on an issue, the project rules add its number: `feature/<issue>-<slug>`,
-`fix/<issue>-<slug>`, `docs/<issue>-<slug>`
-([Git and PRs](docs/unity-asset-reader-rules.md#git-and-prs)).
+`<issue>` is the issue number, `<slug>` a few words: `fix/171-next-build`. Without an issue, leave
+the number out.
 
 ### Commit Messages
 
-Write clear, descriptive commit messages:
-
 ```
-Add BC8 decoder support
+fix: read split files with ten parts or more
 
-- Implement decode_bc8 function in TypeScript
-- Add C++ bindings for BC8 decoding
-- Include tests for BC8 format
-- Update README with BC8 documentation
+The parts were joined in name order, which puts .split10 before .split2.
+Sort them by their number instead.
 ```
 
-The format:
-
-- First line: a brief summary, 50 characters or less.
-- A blank line.
-- A detailed description, with bullet points if needed.
+- First line: what the commit does, in the imperative, 50 characters or less. A `feat:`, `fix:`,
+  `docs:`, `test:` or `chore:` prefix is optional.
+- A blank line, then why.
+- One logical change per commit.
 
 ## Submitting Pull Requests
 
-1. **Create a new branch** from `main`:
-
-```bash
-git checkout -b feature/your-feature-name
-```
-
-2. **Make your changes**, following the [coding standards](#coding-standards).
-
-3. **Test your changes:**
-
-```bash
-npm run build:wasm
-npm run build:rollup
-npm test
-```
-
-   Without Docker, `npm run verify` builds and tests everything else; the decoder tests and the
-   texture decode tests are skipped. That is enough for a change outside the decoder.
-
-4. **Commit your changes** with clear messages.
-
-5. **Push to your fork:**
-
-```bash
-git push origin feature/your-feature-name
-```
-
-6. **Open a Pull Request** on GitHub:
-   - Give it a clear title and description.
-   - Reference any related issues (for example "Fixes #123").
-   - Include screenshots if they help.
-   - List what changed and why.
+1. **Run `npm run verify`.** If you changed the decoder, build its WASM first
+   (`npm run build:wasm`), so that its tests are not skipped.
+2. **Push** your branch to your fork and **open a pull request** against `main`:
+   - Say what changed and why.
+   - Name the issue it closes (`Closes #123`).
+   - For an issue with acceptance criteria, say how each one is met. The full list is in the rules'
+     [Git and PRs](docs/unity-asset-reader-rules.md#git-and-prs).
 
 ### Pull Request Checklist
 
 Before you submit, make sure:
 
-- [ ] The code builds and the tests pass (`npm run verify`, which runs `npm test`)
+- [ ] `npm run verify` passes
 - [ ] The documentation is updated (README, JSDoc comments)
-- [ ] The commit messages are clear and descriptive
+- [ ] A change users will notice has an entry in [CHANGELOG.md](CHANGELOG.md)
+  ([Releases](#releases))
 - [ ] The branch is up to date with `main`
 
 ## Coding Standards
 
 ### TypeScript
 
-- Write all source code in **TypeScript**.
-- Follow the existing code style and formatting.
-- Use proper type annotations; avoid `any` when you can.
-- Add JSDoc comments to public functions.
-
-Example:
+- Write all source code in **TypeScript**, in strict mode.
+- `any` is a lint error; use a real type or `unknown`.
+- Give every export a JSDoc comment:
 
 ```typescript
 /**
@@ -281,10 +202,10 @@ Example:
  * @returns Decoded BGRA pixel data or null on failure
  */
 export async function decode_bc1(
-  data: Buffer,
+  data: Uint8Array | ArrayBuffer,
   width: number,
-  height: number
-): Promise<Buffer | null> {
+  height: number,
+): Promise<Uint8Array | null> {
   // Implementation
 }
 ```
@@ -319,9 +240,9 @@ success, so all of them can be required checks.
 
 | Status check | Runs when these change | What it does |
 |---|---|---|
-| `audit` | always | `npm audit --omit=dev`: no known vulnerability in the runtime dependencies (#398) |
+| `audit` | always | `npm audit --omit=dev`: no known vulnerability in the runtime dependencies |
 | `reader (node 20)`, `reader (node 22)` | `packages/{core,texture,node,mesh,audio,spine,shader,animation,cli}/**`, `fixtures/**`, `scripts/**`, `.github/**`, root config | `npm ci && npm run verify` (`check:lint`, build, test, `check:browser`, `check:types`, no-C# guard) |
-| `reader floor (node 20.19.0)`, `reader floor (node 22.12.0)` | same as `reader` | Tests the lowest versions of the reader packages' `engines` (#172): `npm ci && npm run verify`, then `node scripts/check-node-floor.mjs` (`import` and `require()` of `unity-asset-reader`, `unity-asset-reader-texture` and `unity-asset-reader-node`) |
+| `reader floor (node 20.19.0)`, `reader floor (node 22.12.0)` | same as `reader` | Tests the lowest versions of the packages' `engines`: `npm ci && npm run verify`, then `node scripts/check-node-floor.mjs` (`import` and `require()` of `unity-asset-reader`, `unity-asset-reader-texture` and `unity-asset-reader-node`) |
 | `decoder` | `packages/{decoder,core,texture,cli}/**`, `fixtures/**`, `examples/**`, the `docs/` demo, `scripts/check-node-floor.mjs`, `.github/**`, root config | Checks out the submodules, then `check:lint`, `build:wasm` (Docker), `build:rollup`, `npm test -w texture2ddecoder-wasm`, the texture package's and the CLI's tests with the WASM, and the Playwright tests (`npm run test:smoke`). Then `scripts/check-node-floor.mjs` with the WASM (`initTexture()` and decodes) on Node.js 20.19.0 and 22.12.0 |
 
 Run the reader job locally with `npm ci && npm run verify`.
@@ -329,6 +250,8 @@ Run the reader job locally with `npm ci && npm run verify`.
 `.github/workflows/audit.yml` audits every dependency, dev ones included, on Mondays and on demand.
 It fails on a high or critical finding (`npm audit --audit-level=high`); fix it with a dependency
 update.
+
+`.github/workflows/release.yml` publishes to npm; see [Releases](#releases).
 
 ## Releases
 
@@ -342,34 +265,27 @@ package. The release procedure is in [RELEASING.md](RELEASING.md).
 
 ### Bug Reports
 
-When you report a bug, please include:
+Please include:
 
-1. **Description**: a clear description of the issue.
-2. **Steps to Reproduce**: detailed steps that reproduce the bug.
-3. **Expected Behavior**: what you expected to happen.
-4. **Actual Behavior**: what actually happened.
-5. **Environment**:
-   - Node.js version
-   - Operating system
-   - Package version
-6. **Code Sample**: minimal code that reproduces the issue.
-7. **Error Messages**: any error messages or stack traces.
+1. What you did, with minimal code that reproduces the bug. For a file that does not read, the
+   Unity version that built it, if you know it. Do not attach files from a game you have no rights
+   to.
+2. What you expected, and what happened instead, with the error message and stack trace.
+3. The package versions, the Node.js or browser version, and the operating system.
 
 ### Feature Requests
 
-For a feature request, describe:
-
-1. **Use Case**: why the feature is needed.
-2. **Proposed Solution**: how you see it working.
-3. **Alternatives**: any alternative solutions you considered.
-4. **Additional Context**: anything else that is relevant.
+Describe why you need it, how you see it working, and any alternatives you considered.
 
 ## Project Structure
 
 ```
 ./                                # repo root: npm workspaces root (private)
 ├── package.json                  # workspaces: ["packages/*"]
-├── docs/                         # plan, rules, GitHub Pages
+├── docs/                         # plan, rules, the demo site (GitHub Pages)
+├── examples/                     # browser examples and their Playwright tests
+├── fixtures/                     # test bundles and their goldens
+├── scripts/                      # oracle, guard and release scripts, and their tests
 └── packages/
     ├── core/                     # unity-asset-reader
     ├── texture/                  # unity-asset-reader-texture
@@ -382,16 +298,13 @@ For a feature request, describe:
     ├── cli/                      # unity-asset-reader-cli (the command line tool)
     └── decoder/                  # texture2ddecoder-wasm
         ├── src/                  # TypeScript source (index.ts)
-        ├── tests/                # index.test.ts, samples.test.ts
-        ├── scripts/              # build-wasm.sh, copy-wasm.js
+        ├── tests/
+        ├── scripts/              # build-wasm.sh, patch-glue.mjs, copy-wasm.js
         ├── texture2ddecoder/     # Git submodule (C++ source)
         ├── wasm_bindings.cpp     # C++ to WASM bindings
         ├── wasm/                 # Generated WASM files
         └── dist/                 # Rollup output
 ```
-
-The repo root also holds `fixtures/` (test bundles and their goldens), `scripts/` (oracle, guard
-and release scripts, tested in `scripts/tests/`) and `examples/`.
 
 ## Additional Resources
 
@@ -402,12 +315,8 @@ and release scripts, tested in `scripts/tests/`) and `examples/`.
 
 ## Questions?
 
-If you have a question this guide does not cover:
-
-1. Check the existing
-   [GitHub Discussions](https://github.com/fatal10110/unity-asset-reader/discussions).
-2. Open a new discussion.
-3. Reach out to the maintainers.
+If this guide does not answer your question, open an
+[issue](https://github.com/fatal10110/unity-asset-reader/issues).
 
 ## License
 
@@ -422,6 +331,4 @@ The reader packages are hand-ported from AssetStudio and UnityPy (MIT).
   it lands in, a stanza in the root `NOTICE`, and the one-line attribution at the top of each
   ported file (rule R3 in [docs/unity-asset-reader-rules.md](docs/unity-asset-reader-rules.md)).
 
----
-
-Thank you for contributing to unity-asset-reader!
+Thank you for contributing!

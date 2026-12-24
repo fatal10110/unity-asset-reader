@@ -1,62 +1,38 @@
 # texture2ddecoder-wasm Examples
 
-Working setups for decoding textures with `texture2ddecoder-wasm`: plain Node.js, a no-build
-browser page, and several bundlers and frameworks. Pick the one closest to your project, copy it
-and adapt it.
+Working setups for decoding textures with `texture2ddecoder-wasm`. Pick the one closest to your
+project, copy it and adapt it.
 
-## Available Examples
+| Example | What it shows |
+| --- | --- |
+| [nodejs-esm-example/](nodejs-esm-example/) | Node.js with `import`: BC1, BC3, ETC2 and ASTC, and a texture file |
+| [nodejs-commonjs-example/](nodejs-commonjs-example/) | Node.js with `require()`: BC1 and BC3, and a texture file |
+| [cdn-example.html](cdn-example.html) | One HTML page that loads everything from a CDN, with no install and no build |
+| [vite-cdn-example/](vite-cdn-example/) | The same page as a Vite project |
+| [vite-react-example/](vite-react-example/) | A React component, and its Vite config |
+| [nextjs-example/](nextjs-example/) | A Next.js client component (App Router) |
 
-### Node.js Examples
+For other bundlers and frameworks, see the [Bundler Guide](../BUNDLER_GUIDE.md).
 
-#### Pure Node.js (CommonJS)
-
-- **Directory:** `nodejs-commonjs-example/`
-- **Files:**
-  - `index.js` - Pure Node.js example using `require()`
-  - `package.json` - CommonJS configuration
-- **Good for:** traditional Node.js projects, backend services
-
-**Try it:**
+## Run the Node.js examples
 
 ```bash
-cd examples/nodejs-commonjs-example
+cd examples/nodejs-esm-example   # or examples/nodejs-commonjs-example
 npm install
 npm start
 ```
 
-It initializes the WASM automatically and shows BC1/BC3 decoding with file I/O.
-
-#### Node.js ESM
-
-- **Directory:** `nodejs-esm-example/`
-- **Files:**
-  - `index.mjs` - Modern Node.js example using `import/export`
-  - `package.json` - ESM configuration with `"type": "module"`
-- **Good for:** modern Node.js projects, TypeScript projects
-
-**Try it:**
+## Run the CDN page
 
 ```bash
-cd examples/nodejs-esm-example
-npm install
-npm start
+cd examples
+python3 -m http.server 8000
 ```
 
-It shows BC1, BC3, ETC2 and ASTC decoding with ES module syntax.
+Then open <http://localhost:8000/cdn-example.html>. Other ways to serve it are in the
+[CDN example README](cdn-example-README.md).
 
-### Browser Examples
-
-#### Vite + CDN (Recommended)
-
-- **Directory:** `vite-cdn-example/`
-- **Files:**
-  - `index.html` - Main HTML file
-  - `src/main.js` - Application logic with CDN imports
-  - `vite.config.js` - Vite configuration
-  - `public/compressed_etc2_rgba_400x400.bin` - Real ETC2 RGBA texture (400x400)
-- **Good for:** modern development with fast hot reload (HMR) and the CDN
-
-**Try it:**
+## Run the Vite example
 
 ```bash
 cd examples/vite-cdn-example
@@ -64,136 +40,45 @@ npm install
 npm run dev
 ```
 
-It shows the Vite dev server, CDN loading, decoding a real texture onto a canvas, and a
-production build.
+## Use the React and Next.js files
 
-#### CDN Usage (No Build Required!)
-
-- **File:** `cdn-example.html`
-- **Zero setup:** no `npm install`
-- **Good for:** quick prototypes, minimal setup
-
-**Try it:**
-
-```bash
-# Serve with HTTP server (required for file loading)
-cd examples
-python -m http.server 8000
-
-# Then visit: http://localhost:8000/cdn-example.html
-```
-
-**Important:** Serve it over HTTP, not `file://`. Otherwise the browser blocks loading the
-texture file (CORS error).
-
-It loads the library from the jsDelivr CDN, with no installation or build tools.
-
-#### Vite + React
-
-- **Directory:** `vite-react-example/`
-- **Files:**
-  - `vite.config.js` - Simple Vite configuration
-  - `src/App.jsx` - React component example using CDN
-
-**Setup:**
-
-```bash
-npm install vite @vitejs/plugin-react
-npm install texture2ddecoder-wasm
-```
-
-**Note:** This example uses the CDN, so you do not need to copy WASM files.
-
-#### Next.js (App Router)
-
-- **Directory:** `nextjs-example/`
-- **Files:**
-  - `next.config.js` - Next.js configuration
-  - `app/texture-viewer/page.tsx` - Client component example using CDN
-
-**Setup:**
+These two are files for an existing project, not complete projects. Install the package in yours,
+and copy the component into it:
 
 ```bash
 npm install texture2ddecoder-wasm
 ```
 
-**Note:** This example uses the CDN, so you do not need to copy WASM files.
+## Where the WASM files come from
 
-## Usage Instructions
+In a browser the examples load the WASM files from a CDN, so there is nothing to copy:
 
-### CDN Approach (Recommended for Development)
+```typescript
+import { initialize } from "texture2ddecoder-wasm";
 
-All examples use the CDN by default, so you do not need to copy any WASM files.
+await initialize({
+  wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/wasm",
+});
+```
 
-1. **Install the package** via npm
+In production, serve them from your own site instead. The page then does not depend on another
+server:
 
-   ```bash
-   npm install texture2ddecoder-wasm
-   ```
+```bash
+npx texture2ddecoder-copy-wasm public/wasm
+```
 
-2. **Initialize with CDN:**
-
-   ```typescript
-   import { initialize } from "texture2ddecoder-wasm";
-
-   await initialize({
-     wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/wasm",
-   });
-   ```
-
-3. **Use decode functions** after initialization
-
-### Local Files Approach (For Production)
-
-If you prefer to serve WASM files locally:
-
-1. **Install the package** via npm
-2. **Copy WASM files** to your public directory:
-   ```bash
-   npx texture2ddecoder-copy-wasm public/wasm
-   ```
-3. **Initialize with local path:**
-
-   ```typescript
-   import { initialize } from "texture2ddecoder-wasm";
-
-   await initialize({ wasmPath: "/wasm" });
-   ```
-
-## General Pattern
-
-**CDN benefits:**
-
-- No file copying
-- Fastest setup
-- Cached globally by the CDN
-- Good for development and prototyping
-
-**Local files benefits:**
-
-- Faster loading (same domain)
-- Works offline
-- No external dependencies
-- Better for production
+```typescript
+await initialize({ wasmPath: "/wasm" });
+```
 
 ## Additional Resources
 
-- [Complete Bundler Guide](../BUNDLER_GUIDE.md) - Comprehensive setup for all bundlers
-- [Main README](../README.md) - API documentation and usage guide
+- [Bundler Guide](../BUNDLER_GUIDE.md): the setup for each bundler
+- [Main README](../README.md): formats and API
 - [npm package](https://www.npmjs.com/package/texture2ddecoder-wasm)
 
 ## Contributing Examples
 
-Have a working configuration for another bundler? Send a PR.
-
-Examples we would like to have:
-
-- Webpack 5
-- Create React App
-- SvelteKit
-- Angular
-- Remix
-- Astro
-- Nuxt 3
-- Deno
-- Bun
+Have a working project for another setup, such as webpack 5, SvelteKit, Angular, Remix, Astro,
+Nuxt 3, Deno or Bun? Send a PR.

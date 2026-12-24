@@ -175,7 +175,7 @@ declare const fetch: OpenOptions["fetch"];
  * @example
  * const env = await open("https://cdn.example.com/ui.bundle");
  * const env2 = await open([fileInput.files[0], "/assets/sharedassets0.assets.resS"]);
- * const env3 = await open(url, { fetch: (input) => fetch(input, { headers }) });
+ * const env3 = await open(url, { fetch: (input) => fetch(input as string | Request, { headers }) });
  * const env4 = await open(url, { signal: AbortSignal.timeout(30_000), onProgress: console.log });
  *
  * @param sources one source or several (see {@link OpenSource})

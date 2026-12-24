@@ -19,7 +19,8 @@ encoded sounds ("samples"). This package reads the bank and writes:
 npm install unity-asset-reader unity-asset-reader-audio
 ```
 
-`unity-asset-reader` is a peer dependency, so your app has exactly one copy of the parser.
+`unity-asset-reader` is a peer dependency, so your app has exactly one copy of the parser. This
+package needs version `^2` of it.
 
 ## Usage
 
@@ -33,9 +34,9 @@ for (const clip of env.assets("AudioClip")) {
 }
 ```
 
-In a browser, `new Blob([wav], { type: "audio/wav" })` plays in an `<audio>` element. In Node.js,
-write it to a file. `readFsb5()` gives the bank's codec and samples (rate, channels, frame count,
-bytes) without converting anything.
+`fsb5ToWav()` throws `UnsupportedError` for a clip compressed with Vorbis, Unity's default
+compression format. [Check the codec](#check-the-codec-before-converting) first, and use
+[`fsb5ToOgg()`](#vorbis-to-ogg) for those.
 
 ## Common tasks
 
@@ -54,12 +55,15 @@ new Audio(url).play();
 ```js
 import { writeFileSync } from "node:fs";
 
-writeFileSync(`${clip.name}.wav`, fsb5ToWav(clip.data.audioData));
+// The name comes from the game's file: replace what a file name cannot hold.
+const name = clip.name.replace(/[\\/:*?"<>|]/g, "_");
+writeFileSync(`${name}.wav`, fsb5ToWav(clip.data.audioData));
 ```
 
 ### Check the codec before converting
 
-`readFsb5()` parses the bank without decoding it. Use it to see which function to call.
+`readFsb5()` gives the bank's codec and samples (rate, channels, frame count, bytes) without
+converting anything. Use it to see which function to call.
 
 ```js
 import { Fsb5Codec, readFsb5 } from "unity-asset-reader-audio";
@@ -68,7 +72,7 @@ const bank = readFsb5(clip.data.audioData);
 const [sample] = bank.samples;
 console.log(bank.codec, sample.frequency, sample.channels, sample.sampleCount);
 if (bank.codec === Fsb5Codec.VORBIS) {
-  // fsb5ToOgg() converts it, given its setup header: see "Vorbis to Ogg"
+  // fsb5ToOgg() converts it, when you supply its setup header: see "Vorbis to Ogg"
 }
 ```
 
@@ -153,25 +157,23 @@ Vorbis converts to Ogg with `fsb5ToOgg()` (see [Vorbis to Ogg](#vorbis-to-ogg)).
 | Export | What |
 |---|---|
 | `fsb5ToWav(bytes)` | The first sample of an FSB5 bank (an `AudioClip`'s `audioData`) as a WAV file, a new `Uint8Array`. |
-| `fsb5ToOgg(bytes, headers)` | The first sample of an FSB5 Vorbis bank as an Ogg Vorbis file, a new `Uint8Array`; `headers` maps each setup header CRC-32 to a `VorbisSetupHeader`. |
+| `fsb5ToOgg(bytes, headers?)` | The first sample of an FSB5 Vorbis bank as an Ogg Vorbis file, a new `Uint8Array`; `headers` maps each setup header CRC-32 to a `VorbisSetupHeader`. |
 | `VorbisSetupHeader` | `{ headerBytes, seekBit }`: one setup header the caller supplies to `fsb5ToOgg()`. |
-| `readFsb5(bytes)` | Parse an FSB5 bank: `{ version, codec, samples }`. Sample bytes are views into `bytes`. |
+| `readFsb5(bytes)` | Parses an FSB5 bank: `{ version, codec, samples }`. Sample bytes are views into `bytes`. |
 | `Fsb5` | What `readFsb5()` returns. |
 | `Fsb5Sample` | One sample: `frequency`, `channels`, `sampleCount` (frames), `data`, and `name`, `dspCoefficients` and `vorbisCrc` when the bank has them. |
 | `Fsb5Codec` | The codec numbers (`Fsb5Codec.PCM16`, `Fsb5Codec.VORBIS`, ...), and their type. |
 
-Full JSDoc is in the bundled `index.d.ts`.
+Full JSDoc is in the package's type declarations, so your editor shows it on hover.
 
 ## Not supported
 
 Each of these throws `UnsupportedError`, naming what it found:
 
-- In `fsb5ToWav()`: Vorbis (`fsb5ToOgg()` converts it).
-- In both functions, every other codec: MPEG, ATRAC9, XMA, VAG, HEVAG, Opus, CELT, XWMA, `PCM24`,
-  `PCMFLOAT`.
-- In `fsb5ToOgg()`: a Vorbis sample whose setup header the caller did not supply, or with no
-  `VORBISDATA` chunk.
-- GCADPCM of more than one channel.
+- In both functions: MPEG, ATRAC9, XMA, VAG, HEVAG, Opus, CELT, XWMA, `PCM24` and `PCMFLOAT`.
+- In `fsb5ToWav()`: Vorbis (`fsb5ToOgg()` converts it), and GCADPCM of more than one channel.
+- In `fsb5ToOgg()`: every codec but Vorbis, and a Vorbis sample whose setup header you did not
+  supply, or with no `VORBISDATA` chunk (which holds the header's CRC).
 - An FSB5 header version above 1.
 - A frequency id above 10 with no frequency chunk.
 - Sound that is not an FSB5 bank. An `AudioClip` from before Unity 5.0 holds its file (Ogg,
@@ -183,7 +185,7 @@ Each of these throws `UnsupportedError`, naming what it found:
 - `CorruptError`, with a message naming the offset, the sizes or the CRC, when:
   - the bank is truncated, or a sample header or chunk does not fit;
   - a sample's data is shorter than its frame count needs;
-  - the bank has no sample;
+  - the bank has no sample, or its sample has no channels;
   - a GCADPCM sample has no coefficients, or a predictor above 7;
   - a Vorbis packet runs past the sample, or names a mode its setup header lacks;
   - a supplied setup header is not one (no type 5 and `"vorbis"`, or no mode list at `seekBit`).
@@ -208,7 +210,7 @@ WAV output is compared with AssetStudio's WAV, byte for byte:
 
 Vorbis to Ogg is tested locally only, since the setup header table cannot be in the repository or
 CI. The Vorbis clip of the 2019.4.41f2, 2020.3.30f1 and 6000.3.25f1 bundles decodes (ffmpeg, with
-CRC checks) to its exact frame count, within 2 LSB of AssetStudio's WAV.
+CRC checks) to its exact frame count, every 16-bit value within 2 of AssetStudio's WAV.
 
 ## Requirements
 

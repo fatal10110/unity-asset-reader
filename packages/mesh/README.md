@@ -17,7 +17,7 @@ npm install unity-asset-reader unity-asset-reader-mesh
 ```
 
 `unity-asset-reader` is a peer dependency, so your app has exactly one copy of the parser. This
-package needs `^2.1.0`; 2.0.0 of this package goes with core `^2`, 1.x with core `^1.3.0`.
+package needs version `^2.1.0` of it.
 
 ## Quick start
 
@@ -27,16 +27,16 @@ import { meshToGltf, meshToObj } from "unity-asset-reader-mesh";
 
 const env = load(bytes);
 for (const asset of env.assets("Mesh")) {
-  const mesh = asset.reader.read(); // MeshData, as obj.read() decodes it
-  // The file AssetStudio writes is this text in UTF-8.
+  const mesh = asset.reader.read(); // the decoded mesh, a MeshData
+  // An .obj file's bytes: the text in UTF-8.
   const obj = new TextEncoder().encode(meshToObj(mesh));
   // A .glb file's bytes.
   const glb = meshToGltf(mesh);
 }
 ```
 
-Both functions take what `obj.read()` gives for a `Mesh` (`MeshData`, with Unity's field
-names), not `asset.data`.
+Both functions take what `asset.reader.read()` returns for a `Mesh` (a `MeshData`, with Unity's own
+field names), not `asset.data`.
 
 ## Common tasks
 
@@ -52,17 +52,23 @@ import { meshToGltf, meshToObj } from "unity-asset-reader-mesh";
 const env = load({ name: "models.bundle", data: readFileSync("models.bundle") });
 for (const asset of env.assets("Mesh")) {
   const mesh = asset.reader.read();
-  writeFileSync(`${asset.name}-${asset.pathId}.obj`, meshToObj(mesh)); // written as UTF-8
-  writeFileSync(`${asset.name}-${asset.pathId}.glb`, meshToGltf(mesh));
+  // The name comes from the game's file: replace what a file name cannot hold.
+  const file = `${asset.name.replace(/[\\/:*?"<>|]/g, "_")}-${asset.pathId}`;
+  writeFileSync(`${file}.obj`, meshToObj(mesh)); // written as UTF-8
+  writeFileSync(`${file}.glb`, meshToGltf(mesh));
 }
 ```
 
 ### Export a mesh with its textures
 
-`meshToGltf()` takes the base color texture of each submesh as the bytes of a PNG file. Decode and
-encode them with
-[`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md),
-which this package does not depend on. A renderer's `m_Materials` are in submesh order:
+A submesh is a part of a mesh that is drawn with a material of its own. `meshToGltf()` takes the
+base color texture of each submesh as the bytes of a PNG file. To decode Unity's textures and encode
+them as PNG, install
+[`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md)
+too.
+
+A mesh does not know its materials. The renderer that draws it does: its `m_Materials` lists them in
+submesh order.
 
 ```js
 import { ClassID, load, resolveOrThrow } from "unity-asset-reader";
@@ -102,7 +108,7 @@ for (const object of env.objects) {
 | | OBJ (`meshToObj`) | glTF (`meshToGltf`) |
 |---|---|---|
 | Output | Text (`string`) | Binary `.glb` (`Uint8Array`) |
-| Matches AssetStudio | Yes, byte for byte | No upstream: AssetStudio exports models as FBX |
+| Matches AssetStudio | Yes, byte for byte | AssetStudio writes no glTF: it exports models as FBX |
 | Positions, UV channel 0, normals | Yes | Yes |
 | Tangents, vertex colours | No | Yes, when valid for glTF |
 | UV channels past the first | No | With `allUvChannels: true` |
@@ -121,7 +127,7 @@ for the details.
 | `MeshToGltfOptions` | `{ materials?, allUvChannels? }`: the material of each submesh, and whether to write the UV channels past the first ([details](#materials-and-uv-channels)). |
 | `MeshMaterial` | One material: `{ name?, baseColorTexture? }`, the texture as the bytes of a PNG file. |
 
-Full JSDoc is in the bundled `index.d.ts`.
+Full JSDoc is in the package's type declarations, so your editor shows it on hover.
 
 ## What the OBJ holds
 
@@ -131,7 +137,8 @@ It is written as AssetStudio's `ExportMesh` writes it:
 - One `vt` line per vertex, from UV channel 0, when the mesh has one.
 - One `vn` line per vertex (the normal, x negated) when the mesh has normals.
 - Per submesh, `g <name>_<i>` and its triangles as `f a/a/a b/b/b c/c/c`: 1-based, with the
-  winding reversed. `obj.read()` has already turned strips and quads into triangles.
+  winding (the order of a triangle's corners) reversed. Triangle strips and quads are written as
+  triangles.
 - Lines end with `\r\n`.
 
 Floats are written as .NET writes a `float` under the en-US culture:
@@ -145,18 +152,14 @@ Every `NaN` in the text becomes `0`, as AssetStudio replaces it (the mesh name i
 
 ## What the glTF holds
 
-AssetStudio exports models as FBX, not glTF, so `meshToGltf()` follows no upstream. Its geometry
-is the OBJ's. The file is written with `unity-asset-reader`'s `GltfWriter`.
-
 - One `.glb` file (glTF 2.0, binary): one scene, one node and one mesh, each named after the
   `Mesh`. Its data is in the file's own binary chunk.
-- One triangle primitive per submesh, all sharing the vertices. A submesh without triangles has
-  no primitive.
+- One triangle primitive (glTF's name for a part of a mesh) per submesh, all sharing the vertices. A
+  submesh without triangles has no primitive.
 - `POSITION`, and when the mesh has them `NORMAL`, `TANGENT`, `TEXCOORD_0` (UV channel 0) and
   `COLOR_0` (RGB or RGBA). All are floats.
 - Indices are 16-bit when the `Mesh`'s are, else 32-bit. A 16-bit mesh that uses index 65535
-  (glTF's primitive restart value) or above is written 32-bit. A submesh's `baseVertex` can
-  lead to that.
+  or above, which glTF does not allow in 16 bits, is written 32-bit.
 
 ### Materials and UV channels
 
@@ -215,9 +218,10 @@ valid, so it opens in any glTF viewer. Normals are never renormalised.
 - `CorruptError` when a submesh's indices are not whole triangles, or one is past the vertex
   count.
 
-Before either function runs, `obj.read()` throws whatever it throws for the mesh. To export a mesh
-with a submesh of lines or points, read it with core's `decodeMesh(obj, { onError: "skip" })`: the
-OBJ then has an empty group for that submesh, and the glTF no primitive.
+Reading the mesh can throw too, before either function runs. `asset.reader.read()` throws for a mesh
+with a submesh of lines or points. To export the rest of such a mesh, read it with
+`decodeMesh(asset.reader, { onError: "skip" })` of `unity-asset-reader`. The OBJ then has an empty
+group for that submesh, and the glTF has no primitive for it.
 
 ## Limitations
 
@@ -225,15 +229,15 @@ OBJ then has an empty group for that submesh, and the glTF no primitive.
   AssetStudio's OBJ has none of them.
 - **glTF:** no bones or blend shapes. Of a material, only the base color texture and the name: no
   colors, normal maps, transparency, tiling or offset.
-- `GltfWriter` can build nodes, skins, morph targets and animations too, but this package
-  writes none of those yet.
+- To export a character with its bones, blend shapes and animations, use
+  [`unity-asset-reader-animation`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/animation/README.md).
 
 ## How it is tested
 
 - **OBJ:** the output is tested against AssetStudio's own OBJ files, from meshes built by Unity
   2019.4, 2020.3 and 6000.3. Among them is a skinned mesh with blend shapes, tangents, colours
   and two UV channels.
-- **glTF:** nothing upstream writes glTF, so the tests check the file with the Khronos glTF
+- **glTF:** AssetStudio writes no glTF, so the tests check the file with the Khronos glTF
   validator, and compare its geometry with `meshToObj()`'s. The textures in those tests are made
   by the tests: no fixture holds a mesh together with its material's texture.
 

@@ -15,23 +15,23 @@ const LOCAL = new URL(import.meta.url).searchParams.has("local");
 const CDN = LOCAL ? `${self.location.origin}/npm` : "https://cdn.jsdelivr.net/npm";
 
 /**
- * The versions to import. The published major lines, `@1`; but jsDelivr's
+ * The versions to import. The published major lines, `@2`; but jsDelivr's
  * `/+esm` build of the texture package imports core and the decoder at one
- * exact version each (`unity-asset-reader@1.0.1/+esm`). Importing core as
- * `@1` would load a second copy of it, so the exact versions are read from
+ * exact version each (`unity-asset-reader@2.0.0/+esm`). Importing core as
+ * `@2` would load a second copy of it, so the exact versions are read from
  * the headers jsDelivr sends with the texture build: `x-jsd-version`, and a
  * `link: </npm/<name>@<version>/+esm>; rel="modulepreload"` per import. The
  * WASM comes from that same decoder release, whose JS glue the texture
- * package runs. Without those headers `@1` stays.
+ * package runs. Without those headers the major lines stay.
  */
 async function resolveVersions() {
   const versions = {
-    "unity-asset-reader": "1",
-    "unity-asset-reader-texture": "1",
+    "unity-asset-reader": "2",
+    "unity-asset-reader-texture": "2",
     "texture2ddecoder-wasm": "1",
   };
   try {
-    const response = await fetch(`${CDN}/unity-asset-reader-texture@1/+esm`, { method: "HEAD" });
+    const response = await fetch(`${CDN}/unity-asset-reader-texture@2/+esm`, { method: "HEAD" });
     const own = response.headers.get("x-jsd-version");
     if (own) versions["unity-asset-reader-texture"] = own;
     const link = response.headers.get("link") ?? "";
@@ -39,7 +39,7 @@ async function resolveVersions() {
       if (name in versions) versions[name] = version;
     }
   } catch {
-    // Offline or blocked: the `@1` imports below report the real error.
+    // Offline or blocked: the `@2` imports below report the real error.
   }
   return versions;
 }

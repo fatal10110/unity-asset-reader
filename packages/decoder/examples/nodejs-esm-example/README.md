@@ -1,143 +1,58 @@
 # Node.js ESM Example
 
-This example shows how to use `texture2ddecoder-wasm` from Node.js with ES modules
-(`import`/`export`). It decodes BC1, BC3, ETC2 and ASTC data and shows how to read and write files.
-
-## Features
-
-- Modern ES6 modules (ESM)
-- No build tools required
-- Automatic WASM initialization
-- Examples of BC1, BC3, ETC2, and ASTC decoding
-- File I/O with async/await
+This example shows how to use `texture2ddecoder-wasm` from Node.js with ES modules (`import`). It
+decodes a few blocks of BC1, BC3, ETC2 and ASTC data, then a real texture: a 400x400 file in ETC2
+format, which it saves as a PNG.
 
 ## Setup
 
-```bash
-# Install dependencies
-npm install
+You need Node.js 20.19+ or 22.12+.
 
-# Run the example
+```bash
+npm install
 npm start
 ```
 
-## What This Example Shows
-
-1. **Automatic Initialization**: In Node.js, the WASM module initializes automatically on first use
-2. **ES6 Imports**: Using `import` to import the library
-3. **Multiple Decoders**: Demonstrates BC1, BC3, ETC2, and ASTC texture decoding
-4. **File Operations**: How to read texture files and save decoded output using modern Node.js APIs
+The last step writes `decoded-etc2.png`. Without the `sharp` package, which makes the PNG, it writes
+the raw pixels to `decoded-etc2.raw`.
 
 ## Usage
 
-The example includes five demonstrations:
+The code is in [`index.mjs`](index.mjs). The core of it:
 
-### 1. BC1 (DXT1) Decoding
 ```javascript
-import { decode_bc1 } from 'texture2ddecoder-wasm';
+import fs from "node:fs";
+import { decode_bc1 } from "texture2ddecoder-wasm";
 
-const bc1Data = new Uint8Array([...]);
-const decoded = await decode_bc1(bc1Data, width, height);
+const data = fs.readFileSync("texture.bin"); // the raw blocks, without a file header
+const pixels = await decode_bc1(data, 512, 512);
+if (!pixels) throw new Error("The data does not decode");
+fs.writeFileSync("output.raw", pixels); // BGRA, 4 bytes per pixel
 ```
 
-### 2. BC3 (DXT5) Decoding
-```javascript
-import { decode_bc3 } from 'texture2ddecoder-wasm';
+The file needs the `.mjs` extension, or `"type": "module"` in `package.json`.
 
-const bc3Data = new Uint8Array([...]);
-const decoded = await decode_bc3(bc3Data, width, height);
-```
-
-### 3. ETC2 Decoding
-```javascript
-import { decode_etc2 } from 'texture2ddecoder-wasm';
-
-const etc2Data = new Uint8Array([...]);
-const decoded = await decode_etc2(etc2Data, width, height);
-```
-
-### 4. ASTC Decoding
-```javascript
-import { decode_astc } from 'texture2ddecoder-wasm';
-
-const astcData = new Uint8Array([...]);
-const decoded = await decode_astc(astcData, width, height, blockWidth, blockHeight);
-```
-
-### 5. Working with Files
-```javascript
-import fs from 'fs';
-import { decode_bc1 } from 'texture2ddecoder-wasm';
-
-// Read texture file
-const textureData = fs.readFileSync('texture.bin');
-const decoded = await decode_bc1(textureData, width, height);
-
-// Save raw BGRA output
-fs.writeFileSync('output.raw', decoded);
-```
+There is nothing to initialize: in Node.js the first decode call loads the WASM files from the
+installed package.
 
 ## Integration with Image Libraries
 
-The decoded output is in BGRA format (4 bytes per pixel). You can use it with popular image libraries:
+The pixels are BGRA. Image libraries want RGBA, so swap red and blue first. For example with
+[sharp](https://www.npmjs.com/package/sharp):
 
-### Using sharp (ESM)
 ```javascript
-import sharp from 'sharp';
+import sharp from "sharp";
 
-const rgba = Uint8Array.from(decoded); // copy; the decoder returns BGRA
-for (let i = 0; i < rgba.length; i += 4) {
-  const b = rgba[i];
-  rgba[i] = rgba[i + 2];
-  rgba[i + 2] = b;
+for (let i = 0; i < pixels.length; i += 4) {
+  const blue = pixels[i];
+  pixels[i] = pixels[i + 2];
+  pixels[i + 2] = blue;
 }
-await sharp(rgba, {
-  raw: { width, height, channels: 4 }
-})
-.toFile('output.png');
+await sharp(pixels, { raw: { width: 512, height: 512, channels: 4 } }).toFile("output.png");
 ```
-
-### Using jimp (ESM)
-```javascript
-import Jimp from 'jimp';
-
-const rgba = Uint8Array.from(decoded); // copy; the decoder returns BGRA
-for (let i = 0; i < rgba.length; i += 4) {
-  const b = rgba[i];
-  rgba[i] = rgba[i + 2];
-  rgba[i + 2] = b;
-}
-const image = new Jimp(width, height);
-image.bitmap.data = Buffer.from(rgba);
-await image.writeAsync('output.png');
-```
-
-## Supported Formats
-
-The library decodes these texture compression formats:
-
-- **BC1-7** (DXT1, DXT5, etc.) - DirectX texture compression
-- **ETC1/2** - Ericsson Texture Compression
-- **PVRTC** - PowerVR Texture Compression
-- **ASTC** - Adaptive Scalable Texture Compression
-- **ATC** - AMD Texture Compression
-- **EAC** - Ericsson Alpha Compression
-- **Crunch** - Crunch and Unity Crunch compression
-
-## Requirements
-
-- Node.js 20.19+ or 22.12+ with ES6 module support
-- No native dependencies - pure WebAssembly!
-
-## Key Differences from CommonJS
-
-1. **File Extension**: Uses `.mjs` extension (or `.js` with `"type": "module"` in package.json)
-2. **Import Syntax**: Uses `import` instead of `require()`
-3. **Top-Level Await**: Can use `await` at the top level
-4. **Module Type**: `package.json` specifies `"type": "module"`
 
 ## Next Steps
 
-- See the [CommonJS example](../nodejs-commonjs-example/) for traditional Node.js usage
-- Check the [API documentation](../../README.md) for all available decoders
-- Explore browser examples for web usage
+- [CommonJS example](../nodejs-commonjs-example/): the same with `require()`
+- [API reference](../../README.md#api-reference) and
+  [supported formats](../../README.md#supported-formats)

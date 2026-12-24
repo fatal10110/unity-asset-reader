@@ -1,19 +1,19 @@
 # unity-asset-reader
 
-Read Unity AssetBundles and SerializedFiles in JavaScript. A SerializedFile is the file that
-holds Unity's objects: a node inside a bundle, or a player build's `.assets` file. Give this
-package the bytes, and it unpacks the container, lists every object inside and reads each one
-into plain JavaScript data.
+Read Unity AssetBundles in JavaScript. An AssetBundle is a file that packs assets of a Unity game:
+textures, sounds, meshes, text, script data. Give this package the bytes, and it unpacks the file,
+lists every object inside and reads each one into plain JavaScript data.
 
 It is browser-first and runs the same way in browsers, Web Workers and Node.js. It opens these
-containers: UnityFS, UnityWeb, UnityRaw, `UnityWebData` and gzip.
+containers: UnityFS (what current Unity versions write), UnityWeb, UnityRaw, `UnityWebData` and
+gzip. It also opens a SerializedFile on its own. That is the file that holds Unity's objects: a
+file inside a bundle, or a player build's `.assets` file.
 
 - **Isomorphic: runs anywhere.** It has no `node:*` import and no DOM. Input is a `Uint8Array`,
   or anything `open()` can fetch or read (a URL, a `Response`, a `Blob`).
 - **Synchronous parsing.** `load()` returns the unpacked files straight away. Only `open()` is
-  `async`, because it fetches or reads the bytes first and unwraps gzip, which the platform's
-  `DecompressionStream` inflates asynchronously. Nothing in the parse path is `async` (see
-  [Run it in a Worker](#run-it-in-a-worker)).
+  `async`, because it fetches or reads the bytes first and unwraps gzip. For big files, see
+  [Run it in a Worker](#run-it-in-a-worker).
 - **No WASM.** Its only dependency is a small, pure-JS LZMA decompressor,
   [`lzma1`](https://www.npmjs.com/package/lzma1). gzip and zlib use the platform's
   `DecompressionStream`.
@@ -78,45 +78,45 @@ for (const sprite of env.assets("Sprite")) sprite.data.rect; // filtered and typ
 
 What the example uses:
 
-- `load()` takes bytes and returns an `Env` at once. `open()` fetches or reads the bytes first,
-  and unwraps a gzip-wrapped file.
+- `load()` takes bytes and returns an `Env` at once: the loaded files and their objects. `open()`
+  fetches or reads the bytes first, and unwraps a gzip-wrapped file.
 - `env.assets()` yields every object as an `Asset`. A `switch (asset.type)` narrows `asset.data`
   to that class's shape.
+- A `MonoBehaviour` holds the data of one of the game's own C# scripts. `script` points at the
+  `MonoScript` object that names the C# class.
 - `"Other"` is every class without a hand-written reader. Its `data` comes from the object's
-  **type tree**: the description of each class's fields that Unity stores in the file, by
-  default.
+  **type tree**: a description of each class's fields that Unity stores in the file by default.
 - `env.get(path)` finds an asset by the path it had in the Unity project.
 
-The sections below cover each step in more detail.
-
 ## Common tasks
+
+| Task | Section |
+|---|---|
+| Load | [Load bytes, files or URLs](#load-bytes-files-or-urls), [several files together](#load-several-files-together), [cancel and show progress](#cancel-open-and-show-its-progress) |
+| Read | [List and filter assets](#list-and-filter-assets), [read name, path and data](#read-an-assets-name-path-and-data), [find by project path](#find-an-asset-by-its-project-path), [follow a pointer](#follow-a-pointer-to-another-object), [walk a scene or prefab](#walk-a-scene-or-prefab), [write JSON](#64-bit-values-and-json) |
+| Handle failures | [Errors](#errors), [skip what cannot be read](#skip-what-cannot-be-read), [limit what a file may unpack to](#limit-what-a-file-may-unpack-to) |
+| Work with big files | [Run it in a Worker](#run-it-in-a-worker), [free the data of an asset](#free-the-data-of-an-asset) |
+| Go further | [Compare two builds](#compare-two-builds), [read objects at the low level](#read-objects-at-the-low-level) |
 
 ### Load bytes, files or URLs
 
 **`load(input, options?)`** takes one file or an array of files. Each file is bytes or
 `{ name, data }`.
 
+- A bundle needs no name: its contents carry their own.
+- Give loose files (a `.resS`, a `sharedassets0.assets`) their real names, because resources and
+  pointers between files are found by name.
 - A file without a name is called `input 0`, `input 1`, ... after its place.
-- That is fine for a bundle, whose contents carry their own names.
-- Give loose files (a `.resS`, a `sharedassets0.assets`) their real names: resources and pointers
-  between files are found by name.
 
-**`await open(source)`** gets the bytes first, then calls `load()`:
+**`await open(source, options?)`** gets the bytes first, then calls `load()`. A source, or an array
+of them, can be:
 
-- A `string` or `URL` is fetched. A `Request` is fetched as it is.
-- A `Response` or `Blob` / `File` is read.
-- Bytes or `{ name, data }` pass through.
-- An array mixes them.
-- A gzip-wrapped file (a web server's `.gz`) is unwrapped, as often as it is wrapped, and keeps
-  its name: a wrapped bundle's files carry their own names, a wrapped `.resS` the `.gz` one.
-  `load()` refuses gzip with an `UnsupportedError` naming `open()` and `gunzip()`, because
-  inflating is async and `load()` is not. `await gunzip(bytes)` unwraps one yourself.
-  A file named `.resS` or `.resource` is not unwrapped: its bytes may start like gzip by chance.
-- A file is named after the last segment of its URL's path (decoded, without the query) or its
-  `File.name`.
-- A response that is not OK throws an `Error` naming the URL and the status.
-- A failed download, before or during the body, throws a `TypeError` naming the URL, with the
-  original error as `cause`. An abort or a timeout keeps its `AbortError` or `TimeoutError`.
+- a `string` or `URL`, which is fetched, or a `Request`, which is fetched as it is;
+- a `Response`, or a `Blob` / `File`, which is read;
+- bytes or `{ name, data }`, which pass through.
+
+A fetched file is named after the last segment of its URL's path (decoded, without the query), and
+a `File` keeps its `name`.
 
 To fetch with your own headers or credentials, pass `{ fetch }`:
 
@@ -124,11 +124,51 @@ To fetch with your own headers or credentials, pass `{ fetch }`:
 const env = await open(url, { fetch: (input) => fetch(input, { headers }) });
 ```
 
-Both `load()` and `open()` accept `{ unityVersion }` for
-[version-stripped files](#version-stripped-files), and `{ typeTrees }` for the scripts of
-[files built without type trees](#scripts-in-files-built-without-type-trees), and
-`{ maxDecompressedBytes }` for [files you do not trust](#limit-what-a-file-may-unpack-to). `open()`
-also takes [`{ signal, onProgress }`](#cancel-open-and-show-its-progress).
+In TypeScript, cast the argument: `fetch(input as string | Request, { headers })`.
+
+**When a download fails**, `open()` rejects with:
+
+| What happened | Error |
+|---|---|
+| The response is not OK | An `Error` naming the URL and the status |
+| The download failed, before or during the body | A `TypeError` naming the URL, with the original error as `cause` |
+| An abort or a timeout | Its own `AbortError` or `TimeoutError` |
+
+**gzip files** (a web server's `.gz`) are unwrapped by `open()`, up to 16 layers deep. `load()`
+refuses them with an `UnsupportedError`, because the platform inflates gzip asynchronously and
+`load()` is synchronous.
+
+- `await gunzip(bytes)` unwraps one yourself.
+- The unwrapped file keeps its name. Objects do not find their data in a file still called
+  `a.resS.gz`, so pass `{ name: "a.resS", data: await gunzip(bytes) }` instead.
+- A file named `.resS` or `.resource` is not unwrapped: it is raw data, whose first bytes can look
+  like gzip by chance.
+
+Options of both `load()` and `open()`:
+
+| Option | For |
+|---|---|
+| `unityVersion` | [Files without a recorded Unity version](#version-stripped-files) |
+| `typeTrees` | [Scripts in files built without type trees](#scripts-in-files-built-without-type-trees) |
+| `onError` | [Skipping files that cannot be read](#skip-what-cannot-be-read) |
+| `maxDecompressedBytes` | [Files you do not trust](#limit-what-a-file-may-unpack-to) |
+
+`open()` also takes `fetch`, `signal` and `onProgress`; the last two are covered
+[below](#cancel-open-and-show-its-progress).
+
+### Load several files together
+
+Pass every file in one `load()` call: a bundle and its dependency bundles, or a player build's
+`sharedassets0.assets` with its `.resS`. Then pointers between them resolve, and each object
+finds its resource files. (A `.resS` or `.resource` file holds bulk data, such as pixels and
+sound, for the objects of another file.)
+
+- File names are matched by their last path component, ignoring case, as Unity does.
+- To keep two builds apart, load each one with its own `load()`.
+
+In Node.js,
+[`unity-asset-reader-node`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/node/README.md)'s
+`loadPath()` reads a file with its sidecars, or a whole folder, and calls `load()` for you.
 
 ### Cancel `open()` and show its progress
 
@@ -143,85 +183,287 @@ const env = await open(url, {
 ```
 
 **`signal`** ends the call when it aborts. `open()` rejects with the signal's reason, an
-`AbortError` by default.
+`AbortError` by default, whatever [`onError`](#skip-what-cannot-be-read) is.
 
-- It does so whatever [`onError`](#errors) is: an abort is not one file's failure.
-- It takes effect while files are fetched, read and gzip-inflated. Parsing is synchronous, so once
-  the `load()` at the end runs, no abort can arrive before it is done. To stop that too, run
-  `open()` [in a Worker](#run-it-in-a-worker) and terminate the Worker.
+- It works while files are fetched, read and gzip-inflated. Parsing is synchronous, so it cannot be
+  aborted. To stop that too, run `open()` [in a Worker](#run-it-in-a-worker) and terminate the
+  Worker.
 - Your own `fetch` gets `{ signal }` as a second argument when the source is a URL. Pass it on to
   end the request itself: `(input, init) => fetch(input, { ...init, headers })`. If you do not,
-  `open()` rejects just as soon and drops the response when it arrives.
+  `open()` still rejects at once and drops the response when it arrives.
 - A `Request` is fetched with its own signal, not this one.
 
 **`onProgress`** is called synchronously with one object:
 
 | Field | What |
 |---|---|
-| `step` | `"fetch"`: bytes of a URL, `Request`, `Response` or `Blob` arrived. `"unpack"`: a storage block of a bundle was unpacked |
+| `step` | `"fetch"`: bytes of a URL, `Request`, `Response` or `Blob` arrived. `"unpack"`: one of the data blocks a bundle is made of was unpacked |
 | `index` | The source's place in the array you passed (0 for a single source) |
-| `file`, `container` | The file's name, and for a nested bundle the containers it came out of |
-| `done`, `total` | Bytes or blocks so far, and in all. `total` is missing while the size of a download is not known (no `Content-Length`, or a compressed response); in a file's last report it equals `done`. See the note on other origins below |
+| `file` | The file's name |
+| `container` | For a nested bundle, the containers it came out of |
+| `done`, `total` | Bytes or blocks so far, and in all. `total` is missing while the size of a download is not known: no `Content-Length`, or a compressed response. In a file's last report it equals `done` |
 
+- Bytes you pass in are not reported as fetched, and inflating gzip is not reported.
+- A bundle that is one block, as LZMA bundles usually are, is reported once, when it is done.
+- Blocks are unpacked in the synchronous part, so a page can only show them when `open()` runs in a
+  Worker that posts them.
+- If your function throws, `open()` rejects with what it threw, whatever `onError` is.
 - For a compressed download from another origin, `total` can be the compressed size, and is then
   missing once `done` is past it. The browser hides `Content-Encoding` from the page, so `open()`
   cannot tell. The server can show it: `Access-Control-Expose-Headers: Content-Encoding`.
-- Bytes you pass in are not fetched, and inflating gzip is not reported.
-- A bundle that is one block, as LZMA bundles usually are, is reported once, when it is done.
-- Blocks are unpacked in the synchronous part. A page can only show them when `open()` runs in a
-  Worker that posts them.
-- What the function throws ends the call: `open()` rejects with it, whatever `onError` is.
-
-Both work together with [`maxDecompressedBytes`](#limit-what-a-file-may-unpack-to). For files you do
-not trust, pass the limit too: a signal cannot stop a block that is being unpacked.
 
 ### List and filter assets
 
-**`env.assets(...types)`** yields every object as an `Asset`. An `Asset` is plain data with
-`type`, `typeName`, `classId`, `name`, `path`, `pathId`, `file`, `byteSize`, `data`, the
-low-level `reader` and the `env` that loaded it.
+**`env.assets(...types)`** yields every object as an `Asset`, or only those of the types you name:
+`env.assets("Texture2D", "Sprite")`. Listing reads no object data.
 
-- `type` is the class name for the classes with a class reader (see [Classes](#classes)), and
-  `"Other"` for the rest. Their name is in `typeName`.
-- A `switch (asset.type)` narrows `data`.
-- `env.assets("Texture2D", "Sprite")` keeps only those types, and narrows too.
-- What you can turn an asset into is a function that takes it. Its one method, `release()`,
-  [frees memory](#free-the-data-of-an-asset).
+| Member | What |
+|---|---|
+| `type` | The class name, for the classes with a hand-written reader (see [Classes](#classes)), and `"Other"` for the rest. A `switch` on it narrows `data` |
+| `typeName`, `classId` | The class name and Unity's number for it, for every class |
+| `name`, `path`, `data` | What the asset is called, where it was in the project, and its contents: see [below](#read-an-assets-name-path-and-data) |
+| `pathId`, `file` | The object's id (a `bigint`), unique within its file, and the name of that file |
+| `byteSize` | The size of the object in its file. Data in a `.resS` is not counted |
+| `release()` | [Frees `data`](#free-the-data-of-an-asset) |
+| `reader`, `env` | The [low-level reader](#read-objects-at-the-low-level) of the object, and the `env` that loaded it |
+
+To turn an asset into something else, pass it to a function, such as `decodeImage(asset)` of
+`unity-asset-reader-texture`.
 
 ### Read an asset's name, path and data
 
-`name`, `path` and `data` are read when you first use them, then kept (`data` until
-[`asset.release()`](#free-the-data-of-an-asset)).
+`name`, `path` and `data` are read when you first use them, then kept.
 
-- **`name`** is `m_Name`, read only as far as that field (`""` for a class without one).
-  - Without type trees, a `GameObject` is named from its header, and is `""` where the
-    [GameObject reader](#classes) refuses it.
-  - A `Shader`'s name is its parsed form's name (`"UAR/ShaderFixture"`), by AssetStudio's
-    formula, since Unity leaves its `m_Name` empty. That reads the whole shader.
-  - A shader the [Shader reader](#classes) refuses or cannot fit keeps its `m_Name`, usually
-    `""`.
-- **`path`** is the first `m_Container` path of any loaded `AssetBundle` that points at the
-  asset, or `undefined`.
-- **`data`** is what `obj.read()` returns (see
-  [Read objects at the low level](#read-objects-at-the-low-level)). For a class with a class
-  reader, it has the TypeScript-style shape of [Classes](#classes). For `"Other"`, it is what the
-  type tree reads, under Unity's names.
-- **A read that fails** throws when you access it, with the file, class and path id in the
-  message. It is tried again on the next access.
-- **Treat `data` as read-only.** Every access returns the same object, so a change to it shows in
-  all of them; [`asset.release()`](#free-the-data-of-an-asset) gives you a fresh one. Its byte
-  arrays are views into the loaded file: copy one before writing into it, because `release()` does
-  not undo such a write.
+- **`name`** is the asset's name (Unity's `m_Name`), or `""` when there is none. Without type trees
+  it is also `""` for a class whose name this library cannot locate. A `Shader`'s name is the one in
+  its source (`"UAR/ShaderFixture"`); getting it reads the whole shader.
+- **`path`** is the asset's path in the Unity project, in lower case, as a loaded bundle lists it
+  (the `m_Container` of its `AssetBundle` object). It is `undefined` when no bundle lists the asset.
+- **`data`** is the asset's contents. [Classes](#classes) lists the main fields per class. For
+  `"Other"`, it is what the type tree holds, under Unity's own field names.
 
-**`asset.data` field names are camelCase, without Unity's `m_` prefix**: `width` for `m_Width`,
-`format` for `m_TextureFormat`. Each field's JSDoc names the Unity field it comes from, so the
-Unity documentation still applies.
+A read that fails throws when you access it, with the file, class and path id in the message. It is
+tried again on the next access.
 
-- Pointers stay `PPtr`s (`{ m_FileID, m_PathID }`). Follow them with `env.resolve`.
-- 64-bit values stay `bigint`.
+**Treat `data` as read-only.** Every access returns the same object, so a change to it shows in all
+of them; [`asset.release()`](#free-the-data-of-an-asset) gives you a fresh one. Its byte arrays are
+views into the loaded file. Copy one before writing into it, because `release()` does not undo such
+a write.
+
+**Field names** in `data` are camelCase, without Unity's `m_` prefix: `width` for `m_Width`,
+`format` for `m_TextureFormat`. Each field's JSDoc names the Unity field it comes from, so the Unity
+documentation still applies.
+
+- Pointers keep their raw form, `{ m_FileID, m_PathID }`. Follow them with
+  [`env.resolve`](#follow-a-pointer-to-another-object).
 - A field that only some Unity versions have is optional.
-- The low-level `obj.read()` keeps Unity's names. The `toXFields` functions
-  (`toTexture2DFields(obj.read())`, ...) turn its result into the same shape as `asset.data`.
+
+### Find an asset by its project path
+
+**`env.get(path)`** finds the asset a project path names, or gives `undefined`. Unity stores those
+paths in lower case, and the lookup ignores case. A path that lists several assets (a texture and
+its sprites) gives the first one; filter `env.assets()` by `path` for the rest.
+
+### Follow a pointer to another object
+
+Objects point at each other with a `PPtr` (`{ m_FileID, m_PathID }`), for example a material at its
+shader. **`env.resolve(pptr, obj)`** follows one. Its second argument is the reader of the object
+that holds the pointer:
+
+```ts
+import { classIdName } from "unity-asset-reader";
+
+for (const material of env.assets("Material")) {
+  const result = env.resolve(material.data.shader, material.reader);
+  if (result.status === "found") console.log(material.name, classIdName(result.object.type));
+  else if (result.status === "fileNotLoaded") console.log("load", result.fileName, "too");
+}
+```
+
+A pointer that leads nowhere is a result, not an exception:
+
+| `status` | Meaning |
+|---|---|
+| `"found"` | `object` is what it points at |
+| `"null"` | It points at nothing |
+| `"fileNotLoaded"` | It leads into the file `fileName`, which you did not load |
+| `"objectNotFound"` | The file `fileName` is loaded but has no such object |
+| `"fileIdOutOfRange"` | It names a file its own file does not list |
+
+`resolveOrThrow()` is the variant for a pointer that must lead somewhere (see
+[Loading](#loading)).
+
+### Walk a scene or prefab
+
+A Unity scene or prefab is a tree of GameObjects. **`sceneRoots(env)`** lists the GameObjects at the
+top of every loaded tree, and **`walk(env, root)`** goes through one, a parent before its children:
+
+```ts
+import { sceneRoots, walk, classIdName, type GameObject } from "unity-asset-reader";
+
+for (const root of sceneRoots(env)) {
+  for (const { gameObject, components } of walk(env, root)) {
+    const { m_Name } = gameObject.read<GameObject>();
+    console.log(m_Name, components.map((c) => classIdName(c.type)));
+  }
+}
+```
+
+- Each node also has its `transform` (the component with its position and children) and its `parent`
+  node.
+- A child or component whose object is not loaded is left out.
+- A cycle, a child listed twice or more than 1024 levels throws a `CorruptError`.
+
+### 64-bit values and JSON
+
+Every 64-bit integer is a `bigint`: path ids (`asset.pathId`, `m_PathID`), and every `SInt64` /
+`UInt64` field a type tree holds. That is so even when the value is small, so a field's type never
+depends on its value. File offsets and sizes are plain `number`s.
+
+`JSON.stringify` throws on a `bigint`. Pass a replacer that writes it as a decimal string:
+
+```js
+/** JSON.stringify replacer: bigint -> decimal string, bytes -> hex. */
+function unityJsonReplacer(_key, value) {
+  if (typeof value === "bigint") return value.toString();
+  if (value instanceof Uint8Array) {
+    return Array.from(value, (b) => b.toString(16).padStart(2, "0")).join("");
+  }
+  return value;
+}
+
+JSON.stringify(asset.data, unityJsonReplacer, 2);
+```
+
+- The `Uint8Array` branch is optional. Without it, a byte array becomes `{"0":…,"1":…}`.
+- JSON has no `NaN`, `Infinity` or `-0`. `JSON.stringify` writes `null`, `null` and `0` for float
+  fields that hold them.
+
+### Errors
+
+Every error says where the problem is: the containers, the file and, for an asset, its class and
+path id (`a.bundle: CAB-1a2b…: Texture2D -2966962111441417370: ...`). `CAB-<hash>` is how Unity
+names the files inside a bundle.
+
+Three error classes let you tell the cases apart:
+
+| Class | Meaning | Useful fields |
+|---|---|---|
+| `UnsupportedError` | The input is well-formed, but uses something this library does not read: a compression type, a container, a format or Unity version. Also an input that unpacks to more than [the limit](#limit-what-a-file-may-unpack-to) | `kind` (`"compression type"`, `"container"`, `"Unity version"`, `"decompressed size"`, ...), `found` |
+| `CorruptError` | The input does not hold together: it is truncated, or a size disagrees with its header | |
+| `ResourceNotFoundError` | The object needs a file you did not pass to `load()`: the `.resS` / `.resource` file with its data, or, from `resolveOrThrow()`, the SerializedFile a pointer leads into. Load that file too | `path`, `fileName` |
+
+For a pointer into another bundle, `fileName` is a `CAB-<hash>` name, which does not tell you which
+bundle to load. The message therefore ends with the names of the bundles the pointing one declares
+as dependencies, when it declares any. `asset.data.dependencies` of its `AssetBundle` asset has the
+same list.
+
+Nothing returns partial or garbage data without an error, unless you ask for it with `onError`.
+
+### Skip what cannot be read
+
+By default one damaged file makes `env.assets()` throw for all the files loaded with it. Pass
+`onError` to leave that file out and go on with the rest. **`env.errors`** lists what was left out:
+
+```js
+const env = load(files, { onError: "skip" });
+for (const asset of env.assets("Texture2D")) console.log(asset.name);
+for (const { where, error } of env.errors) {
+  console.warn(where.container ?? "", where.file, error.message);
+}
+```
+
+| `onError` | An item that fails |
+|---|---|
+| `"throw"` (the default) | Its error is thrown |
+| `"skip"` | Is left out |
+| a function | Is left out, and the function is called with `{ where, error }` |
+
+`where` has the `file`, `container`, `pathId` and `part` of the item, as far as they apply.
+`error` is what `"throw"` would throw.
+
+**With `load()` and `open()`**, an item is a file, or an `AssetBundle` object (the bundle's own list
+of project paths). Files are parsed only when first needed, so some failures show up after `load()`
+returned:
+
+| What failed | When it is reported | What you still have |
+|---|---|---|
+| An input or a nested container that cannot be fetched, read or unpacked | Before `load()` or `open()` returns | Nothing of it |
+| A SerializedFile that does not parse | At the first use of its objects: `env.assets()`, `env.objects`, `env.errors`, ... | Its bytes in `env.files`, but no objects |
+| An `AssetBundle` object that cannot be read | At the first `env.get()`, `asset.path` or `env.errors` | All objects. An asset only it lists has no `path`, and `env.get()` does not find it |
+
+- `env.errors` is complete whenever you read it: reading it first parses every file and reads every
+  `AssetBundle` object. What your function has collected is complete only after that.
+- Do not use the `env` inside the function.
+- `onError` does not cover reading a single object. `asset.data` and `obj.read()` still throw, and
+  `env.errors` does not list what they throw.
+
+**[`diff()`](#compare-two-builds)** takes `onError` too, and leaves out an asset it cannot compare.
+
+**`decodeMesh()`** leaves out a submesh (a mesh part with its own material). `asset.data` throws for
+a mesh when one of its submeshes is made of lines or points, or has damaged indices. `decodeMesh`
+still gives you the vertices and the other submeshes:
+
+```ts
+import { decodeMesh, load } from "unity-asset-reader";
+
+for (const asset of load(bytes).assets("Mesh")) {
+  const mesh = decodeMesh(asset.reader, {
+    onError: ({ where, error }) =>
+      console.warn(asset.name, "submesh", where.part?.index, error.message),
+  });
+  // indices[i] belongs to m_SubMeshes[i]; a submesh left out is empty.
+  console.log(mesh.vertexCount, mesh.indices.map((part) => part.length / 3));
+}
+```
+
+### Limit what a file may unpack to
+
+A crafted file of a hundred bytes can claim to unpack to gigabytes, which would block the thread and
+fill the memory. For files you do not trust, set a limit that fits the files you expect:
+
+```js
+const env = await open(file, { maxDecompressedBytes: 256 * 1024 * 1024 }); // 256 MiB
+```
+
+An input that unpacks to more throws an `UnsupportedError` whose `kind` is `"decompressed size"`, or
+is left out if [`onError`](#skip-what-cannot-be-read) says so. The default limit is 2147483647 bytes
+(2 GiB - 1).
+
+**What counts.** The limit applies to each input on its own. It adds up everything unpacked from it:
+each gzip layer and each bundle, nested ones included, compressed or not. There is no limit on
+several inputs together.
+
+**What it does not cover: the memory that reading objects takes.** `asset.data` of a crafted file
+can take thousands of times the file's size
+([#519](https://github.com/fatal10110/unity-asset-reader/issues/519)). So with files you do not
+trust, also:
+
+- call [`asset.release()`](#free-the-data-of-an-asset) after each asset, to hold the data of one at
+  a time;
+- run the reader [in a Worker](#run-it-in-a-worker), which you can terminate.
+
+**Built-in checks.** Some crafted files are refused whatever the limit is. Unity does not write
+overlapping files or objects, and no object in our Unity-built test bundles comes near the value
+limits. These throw a `CorruptError`:
+
+| What | When |
+|---|---|
+| Files in one bundle or `UnityWebData` container | They overlap (empty ones may) |
+| Objects of one SerializedFile | They share bytes, and together take more than 8 times the file |
+| Field names and types of a type tree | Together they take more than 8 times the text stored for them |
+| One object, read by its type tree | It holds more values than 4 per byte of its data, plus one per type tree node, plus 1024. Or its values nest more than 256 deep |
+| All objects of a file, read by their type trees | Beyond 4 values per byte of their own data, they together hold more than 4 per byte of the file |
+
+Containers nested more than 16 levels deep throw an `UnsupportedError`.
+
+**Details:**
+
+- A limit above the default helps only an input that holds several bundles or gzip layers: one
+  bundle still unpacks to at most 2147483647 bytes.
+- `gunzip()`, `unzlib()` and `readBundle()`, called directly, do not take the option.
+- If you unpack a file yourself before `load()`, pass how many bytes that took as the input's
+  `unpackedBytes` (`{ name, data, unpackedBytes }`), and they count too.
 
 ### Free the data of an asset
 
@@ -235,212 +477,10 @@ for (const asset of env.assets("Mesh")) {
 }
 ```
 
-- The next `asset.data` reads the object again and returns a new object. Without a `release()`,
-  every access returns the same one.
+- The next `asset.data` reads the object again and returns a new object.
 - What `asset.data` returned before stays valid; its memory is freed once your code drops it too.
 - `name` and `path` stay kept.
 - The bytes of the loaded files stay in memory. Drop the `env` to free them.
-
-### Find an asset by its project path
-
-**`env.get(path)`** finds the asset a container path names. Unity stores those paths in lower
-case, and the lookup ignores case. A path that lists several assets (a texture and its sprites)
-gives the first one; filter `env.assets()` by `path` for the rest.
-
-### Follow a pointer to another object
-
-Objects point at each other with a `PPtr` (`{ m_FileID, m_PathID }`), for example a material's
-shader. **`env.resolve(pptr, obj)`** follows one:
-
-```ts
-import { classIdName } from "unity-asset-reader";
-
-for (const material of env.assets("Material")) {
-  const result = env.resolve(material.data.shader, material.reader);
-  if (result.status === "found") console.log(material.name, classIdName(result.object.type));
-  else if (result.status === "fileNotLoaded") console.log("load", result.fileName, "too");
-}
-```
-
-It returns `{ status: "found", object }`, or a reason why not (`"null"`, `"fileNotLoaded"` with
-the file name to load, ...). A dangling pointer is a result, never an exception.
-`resolveOrThrow()` is the variant for a pointer that must lead somewhere (see
-[Loading](#loading)).
-
-### Walk a scene or prefab
-
-**`sceneRoots(env)`** lists the GameObjects at the top of every loaded hierarchy, and
-**`walk(env, root)`** goes through one, a parent before its children:
-
-```ts
-import { sceneRoots, walk, classIdName, type GameObject } from "unity-asset-reader";
-
-for (const root of sceneRoots(env)) {
-  for (const { gameObject, components } of walk(env, root)) {
-    const { m_Name } = gameObject.read<GameObject>();
-    console.log(m_Name, components.map((c) => classIdName(c.type)));
-  }
-}
-```
-
-- Each node also has its `transform` and its `parent` node.
-- A cycle, a child listed twice or more than 1024 levels throws a `CorruptError`.
-- A child or component whose object is not loaded is left out.
-
-### Read objects at the low level
-
-Below `env.assets()` sit the unpacked files and the raw objects themselves:
-
-```ts
-import { load, ClassID, classIdName, textAssetString, type TextAsset } from "unity-asset-reader";
-
-// Pass the bundle, plus any .resS / .resource files that sit next to it.
-const env = load([{ name: "characters.bundle", data: bundleBytes }]);
-
-// 1. Unpack: every file inside, byte for byte.
-for (const { path, data } of env.files) {
-  console.log(path, data.length); // "CAB-1a2b…" 4580, "CAB-1a2b….resS" 64
-}
-
-// 2. Read objects.
-for (const obj of env.objects) {
-  console.log(classIdName(obj.type), obj.pathId); // "TextAsset" -2966962111441417370n
-
-  if (obj.type === ClassID.TextAsset) {
-    console.log(textAssetString(obj.read<TextAsset>()));
-  }
-}
-```
-
-- **`env.files`** lists every file after unpacking. That covers the "just unpack it" use case.
-  - Nested containers are opened too: a bundle inside a `UnityWebData` file.
-  - A SerializedFile or a `.resS` is kept under its own path.
-- **`env.objects`** lists every object of every SerializedFile in `env.files`.
-  - The array is yours: sorting or emptying it does not change what `env.assets()`, `env.get()`
-    and `env.resolve()` give. Functions of the feature packages that go through `env.objects` do
-    see the change, so sort a copy if you call them too.
-  - The files are parsed the first time you read `env.objects` (or call `env.resolve` /
-    `env.readResource`), not by `load()`.
-  - So a file this library cannot parse does not stop you from unpacking. To read the objects of
-    the other files too, pass `onError` (see [Errors](#errors)).
-- **`obj.read()`** reads an object with the class reader for its class, if there is one (see
-  [Classes](#classes)). Otherwise it reads the object's type tree.
-  - The result type is the union `ObjectData`.
-  - Narrow it yourself after checking `obj.type`, for example `obj.read<TextAsset>()`. Nothing
-    checks it at run time.
-- **`obj.readTypeTree()`** reads any object into a plain JS object by walking its type tree.
-  That works for every class, including your own `MonoBehaviour`/`ScriptableObject` fields, as
-  long as the bundle was built with type trees (the Unity default), or you
-  [supply your scripts' type trees](#scripts-in-files-built-without-type-trees).
-- **`env.resolve(pptr, obj)`** follows a pointer (see
-  [Follow a pointer to another object](#follow-a-pointer-to-another-object)).
-- **`env.readResource(ref, obj)`** reads bulk data that an object keeps in a `.resS` /
-  `.resource` file. `obj.read()` already does that for `Texture2D`, `Cubemap`, `Texture2DArray`,
-  `Texture3D`, `AudioClip` and `VideoClip` (`imageData`, `audioData`, `videoData`).
-
-Returned bytes are views into your input or into the decompressed blocks, never copies. A small
-view keeps its whole buffer alive. To keep a small piece and let the rest be garbage-collected,
-copy it: `new Uint8Array(data)`. (`data.slice()` does not copy when your input was a Node `Buffer`.)
-
-The one exception is input in shared memory (a `Uint8Array` over a `SharedArrayBuffer`): it is copied
-once when it comes in, because browsers do not decode text or inflate gzip there.
-
-### Load several files together
-
-Pass every file in one `load()` call: a bundle and its dependency bundles, or a player build's
-`sharedassets0.assets` with its `.resS`. Then pointers between them resolve, and each object
-finds its resource files.
-
-- File names are matched by their last path component, ignoring case, as Unity does.
-- To keep two builds apart, load each one with its own `load()`.
-
-In Node.js,
-[`unity-asset-reader-node`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/node/README.md)'s
-`loadPath()` reads a file with its sidecars, or a whole folder, and calls `load()` for you.
-
-### Compare two builds
-
-**`diff(oldEnv, newEnv)`** lists the assets one build added, removed or modified against another,
-for a CI check on an asset pipeline or a patch-size estimate. Assets that did not change are left
-out.
-
-```ts
-import { diff, load } from "unity-asset-reader";
-
-for (const e of diff(load(oldFiles), load(newFiles))) {
-  console.log(e.change, e.type, e.path ?? `${e.file} ${e.pathId}`, e.sizeDelta, e.fields);
-}
-// modified Texture2D assets/ui/star.png 2048 [ "m_Width", "m_CompleteImageSize", "m_TextureFormat", "m_StreamData" ]
-// added Texture2D assets/ui/moon.png 1216 undefined
-```
-
-- **Matching:** by container path (with the class and name) first. The rest match by class,
-  path id and bundle name (the `AssetBundle` object's `m_AssetBundleName`), so a bundle whose CAB
-  name changed still matches. Where there is no bundle name, the file name is used.
-- **Content:** the object's bytes, and the bytes of its streamed data in the `.resS` or
-  `.resource` file. Different object bytes make an asset modified. The one exception is an
-  object with streamed data: its fields are compared instead, the streamed data by its bytes, so
-  a texture whose data only moved within its `.resS` is not modified. In a build without type
-  trees, the streamed data of `CubemapArray` is not compared yet.
-- **`fields`:** for a modified asset with a type tree on both sides, the top-level fields that
-  differ. `m_StreamData` (or `m_Resource`, `m_ExternalResources`) is listed when the streamed
-  bytes differ. The list is empty when only bytes no field shows differ, such as padding.
-- **`sizeDelta`:** the object plus its streamed data, new less old.
-- `before` and `after` are the two `Asset`s. Load each build with its own `load()`, with its
-  `.resS` files.
-- **An asset that cannot be compared** (its `.resS` was not loaded, its data is damaged) throws,
-  and the message names its file, class and path id. To compare the rest, pass
-  [`onError`](#errors). An asset left out is in no entry, just like an unchanged one, so prefer a
-  function over `"skip"`: it tells you which assets were not compared.
-
-  ```ts
-  const entries = diff(oldEnv, newEnv, {
-    onError: ({ error }) => console.warn("not compared:", error.message),
-  });
-  ```
-
-  An `AssetBundle` object that cannot be read still throws: assets are matched by the container
-  paths it lists.
-- **A file that `load()` left out** under its own `onError` is missing from that build, so its
-  assets are listed as added or removed. Check `env.errors` of both builds first.
-
-### Limit what a file may unpack to
-
-A crafted file of a hundred bytes can declare gigabytes, and parsing is synchronous: unpacking it
-blocks the thread and fills the memory. For files you do not trust, pass a limit that fits the
-files you expect:
-
-```js
-const env = await open(file, { maxDecompressedBytes: 256 * 1024 * 1024 });
-```
-
-- The limit is per input, over everything unpacked from it: each gzip layer `open()` inflates and
-  each bundle, compressed or stored, nested ones included. The default is 2147483647 bytes
-  (2 GiB - 1).
-- An input over it throws an `UnsupportedError` with `kind` `"decompressed size"`, unless
-  [`onError`](#errors) says to leave it out. A size the file
-  declares is checked before it is allocated; gzip declares none, so inflating stops at the first
-  chunk past the limit.
-- It counts unpacked bytes only: not the input itself, nor what is parsed from the files.
-- Three things throw a `CorruptError` whatever the limit is. Unity writes none of them:
-  - files of one bundle or `UnityWebData` container that overlap (empty ones may lie anywhere);
-  - type tree strings that together take more than 8 times the string buffer they are in;
-  - objects of a SerializedFile that share bytes and together take more than 8 times the file.
-- Reading an object by its type tree (`asset.data`, `obj.read()`, `readTypeTree()`) throws a
-  `CorruptError` when it holds more values than 4 per byte, plus one per type tree node, plus 1024,
-  such as a long array whose elements each hold many empty structs. The objects of a file may
-  together hold 4 values per byte of the file beyond the 4 per byte of their own (#510). No object
-  of our fixtures, built with Unity, holds any beyond its own.
-- So what `asset.data` makes of a file is limited in proportion to its size, but a crafted file can
-  still take thousands of times its size in memory (#519). Call
-  [`asset.release()`](#free-the-data-of-an-asset) after each asset to hold the data of one at a
-  time. That does not raise the limit above.
-- There is no limit on several inputs together.
-- A higher limit lets nested containers add up to more. One bundle still unpacks to at most
-  2147483647 bytes.
-- `gunzip()`, `unzlib()` and `readBundle()`, called directly, do not take the option. If you unpack
-  a file yourself before `load()`, pass how many bytes that took as the input's `unpackedBytes`, and
-  they count too.
 
 ### Run it in a Worker
 
@@ -448,7 +488,7 @@ Parsing is synchronous, so a big bundle blocks the thread it runs on until it is
 browser, run the reader in a Web Worker that keeps the `Env` and answers messages with plain data.
 
 [`examples/cdn-worker.js`](https://github.com/fatal10110/unity-asset-reader/blob/main/examples/cdn-worker.js)
-is such a Worker, made to be copied. It loads files and answers three messages:
+is such a Worker, made to be copied. After a `load` message with the files, it answers three others:
 
 | Message | Answer |
 |---|---|
@@ -456,7 +496,7 @@ is such a Worker, made to be copied. It loads files and answers three messages:
 | `get` | One asset's `data`, by index or by its path in the project |
 | `decode` | The RGBA pixels of a Texture2D or Sprite, decoded by `unity-asset-reader-texture` |
 
-This is its shape, here with progress and a way to cancel:
+A smaller Worker of the same kind, with progress and a way to cancel:
 
 ```js
 // reader.worker.js (a module Worker)
@@ -503,127 +543,134 @@ worker.postMessage({ id: 1, type: "load", sources: [file] }); // a File, a URL s
 
 - **Copy byte arrays before you post them.** The arrays in `asset.data` and `env.files` are views
   into the whole unpacked bundle. Posting one sends all of it, and transferring its buffer takes the
-  bundle away from the `Env`. Post `new Uint8Array(bytes)` and transfer that copy's `buffer`, as `get`
-  does in `cdn-worker.js`. The pixels of a decoded image are not part of the bundle.
+  bundle away from the `Env`. Post `new Uint8Array(bytes)` and transfer that copy's `buffer`.
+  Decoded pixels are not part of the bundle, so they need no copy.
 - To send bytes to the Worker, transfer their buffer:
   `worker.postMessage({ ..., sources: [{ name, data }] }, [data])`.
 - `cancel` arrives while files are fetched, not while they are parsed. `worker.terminate()` stops
-  that too; then start a new Worker.
-- An `Env` or an `ObjectReader` cannot be posted. A `bigint` can.
+  parsing too; then start a new Worker.
+- An `Env`, an `Asset` or an `ObjectReader` cannot be posted. A `bigint` can.
 - [`examples/cdn.html`](https://github.com/fatal10110/unity-asset-reader/blob/main/examples/cdn.html)
   is a complete page around `cdn-worker.js`, with no bundler.
 - The [Bundler Guide](https://github.com/fatal10110/unity-asset-reader/blob/main/BUNDLER_GUIDE.md)
   has the setup for Vite and Next.js.
 
-### 64-bit values and JSON
+### Compare two builds
 
-Every 64-bit integer is a `bigint`: path ids (`obj.pathId`, `m_PathID`), and every `SInt64` /
-`UInt64` field a type tree holds.
-
-- That holds even when the value is small, so a field's type never depends on its value.
-- File offsets and sizes are plain `number`s. Anything at or above 2^53 is refused with an error
-  rather than rounded.
-
-`JSON.stringify` throws on a `bigint`. Pass a replacer that writes it as a decimal string:
-
-```js
-/** JSON.stringify replacer: bigint -> decimal string, bytes -> hex. */
-function unityJsonReplacer(_key, value) {
-  if (typeof value === "bigint") return value.toString();
-  if (value instanceof Uint8Array) {
-    return Array.from(value, (b) => b.toString(16).padStart(2, "0")).join("");
-  }
-  return value;
-}
-
-JSON.stringify(obj.readTypeTree(), unityJsonReplacer, 2);
-```
-
-- The `Uint8Array` branch is optional. Without it, a byte array (`TypelessData`, `byte[]`, a
-  `TextAsset`'s `m_Script`) becomes `{"0":…,"1":…}`.
-- JSON has no `NaN`, `Infinity` or `-0`. `JSON.stringify` writes `null`, `null` and `0` for float
-  fields that hold them.
-
-### Errors
-
-Every error says where the problem is:
-
-- An error from `load()` or `env.objects` names the path down to the bad bytes
-  (`a.bundle: CAB-1a2b…: ...`).
-- An asset's `name` or `data` adds the class and path id
-  (`a.bundle: CAB-1a2b…: Texture2D -2966962111441417370: ...`).
-
-Three error classes let you tell the cases apart:
-
-| Class | Meaning | Useful fields |
-|---|---|---|
-| `UnsupportedError` | The input is well-formed, but it uses something this library does not read: a compression type, a container, a format or Unity version. Also an input that unpacks to more than [the limit](#limit-what-a-file-may-unpack-to). | `kind` (`"compression type"`, `"container"`, `"Unity version"`, ...), `found` |
-| `CorruptError` | The input claims to be something this library reads, but it does not hold together: it is truncated, a size disagrees with its header, the magic number is wrong. | |
-| `ResourceNotFoundError` | An object's data is in a `.resS` / `.resource` file that was not passed to `load()`, or a pointer followed by `resolveOrThrow` leads into a SerializedFile (`CAB-<hash>`) of a bundle that was not. Load it too. For a bundle, the message ends with the dependencies the pointing bundle's `AssetBundle` object declares, when it declares any: `asset.data.dependencies` (`m_Dependencies`, Unity 5.0+). They are bundle names, not file names, so they narrow down which file to pass rather than name it. | `path`, `fileName` |
-
-Nothing returns partial or garbage data without an error, unless you ask for it with `onError`.
-
-**Keep going past a failure:** an API with an `onError` option can leave out an item it cannot
-read and return the rest.
-
-| `onError` | An item that fails |
-|---|---|
-| `"throw"` (the default) | Its error is thrown |
-| `"skip"` | Is left out |
-| a function | Is left out, and the function is called with `{ where, error }`: the `file`, `container`, `pathId` and `part` it is, as far as they are known, and the error `"throw"` would throw |
-
-In this package `load()`, `open()`, `decodeMesh` and [`diff`](#compare-two-builds) take it.
-
-`load()` and `open()` leave out a file: an input, or a file inside one. Without it, one damaged
-file makes `env.objects`, `env.assets()` and `env.get()` throw for all of them. They also leave out
-an `AssetBundle` object that cannot be read, which would make `env.get()` and `asset.path` throw for
-all files. **`env.errors`** lists everything left out, whether you pass `"skip"` or a function:
-
-```js
-const env = load(files, { onError: "skip" });
-for (const asset of env.assets("Texture2D")) console.log(asset.name);
-for (const { where, error } of env.errors) {
-  console.warn(where.container ?? "", where.file, error.message);
-}
-```
-
-- A function is called during `load()` for a file that cannot be unpacked, and at the first access
-  that parses the SerializedFiles (`env.objects`, `env.errors`, `env.assets()`, ...) for one that
-  does not parse. For an `AssetBundle` object it is called at the first `env.get()`, `asset.path` or
-  `env.errors`, with the object's `pathId` in `where`. Do not use any of those inside the function.
-- `env.errors` is complete whenever you read it: reading it parses every SerializedFile and reads
-  every `AssetBundle` object. What a function has collected is complete only after that.
-- A SerializedFile that does not parse is still in `env.files`. An input or a container that cannot
-  be unpacked is not.
-- For `open()`, a source that cannot be fetched or read is left out too.
-- An `AssetBundle` object that cannot be read is still in `env.objects`. The container paths it lists
-  are missing: `env.get()` does not find them, and `asset.path` is `undefined` for an asset only it
-  lists.
-- No other object is covered: `asset.data` and `obj.read()` throw as before, and `env.errors` does
-  not list what they throw.
-
-`decodeMesh` leaves out a submesh. `obj.read()` and `asset.data` throw for a mesh with one
-submesh of lines or points; `decodeMesh` still gives its vertices and its other submeshes:
+**`diff(oldEnv, newEnv)`** lists the assets one build added, removed or modified against another,
+for a CI check on an asset pipeline or a patch-size estimate. Assets that did not change are left
+out.
 
 ```ts
-import { decodeMesh, load } from "unity-asset-reader";
+import { diff, load } from "unity-asset-reader";
 
-for (const asset of load(bytes).assets("Mesh")) {
-  const mesh = decodeMesh(asset.reader, {
-    onError: ({ where, error }) =>
-      console.warn(asset.name, "submesh", where.part?.index, error.message),
-  });
-  // indices[i] belongs to m_SubMeshes[i]; a submesh left out is empty.
-  console.log(mesh.vertexCount, mesh.indices.map((part) => part.length / 3));
+for (const e of diff(load(oldFiles), load(newFiles))) {
+  console.log(e.change, e.type, e.path ?? `${e.file} ${e.pathId}`, e.sizeDelta, e.fields);
+}
+// modified Texture2D assets/ui/star.png 2048 [ "m_Width", "m_CompleteImageSize", "m_TextureFormat", "m_StreamData" ]
+// added Texture2D assets/ui/moon.png 1216 undefined
+```
+
+**What each entry holds:**
+
+| Field | What |
+|---|---|
+| `change` | `"added"`, `"removed"` or `"modified"` |
+| `type`, `name`, `path`, `file`, `pathId` | Which asset it is, as in [`Asset`](#list-and-filter-assets) |
+| `sizeDelta` | The bytes of the object and of its data in a `.resS` or `.resource` file, new less old |
+| `fields` | For a modified asset with a type tree on both sides, the top-level fields that differ, under Unity's names. `m_StreamData` is listed when the bytes in the `.resS` differ. Empty when only bytes no field shows differ, such as padding |
+| `before`, `after` | The two `Asset`s |
+
+**How assets are matched.** First by project path, class and name. The rest match by class, path id
+and bundle name, so a bundle whose `CAB-<hash>` changed still matches. Where there is no bundle
+name, the file name is used.
+
+**What counts as modified.** The object's bytes differ, or the bytes of its data in the `.resS` or
+`.resource` file do. A texture whose data only moved within its `.resS` is not modified. In a build
+without type trees, the `.resS` data of a `CubemapArray` is not compared yet.
+
+**An asset that cannot be compared** throws, naming its file, class and path id: its `.resS` was not
+loaded, or its data is damaged. So load each build with its `.resS` files. To compare the rest, pass
+[`onError`](#skip-what-cannot-be-read):
+
+```ts
+const entries = diff(oldEnv, newEnv, {
+  onError: ({ error }) => console.warn("not compared:", error.message),
+});
+```
+
+- Prefer a function over `"skip"`: an asset left out is in no entry, just like an unchanged one, so
+  only the function tells you which were not compared.
+- An `AssetBundle` object that cannot be read still throws, because assets are matched by the paths
+  it lists.
+- If `load()` left out a file under its own `onError`, that file's assets are listed as added or
+  removed. Check `env.errors` of both builds first.
+
+### Read objects at the low level
+
+Below `env.assets()` sit the unpacked files and the raw objects themselves:
+
+```ts
+import { load, ClassID, classIdName, textAssetString, type TextAsset } from "unity-asset-reader";
+
+// Pass the bundle, plus any .resS / .resource files that sit next to it.
+const env = load([{ name: "characters.bundle", data: bundleBytes }]);
+
+// 1. Unpack: every file inside, byte for byte.
+for (const { path, data } of env.files) {
+  console.log(path, data.length); // "CAB-1a2b…" 4580, "CAB-1a2b….resS" 64
+}
+
+// 2. Read objects.
+for (const obj of env.objects) {
+  console.log(classIdName(obj.type), obj.pathId); // "TextAsset" -2966962111441417370n
+
+  if (obj.type === ClassID.TextAsset) {
+    console.log(textAssetString(obj.read<TextAsset>()));
+  }
 }
 ```
+
+**`env.files`** lists every file after unpacking, which is all you need to just unpack a bundle.
+Nested containers are opened too, such as a bundle inside a `UnityWebData` file.
+
+**`env.objects`** lists every object of every SerializedFile in `env.files`.
+
+- `load()` does not parse those files. That happens the first time you use the objects, so a file
+  this library cannot parse does not stop you from unpacking.
+- The array is yours: sorting or emptying it does not change what `env.assets()`, `env.get()` and
+  `env.resolve()` give. Functions of the feature packages that go through `env.objects` do see the
+  change, so sort a copy if you call them too.
+
+**`obj.read()`** reads an object with the class reader for its class, if there is one (see
+[Classes](#classes)). Otherwise it reads the object's type tree.
+
+- It keeps Unity's field names (`m_Width`). The `toXFields` functions
+  (`toTexture2DFields(obj.read())`, ...) turn its result into the shape of `asset.data`.
+- The result type is the union `ObjectData`. Narrow it yourself after checking `obj.type`, for
+  example `obj.read<TextAsset>()`. Nothing checks it at run time.
+
+**`obj.readTypeTree()`** reads any object into a plain JS object by walking its type tree. That
+works for every class, including your own `MonoBehaviour` / `ScriptableObject` fields, as long as
+the bundle was built with type trees (the Unity default) or you [supply your scripts' type
+trees](#scripts-in-files-built-without-type-trees).
+
+**`env.readResource(ref, obj)`** reads data that an object keeps in a `.resS` / `.resource` file.
+You rarely need it: `obj.read()` already does that for textures (`imageData`), `AudioClip`
+(`audioData`), `VideoClip` (`videoData`) and the vertices of a `Mesh`.
+
+**Returned bytes are views** into your input or into the unpacked data, never copies. A small view
+keeps its whole buffer alive. To keep a small piece and let the rest be garbage-collected, copy it
+with `new Uint8Array(data)`. (`data.slice()` does not copy when your input was a Node `Buffer`.) The
+one exception is input in shared memory (a `Uint8Array` over a `SharedArrayBuffer`): it is copied
+once when it comes in, because browsers do not decode text or inflate gzip there.
 
 ## Supported
 
 What this package reads: containers and compression, classes, Unity versions and
-version-stripped files. Each row is checked against the code.
+version-stripped files.
 
-In the "Tested on" column:
+In the "Tested on" and "Fixture" columns:
 
 - "fixture" means a bundle built by the Unity editor
   ([`fixtures/`](https://github.com/fatal10110/unity-asset-reader/blob/main/fixtures/README.md));
@@ -639,29 +686,27 @@ In the "Tested on" column:
 | `UnityWebData1.0` (WebGL `.data`) | Yes, and a bundle inside it is opened too | Generated |
 | A gzip-wrapped file | Unwrapped by `open()`, then opened as whatever is inside; `load()` refuses it | Generated |
 | A loose SerializedFile (`.assets`, `level0`, `globalgamemanagers`) | Yes | Fixtures' SerializedFile nodes, read on their own |
-| `.resS` / `.resource` resource files, loose or bundle nodes | Yes: `Texture2D`, `Cubemap`, `Texture2DArray`, `Texture3D`, `AudioClip` and `VideoClip` read their data from them | Fixtures |
+| `.resS` / `.resource` resource files, loose or bundle nodes | Yes: `Texture2D`, `Cubemap`, `Texture2DArray`, `Texture3D`, `Mesh`, `AudioClip` and `VideoClip` read their data from them | Fixtures |
 | Split files (`.split0`, `.split1`, ...) | Pass the joined file to `load()`; [`unity-asset-reader-node`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/node/README.md)'s `loadPath()` joins them | Unit tests of `-node` |
 | Bundle block compression | None, LZMA, LZ4, LZ4HC (LZ4HC blocks decode as LZ4) | Fixtures (none, LZMA, LZ4), generated |
 | SerializedFile format versions | 2 to 23, little- and big-endian. See [Unity versions](#unity-versions) | Fixtures (21, 22, 23), unit tests (6, 8, 15; format-23 blob validation) |
 
 ### Classes
 
-`obj.readTypeTree()` reads **any class** from a file with type trees. `obj.read()` uses a
-hand-written reader, a *class reader*, for the classes below. Those readers also work on bundles
-built without type trees (`BuildAssetBundleOptions.DisableWriteTypeTree`).
+`obj.readTypeTree()` reads **any class** from a file with type trees. For the classes below there is
+also a hand-written reader, a *class reader*, which `asset.data` and `obj.read()` use. Class readers
+also work on bundles built without type trees (`BuildAssetBundleOptions.DisableWriteTypeTree`).
 
 How to read the table:
 
-- **Main fields of `asset.data`** lists the main fields, with the type in brackets. The JSDoc of
-  each type has every field, with its Unity name.
-- **From** is the first Unity version whose layout the reader knows. The other readers refuse an
-  older version. `Texture2D` has no floor: it reads any older version with its oldest layout.
-- **Fixture** "Yes" is all three fixture editors.
-
-Unity 2019.1 is the supported floor. A reader added since that decision (`Mesh`, `Avatar`,
-`AnimatorController`, `Animator`, `AnimatorOverrideController`, `AnimationClip`, `Animation`,
-`GameObject`, `Transform`, `RectTransform`, `MeshFilter`, `MeshRenderer`, `SkinnedMeshRenderer`)
-starts there. The older readers keep the older layouts they already had.
+- **Main fields of `asset.data`** is a selection. The JSDoc of each type, given in brackets after
+  the class, has every field with its Unity name.
+- **From** is the first Unity version whose layout the reader knows. It refuses an older file with
+  an `UnsupportedError`. `Texture2D` has no floor: it reads any older version with its oldest
+  layout. Unity 2019.1 is the oldest version this project supports; layouts before that are covered
+  by unit tests, not by bundles.
+- **Fixture** lists the Unity versions whose bundles the reader is tested on. "Yes" is 2019.4,
+  2020.3 and 6000.3.
 
 | Class | Main fields of `asset.data` | From | Fixture |
 |---|---|---|---|
@@ -681,12 +726,12 @@ starts there. The older readers keep the older layouts they already had.
 | `VideoClip` (`VideoClipFields`) | `width`, `height`, `frameRate`, `frameCount` and `videoData`: the video file as imported (e.g. WebM, MP4), not decoded | 5.6 | Yes |
 | `Font` (`FontFields`) | `fontData`: the TrueType/OpenType file; `fontNames`, `fontSize`, `characterRects` | 3.4 | Yes |
 | `MovieTexture` (`MovieTextureFields`) | `movieData` (the Ogg Theora file), `loop`, `audioClip` | 3.4 | No, unit tests only |
-| `Mesh` (`MeshFields`) | `subMeshes`, `vertexData`, `compressedMesh`, `indexBuffer`, `streamData`, and decoded as AssetStudio does: `vertexCount`, `vertices`, `normals`, `tangents`, `colors`, `uv` (UV0 to UV7), `skin` (bone weights), `indices` (each submesh's triangles, offset by its `baseVertex`, which AssetStudio leaves out), the vertex data read from the `.resS` when streamed | 2019.1 | Yes |
+| `Mesh` (`MeshFields`) | `subMeshes`, the raw `vertexData`, `compressedMesh` and `indexBuffer`, and the same data decoded: `vertexCount`, `vertices`, `normals`, `tangents`, `colors`, `uv` (UV0 to UV7), `skin` (bone weights) and `indices` (each submesh's triangles). `indices` include each submesh's `baseVertex`, which AssetStudio leaves out | 2019.1 | Yes |
 | `Avatar` (`AvatarFields`) | `avatar`: the runtime avatar (skeletons, poses, the humanoid part with its bones, hands and muscle setup); `tos` (path hash to transform path); `humanDescription`: the bones and settings it was built from | 2019.1 | Yes, and 6000.6 |
 | `AnimatorController` (`AnimatorControllerFields`) | `controller`: layers (with their masks), state machines (states, transitions with their conditions, blend trees, entry and exit selectors) and parameters with their defaults; `tos` (name hash to name), `animationClips`, `stateMachineBehaviours` | 2019.1 | Yes, and 6000.6 |
 | `Animator` (`AnimatorFields`) | `avatar`, `controller` (pointers), `gameObject`, `enabled`, `cullingMode`, `updateMode`, `applyRootMotion` and the other flags | 2019.1 | Yes, and 6000.6 |
 | `AnimatorOverrideController` (`AnimatorOverrideControllerFields`) | `controller`, and `clips`: each original clip with the clip that overrides it | 2019.1 | Yes, and 6000.6 |
-| `AnimationClip` (`AnimationClipFields`) | `legacy`; a legacy clip's curves (`positionCurves`, `rotationCurves`, `eulerCurves`, `scaleCurves`, `floatCurves`, `pptrCurves`); a Mecanim clip's `muscleClip` (its streamed, dense and constant parts, raw, and its loop settings) and `clipBindingConstant` (what each curve animates); `sampleRate`, `wrapMode`, `events` | 2019.1 | Yes, and 6000.6 |
+| `AnimationClip` (`AnimationClipFields`) | `legacy`; a legacy clip's curves (`positionCurves`, `rotationCurves`, `eulerCurves`, `scaleCurves`, `floatCurves`, `pptrCurves`); a Mecanim clip's (one for an `Animator`) `muscleClip` (its streamed, dense and constant parts, raw, and its loop settings) and `clipBindingConstant` (what each curve animates); `sampleRate`, `wrapMode`, `events` | 2019.1 | Yes, and 6000.6 |
 | `Animation` (`AnimationFields`) | A legacy `Animation` component: `clip` (the default one) and `clips` (pointers), `gameObject`, `enabled`, `wrapMode`, `playAutomatically`, `animatePhysics`, `cullingType`, `updateMode` (2023.1+) | 2019.1 | Yes, and 6000.6 |
 | `GameObject` (`GameObjectFields`) | `component` (each `{ component }` pointer, the `Transform` first), `layer`, `name`, `tag`, `isActive` | 2019.1 | Yes, and 6000.6 |
 | `Transform` (`TransformFields`) | `gameObject`, `localRotation`, `localPosition`, `localScale`, `children`, `father` (pointers to the parent and child `Transform`s) | 2019.1 | Yes, and 6000.6 |
@@ -695,27 +740,24 @@ starts there. The older readers keep the older layouts they already had.
 | `MeshRenderer` (`MeshRendererFields`) | `materials`, `gameObject`, `enabled`, the shadow, probe, lightmap and sorting settings, `additionalVertexStreams` | 2019.1 | Yes, and 6000.6 |
 | `SkinnedMeshRenderer` (`SkinnedMeshRendererFields`) | `mesh`, `bones`, `rootBone`, `blendShapeWeights`, `aabb`, `quality`, and the renderer fields as `MeshRenderer` | 2019.1 | Yes, and 6000.6 |
 
-- The animation classes' nested runtime structs keep their raw arrays: curves and muscle values
-  are not decoded here.
+- The animation classes keep their raw arrays: curves and muscle values are not decoded here.
   [`unity-asset-reader-animation`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/animation/README.md)'s
   `clipCurves()` decodes them.
 - Every other class (`Camera`, `Light`, `Canvas`, ...) comes from its type tree. In a bundle
-  without type trees, `obj.read()` throws `UnsupportedError` for them.
-- The class readers are for player builds. See [Not supported](#not-supported) for the editor
-  files they refuse.
+  without type trees, `asset.data` and `obj.read()` throw `UnsupportedError` for them.
+- The class readers are for player builds. See [Not supported](#not-supported) for files written for
+  the editor.
 
 ### Unity versions
 
-- A class reader reads a version newer than its newest gate (6000.6) with the newest layout it
-  knows.
-- `readTypeTree()` does not depend on the Unity version, so it reads every format from 2 to 23.
-- Format 23's type-tree content hashes and blob headers follow UnityPy 1.25.4. AssetStudio does
-  not yet handle that layout.
-- A zero-length blob has no embedded tree. So a generic dump of an object using it throws
-  `UnsupportedError`, as it does when type trees are disabled.
-- A SerializedFile of format 6 or older records no Unity version. In a bundle, it takes the
-  bundle's `unityRevision`. A loose one has version `[0, 0, 0, 0]`, and the class readers treat
-  it as a version-stripped file (below).
+- **Newer than 6000.6:** the class readers use the newest layout they know.
+- **`readTypeTree()` does not depend on the Unity version.** It reads every SerializedFile format
+  from 2 to 23.
+- **Format 23** (Unity 6000.6) is read as UnityPy 1.25.4 reads it. AssetStudio does not handle it
+  yet. An object whose type has no tree in such a file throws `UnsupportedError`, as in a file built
+  without type trees.
+- **Format 6 and older** records no Unity version. In a bundle, the file takes the version the
+  bundle records. A loose file is treated as a version-stripped one (below).
 
 The editors and formats each part is tested on are listed in
 [How it is tested](#how-it-is-tested).
@@ -731,17 +773,16 @@ const env = load(bytes, { unityVersion: "2019.4.41f2" });
 const web = await open(url, { unityVersion: "2019.4.41f2" });
 ```
 
-- This fallback fills a missing or stripped version after trying the enclosing bundle's
-  revision.
-- It preserves recorded versions and usable bundle revisions.
-- It also applies to loose files below SerializedFile format 7.
-- The option must name an editor: `major.minor.patch` with an optional build suffix and custom
-  postfix, such as `2021.3.15f1c1`.
-- Invalid strings, including `"0.0.0"`, throw `RangeError`. Non-strings throw `TypeError`.
+- A version the file or its bundle records always wins. `unityVersion` only fills in a missing or
+  stripped one, also in loose files of SerializedFile format 6 or older, which record none.
+- It must name an editor: `major.minor.patch`, optionally with a build suffix, such as
+  `2021.3.15f1c1`. Any other string, `"0.0.0"` included, throws a `RangeError`; anything but a
+  string, a `TypeError`.
 
-Without a usable version, `readTypeTree()` reads the file as usual. Each class reader reads such
-an object only when its bytes or the SerializedFile format leave one layout. Otherwise it throws
-`UnsupportedError` (kind `"Unity version"`):
+Without a usable version, `readTypeTree()` reads the file as usual. A class reader reads an object
+only when the file leaves no doubt about its layout, and otherwise throws `UnsupportedError` (kind
+`"Unity version"`). In the table, "Unity 2019 only" means SerializedFile formats 18 to 21, which
+only Unity 2019 writes; other formats are refused.
 
 | Class | Version-stripped |
 |---|---|
@@ -749,41 +790,41 @@ an object only when its bytes or the SerializedFile format leave one layout. Oth
 | `TextAsset` | Read, format 7 and later |
 | `MonoBehaviour` | Read |
 | `MonoScript` | Refused |
-| `Material` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `Shader` | Read in format 21 (Unity 2019.3 and 2019.4), refused otherwise |
+| `Material` | Unity 2019 only |
+| `Shader` | Format 21 only (Unity 2019.3 and 2019.4) |
 | `Texture2D` | Refused |
 | `Cubemap` | Refused |
 | `Texture2DArray` | Refused |
 | `Texture3D` | Refused |
-| `Sprite` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `SpriteAtlas` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
+| `Sprite` | Unity 2019 only |
+| `SpriteAtlas` | Unity 2019 only |
 | `AudioClip` | Read, format 18 and later |
 | `VideoClip` | Read, format 21 and later |
 | `Font` | Read, format 16 and later |
 | `MovieTexture` | Refused |
-| `Mesh` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `Avatar` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `AnimatorController` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `Animator` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `AnimatorOverrideController` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `AnimationClip` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `Animation` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `GameObject` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `Transform` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `RectTransform` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `MeshFilter` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `MeshRenderer` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
-| `SkinnedMeshRenderer` | Read in formats 18 to 21 (Unity 2019), refused otherwise |
+| `Mesh` | Unity 2019 only |
+| `Avatar` | Unity 2019 only |
+| `AnimatorController` | Unity 2019 only |
+| `Animator` | Unity 2019 only |
+| `AnimatorOverrideController` | Unity 2019 only |
+| `AnimationClip` | Unity 2019 only |
+| `Animation` | Unity 2019 only |
+| `GameObject` | Unity 2019 only |
+| `Transform` | Unity 2019 only |
+| `RectTransform` | Unity 2019 only |
+| `MeshFilter` | Unity 2019 only |
+| `MeshRenderer` | Unity 2019 only |
+| `SkinnedMeshRenderer` | Unity 2019 only |
 
-The version-stripped fixtures, in formats 21 and 22, hold a `TextAsset`, a `Material`,
-`AudioClip`s, a `VideoClip`, a `Font`, the font's `Texture2D` and the bundle's `AssetBundle`.
-The other rows are unit tests.
+This is tested on version-stripped bundles for `TextAsset`, `Material`, `AudioClip`, `VideoClip`,
+`Font`, `Texture2D` and `AssetBundle`, and on unit tests for the rest.
 
 ### Scripts in files built without type trees
 
-Most player builds strip type trees (`DisableWriteTypeTree`), so a `MonoBehaviour` or
-`ScriptableObject` gives up only its header: the script's own fields need the script's type
-tree. If you have it, pass it to `load()` or `open()`, keyed by script:
+A `MonoBehaviour` or `ScriptableObject` holds the data of a C# script, and only the script's type
+tree says which fields that data has. Most player builds leave type trees out
+(`DisableWriteTypeTree`), and then `asset.data` has the header only, without `fields`. If you have
+the type tree from elsewhere, pass it to `load()` or `open()`, keyed by script:
 
 ```ts
 const env = load(bytes, {
@@ -797,30 +838,49 @@ const env = load(bytes, {
 for (const asset of env.assets("MonoBehaviour")) console.log(asset.data.fields);
 ```
 
-- **Making the trees** is up to you: this library does not read assemblies. Generators such
-  as UnityPy's `TypeTreeGenerator` build them from the game's DLLs (or, for IL2CPP, from
-  Il2CppDumper's dummy DLLs).
-- **The format** is a `TypeTreeNodeData[]`: the nodes in pre-order, the root (`level` 0)
-  first, each `{ type, name, level, byteSize, metaFlag }`, optionally `typeFlags` and
-  `version`. It is plain JSON. A `TypeTreeNode[]` of another file is accepted as it is. From a
-  UnityPy `TypeTreeNode` `node`:
-  `[{"type": d["m_Type"], "name": d["m_Name"], "level": d["m_Level"], "byteSize": d["m_ByteSize"], "metaFlag": d["m_MetaFlag"]} for d in node.to_dict_list()]`.
-- **Keys:** the script name uses the `MonoScript` the object's `m_Script` points at
-  (`"<m_AssemblyName>:<m_ClassName>"` in the global namespace; the assembly is
-  `"Assembly-CSharp"`, without `.dll`, from Unity 6). The script id
-  (`SerializedType.scriptId`) is for when that `MonoScript` is not loaded or cannot be read.
-- **Lookup order:** the file's own type tree, then the tree of the script's name, then the tree
-  of its script id, then the header only.
-- **A tree that does not fit** (it does not consume exactly the object's bytes) throws
-  `CorruptError` naming the script, rather than reading garbage.
-- **`[SerializeReference]` data** cannot be read this way: the file has no type trees for the
-  referenced types either, so a supplied tree reaching a referenced object throws
-  `UnsupportedError`. An empty `[SerializeReference]` registry reads.
+**Making the trees** is up to you: this library does not read assemblies. Generators such as
+UnityPy's `TypeTreeGenerator` build them from the game's DLLs (or, for IL2CPP, from Il2CppDumper's
+dummy DLLs).
+
+**The format** is a `TypeTreeNodeData[]`, which is plain JSON: the nodes in pre-order, the root
+(`level` 0) first, each `{ type, name, level, byteSize, metaFlag }`. A `TypeTreeNode[]` of another
+file is accepted as it is. In Python, from a UnityPy `TypeTreeNode` called `node`:
+
+```python
+[
+    {
+        "type": d["m_Type"],
+        "name": d["m_Name"],
+        "level": d["m_Level"],
+        "byteSize": d["m_ByteSize"],
+        "metaFlag": d["m_MetaFlag"],
+    }
+    for d in node.to_dict_list()
+]
+```
+
+**The keys** come in two forms:
+
+- The script name, from the `MonoScript` that the object's `m_Script` points at. In the global
+  namespace it is `"<m_AssemblyName>:<m_ClassName>"`. From Unity 6 on, the assembly name has no
+  `.dll`: `"Assembly-CSharp"`.
+- The script id (`SerializedType.scriptId`), for when that `MonoScript` is not loaded or cannot be
+  read.
+
+An object is read with the first of these that exists: the file's own type tree, the tree of the
+script's name, the tree of its script id. Without any, you get the header only.
+
+**What throws:**
+
+- A tree that does not fit, because it does not consume exactly the object's bytes, throws a
+  `CorruptError` naming the script.
+- `[SerializeReference]` data throws an `UnsupportedError`: the file has no type trees for the
+  referenced types either. An object with an empty registry of references reads.
 
 ## API reference
 
 Every export, grouped. Each one has full JSDoc (parameters, return values, what it throws) in the
-bundled `index.d.ts`, so your editor shows it on hover. All of it is stable API except the
+bundled type declarations, so your editor shows it on hover. All of it is stable API except the
 [internal exports](#internal-exports).
 
 ### Loading
@@ -832,15 +892,15 @@ bundled `index.d.ts`, so your editor shows it on hover. All of it is stable API 
 | `OpenSource`, `OpenOptions` | What `open()` takes; options include `LoadOptions`, a `fetch` replacing the global one, `signal` and `onProgress` ([details](#cancel-open-and-show-its-progress)) |
 | `OpenProgress` | What `onProgress` gets: `{ step, index, file, container?, done, total? }` |
 | `ResponseLike`, `RequestLike`, `BlobLike`, `URLLike`, `AbortSignalLike` | The parts of the WHATWG types `open()` uses, which `Response`, `Request`, `Blob`, `File`, `URL` and `AbortSignal` fit |
-| `Env` | `files`, `errors` (what was left out, see [Errors](#errors)), `objects`, `assets(...types)`, `get(path)`, `resolve(pptr, from)`, `readResource(ref, from)` |
+| `Env` | `files`, `errors` (what was [left out](#skip-what-cannot-be-read)), `objects`, `assets(...types)`, `get(path)`, `resolve(pptr, from)`, `readResource(ref, from)` |
 | `LoadSource` | One input of `load()`: bytes, a `LoadInput`, or `{ data }` without a name (called `input <index>`) |
 | `LoadInput` | `{ name, data }`: one named file for `load()`; `data` is a `Uint8Array` or `ArrayBuffer`. `unpackedBytes` (optional): what you already unpacked to get it, counted against `maxDecompressedBytes` |
-| `LoadOptions` | `unityVersion`: fallback editor version for files that record none or have a stripped version; `typeTrees`: type trees for the MonoBehaviours of files built without them, by script ([details](#scripts-in-files-built-without-type-trees)); `maxDecompressedBytes`: the most one input may unpack to ([details](#limit-what-a-file-may-unpack-to)); `onError`: what to do with a file or an `AssetBundle` object that cannot be read ([details](#errors)) |
+| `LoadOptions` | `unityVersion`: fallback editor version for files that record none or have a stripped version; `typeTrees`: type trees for the MonoBehaviours of files built without them, by script ([details](#scripts-in-files-built-without-type-trees)); `maxDecompressedBytes`: the most one input may unpack to ([details](#limit-what-a-file-may-unpack-to)); `onError`: what to do with a file or an `AssetBundle` object that cannot be read ([details](#skip-what-cannot-be-read)) |
 | `LoadedFile` | `{ path, data }`: one unpacked file |
 | `ResourceRef` | `{ path, offset, size }`: a byte range of a resource file (a `StreamingInfo`) |
 | `PPtr` | `{ m_FileID, m_PathID }`: a pointer as a type tree holds it |
 | `PPtrResolution` | What `env.resolve` returns: `found` with the object, or why not |
-| `resolveOrThrow(env, pptr, from, what, classId?)` | `env.resolve` for a pointer that must lead somewhere: the object, optionally checked to be of class `classId`, or an error naming the field (`what`): `ResourceNotFoundError` for a file not loaded, its message ending with the dependencies the `AssetBundle` of `from`'s bundle declares (`(this bundle declares dependencies: a, b)`) when there are any, `CorruptError` otherwise |
+| `resolveOrThrow(env, pptr, from, what, classId?)` | `env.resolve` for a pointer that must lead somewhere: the object, optionally checked to be of class `classId`. It throws a `ResourceNotFoundError` for a file not loaded and a `CorruptError` otherwise; `what` names the field in the message |
 | `sceneRoots(env)` | The `GameObject`s at the top of every loaded hierarchy ([details](#walk-a-scene-or-prefab)). `CorruptError` for a cycle in `m_Father` |
 | `walk(env, root, options?)` | Yields a `GameObject` and everything below it, depth first in `m_Children` order. `CorruptError` for a cycle, a child listed twice or more than 1024 levels |
 | `SceneNode`, `WalkOptions` | What `walk` yields: `{ gameObject, transform, components, parent }`; and its options: `{ read? }`, a function to read objects with instead of `obj.read()`, such as one that keeps what it read |
@@ -901,11 +961,21 @@ you. Call one yourself only to read an object as a specific class.
 ### `asset.data` shapes
 
 Each `toXFields(data)` turns what `obj.read()` returns for class `X` into what `asset.data` is for
-it. `env.assets()` calls them for you.
+it. `asset.data` calls them for you. Types in brackets are used inside the one before them.
 
 | Export | Result types |
 |---|---|
-| `toAssetBundleFields`, `toTextAssetFields`, `toMonoScriptFields`, `toMaterialFields`, `toShaderFields`, `toTexture2DFields`, `toCubemapFields`, `toTexture2DArrayFields`, `toTexture3DFields`, `toSpriteFields`, `toSpriteAtlasFields`, `toAudioClipFields`, `toVideoClipFields`, `toFontFields`, `toMovieTextureFields`, `toMeshFields` | `AssetBundleFields`, `TextAssetFields`, `MonoScriptFields`, `MaterialFields` (`UnityPropertySheetFields`, `UnityTexEnvFields`), `ShaderFields` (`SerializedShaderFields`, `SerializedPropertyFields`, `SerializedSubShaderFields`, `SerializedPassFields`, `SerializedShaderStateFields`, `SerializedProgramFields`, `SerializedSubProgramFields`, `SerializedPlayerSubProgramFields`, `ProgramParametersFields`, `VectorParameterFields`, `MatrixParameterFields`, `StructParameterFields`, `TextureParameterFields`, `BufferBindingFields`, `ConstantBufferFields`, `UAVParameterFields`, `SamplerParameterFields`, `BindingFields`), `Texture2DFields` (`GLTextureSettingsFields`), `CubemapFields`, `Texture2DArrayFields`, `Texture3DFields`, `SpriteFields` (`SpriteRenderDataFields`, `VertexDataFields`, `SubMeshFields`, `AABBFields`), `SpriteAtlasFields` (`SpriteAtlasDataFields`, `SpriteInstanceDataFields`), `AudioClipFields` and `VideoClipFields` (`StreamedResourceFields`), `FontFields`, `MovieTextureFields`, `MeshFields` (`CompressedMeshFields`, `PackedFloatVectorFields`, `PackedIntVectorFields`, `MinMaxAABBFields`, `MeshLodInfoFields`) |
+| `toAssetBundleFields` | `AssetBundleFields` |
+| `toTextAssetFields` | `TextAssetFields` |
+| `toMonoScriptFields` | `MonoScriptFields` |
+| `toMaterialFields` | `MaterialFields` (`UnityPropertySheetFields`, `UnityTexEnvFields`) |
+| `toShaderFields` | `ShaderFields` (`SerializedShaderFields`, `SerializedPropertyFields`, `SerializedSubShaderFields`, `SerializedPassFields`, `SerializedShaderStateFields`, `SerializedProgramFields`, `SerializedSubProgramFields`, `SerializedPlayerSubProgramFields`, `ProgramParametersFields`, `VectorParameterFields`, `MatrixParameterFields`, `StructParameterFields`, `TextureParameterFields`, `BufferBindingFields`, `ConstantBufferFields`, `UAVParameterFields`, `SamplerParameterFields`, `BindingFields`) |
+| `toTexture2DFields`, `toCubemapFields`, `toTexture2DArrayFields`, `toTexture3DFields` | `Texture2DFields` (`GLTextureSettingsFields`), `CubemapFields`, `Texture2DArrayFields`, `Texture3DFields` |
+| `toSpriteFields` | `SpriteFields` (`SpriteRenderDataFields`, `VertexDataFields`, `SubMeshFields`, `AABBFields`) |
+| `toSpriteAtlasFields` | `SpriteAtlasFields` (`SpriteAtlasDataFields`, `SpriteInstanceDataFields`) |
+| `toAudioClipFields`, `toVideoClipFields` | `AudioClipFields`, `VideoClipFields` (`StreamedResourceFields`) |
+| `toFontFields`, `toMovieTextureFields` | `FontFields`, `MovieTextureFields` |
+| `toMeshFields` | `MeshFields` (`CompressedMeshFields`, `PackedFloatVectorFields`, `PackedIntVectorFields`, `MinMaxAABBFields`, `MeshLodInfoFields`) |
 | `toAnimationFields` | `AnimationFields` |
 | `toRectTransformFields` | `RectTransformFields` |
 | `toAvatarFields`, `toAnimatorControllerFields`, `toAnimatorFields`, `toAnimatorOverrideControllerFields` | `AvatarFields`, `AnimatorControllerFields`, `AnimatorFields`, `AnimatorOverrideControllerFields` (`AnimationClipOverrideFields`, `ValueConstantFields`, `ValueArrayConstantFields`, `SkeletonMaskElementFields`, `SkeletonMaskFields`, `LayerConstantFields`, `ConditionConstantFields`, `TransitionConstantFields`, `MotionNeighborListFields`, `Blend2dDataConstantFields`, `Blend1dDataConstantFields`, `BlendDirectDataConstantFields`, `BlendTreeNodeConstantFields`, `BlendTreeConstantFields`, `StateConstantFields`, `SelectorTransitionConstantFields`, `SelectorStateConstantFields`, `StateMachineConstantFields`, `ValueArrayFields`, `ControllerConstantFields`, `StateKeyFields`, `StateRangeFields`, `StateMachineBehaviourVectorDescriptionFields`, `SkeletonNodeFields`, `LimitFields`, `AxesFields`, `SkeletonFields`, `SkeletonPoseFields`, `HandFields`, `HumanFields`, `AvatarConstantFields`, `SkeletonBoneLimitFields`, `HumanBoneFields`, `SkeletonBoneFields`, `HumanDescriptionFields`) |
@@ -921,7 +991,7 @@ For tools that work below `load()`:
 | Export | What |
 |---|---|
 | `detectFileType(data)`, `FileType` | Sniff what a file is from its first bytes; never throws |
-| `isResourceFileName(name)` | Whether a name marks a resource file (`.resS`, `.resource`), whose bytes a magic number says nothing about. `load()` and `open()` keep such an input as it is, unless Unity's own signature is in it |
+| `isResourceFileName(name)` | Whether a name marks a resource file (`.resS`, `.resource`). `load()` and `open()` keep such an input as it is, unless it starts with one of Unity's container signatures |
 | `detectContainer(data)`, `SupportedFileType` | The same, but throws `UnsupportedError` for what cannot be opened |
 | `readBundle(data)`, `BundleFile`, `BundleHeader`, `StorageBlock`, `StreamFile`, `NodeFlags` | Unpack one UnityFS / UnityWeb / UnityRaw bundle: its header, its data blocks (`blocks`, each with its codec in `flags & 0x3f`) and its files |
 | `readWebFile(data)`, `WebFile` | Unpack one `UnityWebData1.0` file |
@@ -933,14 +1003,12 @@ For tools that work below `load()`:
 | `gunzip`, `unzlib` | gzip and zlib through the platform's `DecompressionStream`: `async`, each returning a promise, rejected with a `CorruptError` on a damaged or truncated stream |
 | `BinaryReader`, `Endian` | Bounds-checked reader over a `Uint8Array`, little- or big-endian |
 | `UnsupportedError`, `CorruptError`, `ResourceNotFoundError` | See [Errors](#errors) |
-| `OnError`, `Failure`, `FailureWhere` | The `onError` option, the `{ where, error }` it reports, and its `where`; see [Errors](#errors) |
+| `OnError`, `Failure`, `FailureWhere` | The `onError` option, the `{ where, error }` it reports, and its `where`; see [Skip what cannot be read](#skip-what-cannot-be-read) |
 
 ### Internal exports
 
 These exist only for the feature packages of this repo, and are marked `@internal` in the JSDoc.
-Do not build on them in an application: they are not part of the API this package promises to keep.
-A minor version may change one, as long as every published feature package whose peer range allows
-that version keeps working.
+Do not build on them in an application: a minor version may change one.
 
 | Export | What |
 |---|---|
@@ -950,23 +1018,17 @@ that version keeps working.
 
 #### glTF writer
 
-The building blocks of a binary glTF 2.0 file (`.glb`), for the feature packages that export
-models. Two exporters are built on it:
+The building blocks of a binary glTF 2.0 file (`.glb`). It follows the glTF 2.0 specification and
+knows nothing about Unity. To export models, use one of the functions built on it:
 
 - `meshToGltf()` in
   [`unity-asset-reader-mesh`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/mesh/README.md);
 - `sceneToGltf()` in
   [`unity-asset-reader-animation`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/animation/README.md).
 
-About the writer itself:
-
-- It follows the glTF 2.0 specification and knows nothing about Unity.
-- What goes in, and how Unity's left-handed space is converted, is the caller's choice.
-- Sync, no dependency.
-
 | Export | What |
 |---|---|
-| `GltfWriter` | `new GltfWriter(generator)`, then `addAccessor()`, `addTexture()` (a PNG file's bytes), `addMaterial()`, `addMesh()`, `addSkin()`, `addNode()`, `addAnimation()` and `addScene()`, each returning the index the others refer to it by; `toGlb()` checks the references and the spec's rules on counts, formats, attribute names, bounds, materials, buffer view targets, index and joint values, the node hierarchy and keyframe times (`UnsupportedError`), not the spec's other rules, and returns the file's bytes |
+| `GltfWriter` | `new GltfWriter(generator)`, then `addAccessor()`, `addTexture()` (a PNG file's bytes), `addMaterial()`, `addMesh()`, `addSkin()`, `addNode()`, `addAnimation()` and `addScene()`, each returning the index the others refer to it by. `toGlb()` returns the file's bytes. It throws an `UnsupportedError` for a file that breaks the main rules of the glTF specification; it does not check all of them |
 | `GltfAccessor`, `GltfComponentArray`, `GltfAccessorType` | One accessor: a typed array (its class picks the component type), `SCALAR` to `MAT4`, the buffer view's `target`, `normalized`, and `bounds` for the `min` and `max` glTF requires of `POSITION` and animation inputs |
 | `GltfMaterial` | A material: `name`, `baseColorTexture`, `metallicFactor` |
 | `GltfMesh`, `GltfPrimitive` | A mesh of triangle primitives: attributes, indices, material, morph targets (`POSITION`, `NORMAL`, `TANGENT` deltas) and default `weights` |
@@ -978,32 +1040,24 @@ About the writer itself:
 
 Each of these throws `UnsupportedError` naming what it found:
 
-- Compression: LZHAM, brotli (a WebGL build's `.br` files: decompress them first), zstd.
-- Containers: `UnityArchive`, zip archives (extract the zip first).
-- Encrypted bundles (UnityCN and other game-specific encryption), and the containers of games
+- **Compression:** LZHAM, zstd, and brotli (a WebGL build's `.br` files: decompress them first).
+- **Containers:** `UnityArchive`, and zip archives (extract the zip first).
+- **Encrypted bundles** (UnityCN and other game-specific encryption), and the containers of games
   that modified the format.
-- One bundle that unpacks to more than `0x7fffffff` bytes (2 GiB), and one input that unpacks to
-  more than [`maxDecompressedBytes`](#limit-what-a-file-may-unpack-to).
-- A class reader for a version it has no layout for:
-  - before its "From" version in [Classes](#classes) (`Texture2D` has none);
-  - a version-stripped file where the bytes do not decide the layout
-    ([Version-stripped files](#version-stripped-files)).
-
-  `readTypeTree()` still works on such files.
-- An editor file (`BuildTarget.NoTarget`), read by a class reader that reads player data only:
-  - the readers of `Texture2D`, `MovieTexture`, `MonoScript`, `MonoBehaviour`, `Shader`,
-    `Sprite`, `SpriteAtlas`, `AudioClip`, `Mesh`, `Avatar`, `AnimatorController`, `Animator`,
-    `AnimatorOverrideController`, `AnimationClip`, `Animation`, `GameObject`, `Transform`,
-    `RectTransform`, `MeshFilter`, `MeshRenderer` and `SkinnedMeshRenderer`;
-  - `Material`'s reader, from Unity 2022.1 on.
-
-  `readTypeTree()` reads editor files.
-- A `Mesh` whose vertices or triangles cannot be decoded: a submesh of lines or points, a vertex
-  format Unity does not define, bone weights in an integer format or more than four per vertex
-  (AssetStudio throws for each). `readMesh()` still reads its fields, and `decodeMesh()` with
-  `onError` leaves out only the submeshes that cannot be decoded. An index past the
-  vertices, with its submesh's `baseVertex` added, throws `CorruptError`, and so does a mesh that
-  claims far more items, channels or indices than its bytes hold.
+- **Too big or too deep:** a bundle that unpacks to more than 2147483647 bytes (2 GiB - 1), an input
+  that unpacks to more than [`maxDecompressedBytes`](#limit-what-a-file-may-unpack-to), and
+  containers nested more than 16 levels deep.
+- **A Unity version the class reader has no layout for:** one before its "From" version in
+  [Classes](#classes), or a [version-stripped file](#version-stripped-files) whose layout is in
+  doubt. `readTypeTree()` still works on such files.
+- **Editor files:** files written for the Unity editor itself (`BuildTarget.NoTarget`), not for a
+  player. The class readers refuse them, except those of `AssetBundle`, `TextAsset`, `Font` and
+  `VideoClip`, and `Material` before Unity 2022.1. `readTypeTree()` reads them, and `asset.data` of
+  a `MonoBehaviour` with a type tree works too.
+- **A `Mesh` that cannot be decoded**, as in AssetStudio: a submesh of lines or points, a vertex
+  format Unity does not define, bone weights in an integer format or more than four per vertex.
+  `readMesh()` still reads the raw fields, and [`decodeMesh()`](#skip-what-cannot-be-read) with
+  `onError` leaves out only the submeshes that cannot be decoded.
 
 Out of scope for this package:
 
@@ -1018,23 +1072,30 @@ Texture and sprite pixels, and PNG encoding, are in
 
 ## How it is tested
 
-Bundles built by the Unity editor from our own projects (the fixtures) are read and compared with
-what UnityPy reads from the same files. The class readers are also checked against
-`readTypeTree()` and, where noted, against AssetStudio and Unity's own type trees.
+Bundles built by the Unity editor from our own projects (the
+[fixtures](https://github.com/fatal10110/unity-asset-reader/blob/main/fixtures/README.md)) are read
+and compared with what UnityPy reads from the same files. The class readers are also checked against
+`readTypeTree()`.
 
-| | Unity versions |
-|---|---|
-| **Tested** on editor-built fixtures | **2019.4.41f2, 2020.3.30f1 and 6000.3.25f1**: SerializedFile formats 21 and 22, UnityFS formats 7 and 8, LZ4, LZMA and uncompressed blocks, with and without type trees, and version-stripped |
-| **Tested** format-23 metadata, generic type-tree dumps, `Sprite` and `SpriteAtlas` | **6000.6.4f1**: five fixtures, compared with UnityPy 1.25.4. `unity-asset-reader-texture` cuts the sprites such an atlas holds (`packedSprites()`) |
-| **Tested** `Shader` | **2019.4.41f2, 2020.3.30f1, 6000.3.26f1 and 6000.6.4f1**: DX11, GLES3 and Vulkan builds, and Metal from 2020.3 and 6000.3, against `readTypeTree()`; every Shader layout from 2019.1 to 6000.6 against UnityPy's reading of a synthetic object |
-| **Tested** `Mesh` skin and blend shapes | **2019.4.41f2, 2020.3.30f1, 6000.3.26f1 and 6000.6.4f1**: a mesh with up to four bone influences per vertex and two blend shapes, plain and compressed (not 2020.3), against UnityPy's decoded skin and AssetStudio's (not 6000.6), and `readTypeTree()` |
-| **Tested** `Avatar`, `AnimatorController`, `Animator`, `AnimatorOverrideController` | **2019.4.41f2, 2020.3.30f1, 6000.3.26f1 and 6000.6.4f1**: a humanoid and a generic avatar, a controller with two layers, a mask, a sub-state machine, 1D, 2D and direct blend trees and behaviours, an override controller, typed and without type trees, against `readTypeTree()`; every layout from 2019.1 to 6000.6 (the Animator's patch-release gates included) against Unity's own type trees |
-| **Tested** `AnimationClip` | **2019.4.41f2, 2020.3.30f1, 6000.3.26f1 and 6000.6.4f1**: a legacy clip with every curve kind and Mecanim clips whose curves land in the streamed, dense and constant parts, with bindings, a sprite swap and events, typed and without type trees, against `readTypeTree()`; every layout from 2019.1 to 6000.6 (the split curve count's patch-release gates included) against Unity's own type trees |
-| **Tested** `GameObject`, `Transform`, `MeshFilter`, `MeshRenderer`, `SkinnedMeshRenderer` | **2019.4.41f2, 2020.3.30f1, 6000.3.26f1 and 6000.6.4f1**: two prefabs (a skinned hierarchy with a mesh renderer and a humanoid one), typed and without type trees, and the animator fixtures' GameObjects and Transforms, against `readTypeTree()`; every layout from 2019.1 to 6000.6 against Unity's own type trees |
-| **Tested** `Animation` | **2019.4.41f2, 2020.3.30f1, 6000.3.26f1 and 6000.6.4f1**: a legacy `Animation` component listing a Mecanim clip, every field away from its default, typed and without type trees, against `readTypeTree()`; every layout from 2019.1 to 6000.6 against Unity's own type trees |
-| **Tested** `RectTransform` | **2019.4.41f2, 2020.3.30f1, 6000.3.26f1 and 6000.6.4f1**: a Canvas with three children, their anchors set, typed and without type trees, against `readTypeTree()`; every layout from 2019.1 to 6000.6 against Unity's own type trees |
-| Tested on unit tests only | The class readers' version gates from 3.4 to 6000.6 and their refusals (see [Version-stripped files](#version-stripped-files) and [Not supported](#not-supported)); SerializedFile formats 6, 8 and 15 |
-| Handled in code, no test | The rest of SerializedFile formats 2 to 22; `Texture2D`'s layouts before 3.4 (gates at 2.6 and 3.0) |
+| Tested on bundles | Unity versions | What they cover |
+|---|---|---|
+| Containers and the basic classes | 2019.4.41f2, 2020.3.30f1, 6000.3.25f1 | SerializedFile formats 21 and 22; UnityFS formats 7 and 8; LZ4, LZMA and uncompressed blocks; with and without type trees, and version-stripped |
+| Format 23 | 6000.6.4f1 | Metadata and type tree dumps |
+| `Sprite`, `SpriteAtlas` | 2019.4.41f2, 6000.3.25f1, 6000.6.4f1 | Sprites on their own and in atlases: flipped by packing, trimmed, with tight meshes |
+| `Cubemap`, `Texture2DArray`, `Texture3D` | All four | Several formats, with mip levels (2019.4: `Texture3D` as RGBA32 only) |
+| `Shader` | All four | DX11, GLES3 and Vulkan builds, and Metal from 2020.3 and 6000.3 |
+| `Mesh` skin and blend shapes | All four | Up to four bone influences per vertex and two blend shapes; plain and compressed (not 2020.3). The skin is also compared with AssetStudio's (not 6000.6) |
+| `Avatar`, `AnimatorController`, `Animator`, `AnimatorOverrideController` | All four | A humanoid and a generic avatar, and a controller with layers, a mask, a sub-state machine and blend trees |
+| `AnimationClip`, `Animation` | All four | Legacy clips with every curve kind, and Mecanim clips with bindings, a sprite swap and events |
+| `GameObject`, `Transform`, `RectTransform`, `MeshFilter`, `MeshRenderer`, `SkinnedMeshRenderer` | All four | Two prefabs, one skinned and one humanoid, and a Canvas with three children |
+
+"All four" is 2019.4.41f2, 2020.3.30f1, 6000.3.26f1 and 6000.6.4f1. For the classes in those rows,
+every layout from 2019.1 to 6000.6 is also tested against Unity's own type trees.
+
+- **Only in unit tests:** the class readers' layouts from Unity 3.4 on that no bundle has, and their
+  refusals; SerializedFile formats 6, 8 and 15.
+- **In the code, but not tested:** the other SerializedFile formats from 2 to 20, and the layouts of
+  `Texture2D` before Unity 3.4.
 
 ## Requirements
 
@@ -1043,8 +1104,7 @@ what UnityPy reads from the same files. The class readers are also checked again
 - **Node.js:** 20.19+ or 22.12+ (`engines`: `^20.19.0 || >=22.12.0`), for both `import` and
   `require`.
   - `lzma1` is published as ES modules only, so `require("unity-asset-reader")` needs a Node.js
-    that can `require()` an ES module
-    ([#172](https://github.com/fatal10110/unity-asset-reader/issues/172)).
+    that can `require()` an ES module.
   - CI tests on 20.19.0 and 22.12.0.
 
 ## Acknowledgements
@@ -1060,10 +1120,13 @@ what UnityPy reads from the same files. The class readers are also checked again
   UnityPy's TPK table, which the common strings and several version gates come from.
 - [lzma1](https://github.com/xseman/lzma1) (MIT) for LZMA: the one runtime dependency.
 
-The full list is in the [repository README](https://github.com/fatal10110/unity-asset-reader/blob/main/README.md#acknowledgements),
-and a comparison with similar npm packages in [COMPARISON.md](https://github.com/fatal10110/unity-asset-reader/blob/main/COMPARISON.md).
+The full list is in the
+[repository README](https://github.com/fatal10110/unity-asset-reader/blob/main/README.md#acknowledgements),
+and a comparison with similar npm packages in
+[COMPARISON.md](https://github.com/fatal10110/unity-asset-reader/blob/main/COMPARISON.md).
 
 ## License
 
 MIT. This package is a derivative port of AssetStudio (MIT) and uses UnityPy (MIT) as a secondary
-reference. Their copyright notices are in [`NOTICE`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/NOTICE).
+reference. Their copyright notices are in
+[`NOTICE`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/NOTICE).

@@ -134,7 +134,7 @@ async function loadWasmModuleFactory(wasmPath?: string): Promise<Untyped> {
  *
  * // Browser - with CDN:
  * await initialize({
- *   wasmPath: 'https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.1/wasm'
+ *   wasmPath: 'https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.3.0/wasm'
  * });
  *
  * // Advanced - load the .wasm from somewhere else. In a browser, wasmPath is still required:

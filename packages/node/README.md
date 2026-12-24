@@ -1,14 +1,15 @@
 # unity-asset-reader-node
 
-Load Unity files and folders from disk in Node.js. This is the Node.js adapter for
-[`unity-asset-reader`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md):
-it adds `loadPath()`, which reads a Unity file or a whole folder from disk and unpacks it.
+Load Unity files from disk in Node.js. `loadPath()` reads a Unity file or a whole folder and unpacks
+it with [`unity-asset-reader`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md).
 
 `loadPath()` also finds the files that belong together:
 
-- each file's `.resS` / `.resource` **sidecars**, the resource files Unity writes next to a file
-  to hold its bulk data (texture pixels, audio);
-- a loose serialized file's **external dependencies** from the same folder;
+- **sidecars**: the `.resS` and `.resource` files Unity writes next to a file to hold its bulk data
+  (texture pixels, audio);
+- **external dependencies**: the other files a loose serialized file points into. A *serialized
+  file* is what Unity stores objects in; a *loose* one is outside any bundle, like a game's
+  `sharedassets0.assets`;
 - **split files** (`.split0`, `.split1`, ...), which it merges.
 
 `unity-asset-reader` itself takes bytes (`Uint8Array`) and works anywhere. Use this package only
@@ -20,29 +21,29 @@ when the files are on a local disk.
 npm install unity-asset-reader unity-asset-reader-node
 ```
 
-`unity-asset-reader` is a peer dependency, so your app has exactly one copy of the parser.
+`unity-asset-reader` is a peer dependency, so your app has exactly one copy of the parser. This
+package needs version `^2.1.0` of it.
 
 ## Quick start
 
 ```js
-import { ClassID, classIdName } from "unity-asset-reader";
 import { loadPath } from "unity-asset-reader-node";
 
 // A folder: every file below it, recursively.
 const env = loadPath("Build/StreamingAssets/bundles");
-for (const obj of env.objects) {
-  console.log(classIdName(obj.type), obj.pathId);
+for (const asset of env.assets()) {
+  console.log(asset.typeName, asset.name, asset.path);
 }
 
-// Or one file, with its externals and sidecars from the same folder
+// Or one file, with its dependencies and sidecars from the same folder
 // (here sharedassets0.assets.resS and sharedassets0.resource, when they exist).
 const level = loadPath("Game_Data/sharedassets0.assets");
-const textures = level.objects.filter((obj) => obj.type === ClassID.Texture2D);
+const textures = [...level.assets("Texture2D")];
 ```
 
 `loadPath()` returns the same `Env` as `load()`, so everything in the
 [`unity-asset-reader` README](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md)
-applies: `env.files`, `env.objects`, `obj.read()`, `env.resolve()`. Add
+applies: `env.files`, `env.assets()`, `asset.data`, `env.get()`. Add
 [`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md)
 for pixels.
 
@@ -55,20 +56,20 @@ A folder is scanned recursively.
 - Every regular file in it is loaded, whatever its name.
 - A symbolic link to a file is read. A link to a folder is not followed.
 - Sockets, FIFOs and devices are not files, and are left out.
-- An empty folder gives an empty `Env`, as `load([])` does.
+- An empty folder gives an empty `Env`.
 
 ### A file
 
 A file is loaded with its sidecars from the same folder: `<name>.resS` and `<stem>.resource`. For
 `sharedassets0.assets`, those are `sharedassets0.assets.resS` and `sharedassets0.resource`.
 
-A loose serialized file also loads the files its `m_Externals` reference (the other files its
-pointers lead into), along with their sidecars and split parts.
+A loose serialized file also loads the files it points into (its *externals*), along with their
+sidecars and split parts, and then the externals of those.
 
-- This follows further external references, skipping names already loaded.
-- External and sidecar names are matched ignoring case.
-- Only neighboring files are considered, never subfolders. Unrelated files are not read.
-- Missing externals are skipped, and pointers into them remain `fileNotLoaded`.
+- Only files in the same folder are considered, never subfolders. Unrelated files are not read.
+- Names are matched ignoring case.
+- A missing external is skipped. `env.resolve()` then answers `fileNotLoaded` for a pointer into it.
+- The externals of a bundle are not looked up: pass the folder that holds all the bundles.
 
 ### Split files
 
@@ -92,23 +93,31 @@ build with its own call to keep them apart.
 
 ### gzip-wrapped files
 
-A gzip-wrapped file (a web server's `.gz`) is unwrapped before `load()` sees it, as often as it is
-wrapped, and keeps its name: a wrapped bundle's files carry their own names, a wrapped `.resS`
-the `.gz` one. That is what core's `open()` does; `load()` itself refuses gzip, because the
-platform's inflate is async. `loadPath()` uses `node:zlib`'s sync one instead, so it stays
-synchronous.
+A gzip-wrapped file (a web server's `.gz`) is unwrapped, as `open()` of `unity-asset-reader` does
+too; its `load()` refuses gzip.
 
-One difference: `loadPath()` also reads a file with zero padding after the gzip stream. `open()`
-refuses it with a `CorruptError` in browsers and in current Node versions; Node 20 and 22.12 ignore
-the padding there too.
-
-A `.resS` or `.resource` file is raw asset data, so it is never unwrapped, even when its first
-bytes look like gzip.
+- The file keeps its name, `.gz` included.
+- A `.resS` or `.resource` file is raw asset data, so it is never unwrapped, even when its first
+  bytes look like gzip.
+- Zero bytes after the end of the gzip data are ignored. `open()` refuses such a file in browsers
+  and in current Node.js versions.
 
 ### Synchronous, like `load()`
 
-`loadPath()` is synchronous, like `load()`: it reads with `readFileSync`, and inflates gzip with
-`gunzipSync`.
+`loadPath()` blocks until everything is read and unpacked. In a server, run it in a worker thread.
+
+## Pass other options to `load()`
+
+`loadPath()` takes only `onError` and `maxDecompressedBytes`, described below. For the other options
+of `load()`, such as `unityVersion` for files that do not say which Unity version built them, read
+the files with `readPath()` and load them yourself:
+
+```js
+import { load } from "unity-asset-reader";
+import { readPath } from "unity-asset-reader-node";
+
+const env = load(readPath("Build/StreamingAssets/bundles"), { unityVersion: "2022.3.10f1" });
+```
 
 ## Files that cannot be read
 
@@ -122,19 +131,26 @@ const env = loadPath("Build/StreamingAssets", {
 env.errors; // the same failures, as a list
 ```
 
-- `"throw"` is the default. `"skip"` leaves files out without calling anything; `env.errors` still
-  lists them.
-- `where.file` is the path on disk. For a split file, it is the path its parts merge to. For a file
-  inside a container, it is the path in there, and `where.container` names the container.
-- A subfolder that cannot be listed is one failure, and a split file with a missing or unreadable
-  part is left out whole.
-- A serialized file that does not parse is reported at the first access that parses it
-  (`env.objects`, `env.errors`, ...), as with `load()`. It stays in `env.files`.
-- An `AssetBundle` object that cannot be read is left out too, as with `load()`: `env.get()` and
-  `asset.path` work without the paths it lists. It is reported at the first of them, or when
-  `env.errors` is read, and `where.pathId` is the object's.
-- The path you give still throws when it does not exist, is neither a file nor a folder, or is a
-  folder that cannot be listed. For a file, so does its own folder.
+`onError` is `"throw"` (the default), `"skip"` (leave files out; `env.errors` still lists them) or a
+function that is called with each failure.
+
+What `where` holds:
+
+- `where.file` is the path on disk. For a split file, it is the path its parts merge to.
+- For a file inside a bundle, `where.file` is its path in there, and `where.container` names the
+  bundle.
+
+What is left out, and when it is reported:
+
+- A subfolder that cannot be listed is one failure. A split file with a missing or unreadable part
+  is left out whole.
+- Serialized files are parsed on first use. So one that does not parse is reported at that point
+  (`env.assets()`, `env.errors`, ...), not during `loadPath()`. It stays in `env.files`.
+- A bundle's `AssetBundle` object, which lists the project paths of its assets, can be damaged too.
+  Then `env.get()` and `asset.path` work without the paths it lists, and `where.pathId` is the
+  object's id.
+- The path you pass to `loadPath()` still throws when it does not exist, is neither a file nor a
+  folder, or is a folder that cannot be listed.
 
 ## Limit what a file may unpack to
 
@@ -146,9 +162,9 @@ const env = loadPath("uploads", { maxDecompressedBytes: 256 * 1024 * 1024 });
 ```
 
 - The limit is per file, over everything unpacked from it: each gzip layer, and each bundle, nested
-  ones included. The default is 2147483647 bytes (2 GiB - 1), as for `load()`.
+  ones included. The default is 2147483647 bytes (just under 2 GiB), as for `load()`.
 - A file over it throws an `UnsupportedError` with `kind` `"decompressed size"` that names it, or is
-  left out with `onError`. Inflating stops at the first chunk past the limit.
+  left out with `onError`.
 - There is no limit on several files together, and none on the size of the files read: those take
   the memory they take on disk.
 
@@ -166,50 +182,53 @@ Without `onError`, `loadPath()` throws:
   larger. The message names the file and the limit, 2147483647 bytes.
 - `CorruptError` when the parts of a split file have a gap. The message names the file and the
   first missing part.
-- `CorruptError` when a gzip-wrapped file does not inflate (truncated, damaged, a CRC32 or length
-  that disagrees), naming the file; `UnsupportedError` when one is wrapped more than 16 times.
+- `CorruptError` when a gzip-wrapped file is truncated or damaged, naming the file.
+- `UnsupportedError` (`kind` `"container nesting"`) when a file is wrapped in gzip more than 16
+  times.
 - `UnsupportedError` (`kind` `"decompressed size"`) when a file unpacks to more than
   [`maxDecompressedBytes`](#limit-what-a-file-may-unpack-to), naming the file.
-- Anything `load()` or `readSerializedFile()` throws: `UnsupportedError`, `CorruptError`.
+- `TypeError` or `RangeError` when an option has a wrong type or value.
+- Whatever `load()` throws: `UnsupportedError`, `CorruptError`.
 
-Loading a single loose serialized file parses its metadata to find its externals. So invalid
-metadata fails during `loadPath()`, rather than on the first access to `env.objects`. With
-`onError`, it is reported at that access instead, and the file's externals are not loaded.
+A single loose serialized file is parsed during `loadPath()`, to find its externals, so a damaged
+one throws there. With `onError`, it is reported on first use like the others, and its externals are
+not loaded.
 
 ## API reference
 
 | Export | What |
 |---|---|
 | `loadPath(fileOrDir, options?)` | Read a file with its externals and sidecars, or every file below a folder, and `load()` them. `options.onError` says what to do with a file that cannot be read, `options.maxDecompressedBytes` how much one file may unpack to. Returns the `Env`. |
-| `readPath(fileOrDir, options?)` | Read the same files without loading them: `loadPath(path)` is `load(readPath(path))`. With `maxDecompressedBytes`, pass it to both. `options.onError` leaves out a file that cannot be read, as for `loadPath()`, but nothing lists it afterwards; pass it to `load()` too, for a file that is read and does not unpack or parse. For when you also need the input files, which the `Env` does not keep. Returns `PathInput[]`. |
-| `PathInput` | One file read: its `name`, its `data` (split parts merged, gzip unwrapped), `parts`, how many split parts it was merged from (0 when it is not split), and `unpackedBytes`, the size of all its gzip layers inflated, which `load()` counts against the limit. |
+| `readPath(fileOrDir, options?)` | Read the same files without loading them, for when you need the input files themselves or [other options of `load()`](#pass-other-options-to-load). Takes the same options. Returns `PathInput[]`. |
+| `PathInput` | One file read: `name`; `data`, its bytes, with split parts merged and gzip unwrapped; `parts`, how many split parts it was merged from (0 when it is not split); `unpackedBytes`, the size of its gzip layers unpacked. |
 
-Full JSDoc is in the bundled `index.d.ts`.
+`loadPath(path)` is `load(readPath(path))`. When you call the two yourself, pass `onError` and
+`maxDecompressedBytes` to both: `readPath()` applies them to reading and gzip, `load()` to unpacking
+and parsing. What `readPath()` leaves out is not in `env.errors`; only an `onError` function hears
+of it.
+
+Full JSDoc is in the package's type declarations, so your editor shows it on hover.
 
 ## Not supported
 
-- Looking up a bundle node's externals on disk. Automatic external lookup applies to loose
-  serialized files only. Pass all dependency bundles to `load()`, or pass their folder to
-  `loadPath()`.
+- Finding the bundles a bundle depends on. Pass the folder that holds them all.
 - Streaming, or reading a large `.resS` in pieces: every file is read into memory whole, and one
   of 2 GiB or more is refused.
-- Browsers. Use `unity-asset-reader`'s `load()` with the bytes of a `File` or `fetch` response.
+- Browsers. Use `open()` of `unity-asset-reader` with a `File` or a URL.
 
 ## How it is tested
 
-The tests build folders in a temporary directory from the committed fixture bundles, which the
-Unity editor built: split bundles and sidecars, loose serialized files with their externals,
-symbolic links and unreadable files. What `loadPath()` loads is compared with the same files
-passed to `load()` in memory, and with the UnityPy goldens of those fixtures.
+The tests lay out folders of bundles that the Unity editor built: split files, sidecars, loose
+serialized files with externals, symbolic links and unreadable files. What `loadPath()` loads is
+compared with the same files passed to `load()`, and with what UnityPy reads from them.
 
 ## Requirements
 
 Node.js 20.19+ or 22.12+ (`engines`: `^20.19.0 || >=22.12.0`), for both `import` and
 `require`.
 
-- `require()` needs a Node.js that can `require()` an ES module, because `unity-asset-reader`'s
-  LZMA dependency is published as ES modules only.
-- CI tests on 20.19.0 and 22.12.0.
+Older versions cannot `require()` the LZMA dependency of `unity-asset-reader`, which is published as
+ES modules only.
 
 ## Acknowledgements
 

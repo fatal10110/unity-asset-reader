@@ -24,9 +24,8 @@ A built Unity shader holds two things, and the text shows both:
 npm install unity-asset-reader unity-asset-reader-shader
 ```
 
-`unity-asset-reader` is a peer dependency (`^2`; 1.x of this package goes with core
-`^1.3.0`), so your app has exactly one copy
-of the parser.
+`unity-asset-reader` is a peer dependency, so your app has exactly one copy of the parser. This
+package needs version `^2.1.0` of it.
 
 ## Usage
 
@@ -36,14 +35,17 @@ import { shaderToText } from "unity-asset-reader-shader";
 
 const env = load(bytes);
 for (const asset of env.assets("Shader")) {
-  const text = shaderToText(asset.reader.read()); // Shader, as obj.read() reads it
-  // The .shader file AssetStudio writes is this text in UTF-8.
+  const text = shaderToText(asset.reader);
+  // A .shader file's bytes: the text in UTF-8.
   const file = new TextEncoder().encode(text);
 }
 ```
 
-Both functions take what `obj.read()` gives for a `Shader` (Unity's field names), or the reader
-itself (`asset.reader`), not `asset.data`.
+This throws `UnsupportedError` for a shader with Direct3D programs, such as one built for Windows.
+See [Leave out what cannot be converted](#leave-out-what-cannot-be-converted).
+
+`shaderToText()` and `shaderPrograms()` take the object's reader (`asset.reader`), or what
+`asset.reader.read()` returns, but not `asset.data`.
 
 ## Common tasks
 
@@ -55,15 +57,14 @@ can contain `/`, so replace it for the file name.
 ```js
 import { writeFileSync } from "node:fs";
 
-const text = shaderToText(asset.reader.read());
+const text = shaderToText(asset.reader);
 writeFileSync(`${asset.name.replaceAll("/", "_")}.shader`, text);
 ```
 
 ### Leave out what cannot be converted
 
-Direct3D programs, among others, throw `UnsupportedError` (see [Limitations](#limitations)). With
-`onError`, only the program or property that fails is left out,
-and the rest of the shader is written:
+Direct3D programs, among others, throw `UnsupportedError` (see [Limitations](#limitations)). To
+write the rest of the shader without the program or property that fails, pass `onError`:
 
 - `"throw"`, the default: throw its error;
 - `"skip"`: leave it out;
@@ -80,14 +81,14 @@ for (const asset of env.assets("Shader")) {
 }
 ```
 
-A program's `index` is its index in what `shaderPrograms()` returns; a property's, in
-`m_ParsedForm.m_PropInfo.m_Props`. `where` also has the object's `file` and `pathId` when
-`shaderToText` is given `asset.reader`, not what `read()` returns.
+A program's `index` is its position in what `shaderPrograms()` returns. A property's is its position
+in the shader's `m_ParsedForm.m_PropInfo.m_Props`. `where` also has the object's `file` and
+`pathId`, but only when you pass `asset.reader`, not what `read()` returns.
 
 ### Get the compiled programs
 
-`shaderPrograms()` returns one entry per program the text has, in the same order. It does not
-throw for a program it cannot turn into text: that one has an `error` in place of `text`.
+`shaderPrograms()` returns one entry per program, in the order of the text. It does not throw for a
+program it cannot turn into text: that one has an `error` in place of `text`.
 
 ```js
 import { shaderPrograms } from "unity-asset-reader-shader";
@@ -109,7 +110,7 @@ for (const program of shaderPrograms(asset.reader)) {
 | Field | What |
 |---|---|
 | `subShader`, `pass` | Indexes in `m_ParsedForm.m_SubShaders` and its `m_Passes`. |
-| `stage` | `vp`, `fp`, `gp`, `hp`, `dp` or `rtp`, as in the text. |
+| `stage` | `vp` (vertex), `fp` (fragment), `gp` (geometry), `hp` (hull), `dp` (domain) or `rtp` (ray tracing). |
 | `platform` | The graphics API, as in the text: `gles3`, `vulkan`, `metal`, `d3d11`, ... |
 | `tier` | Unity's hardware tier. |
 | `type` | Unity's program type: `GLES3`, `SPIRV`, `DX11VertexSM40`, ... |
@@ -140,10 +141,10 @@ It is what AssetStudio's `ShaderConverter.Convert()` writes.
   `SubProgram "<platform> [hw_tierNN] "` per variant, its keywords, and the program in quotes
   after a `// hash:` line.
 
-**Newer shaders.** A shader built by Unity 2021.3.10, 2022.1.13, 2022.2 or later (every Unity 6
-build) lists its variants in `m_PlayerSubPrograms`, which AssetStudio's converter does not read.
-Here, each distinct blob index and program type there gets one `SubProgram "<platform> "`,
-without `hw_tierNN`. Their parameters are not written.
+**Newer shaders.** Unity 2021.3.10, 2022.1.13, 2022.2 and later (so every Unity 6 build) store a
+shader's variants in a new list, `m_PlayerSubPrograms`. AssetStudio's converter does not read it;
+this package does. Each distinct program there gets one `SubProgram "<platform> "`, without
+`hw_tierNN`. The parameters of these variants are not written.
 
 **The program, by platform:**
 
@@ -153,11 +154,10 @@ without `hw_tierNN`. Their parameters are not written.
   AssetStudio's CSspv disassembler prints it.
   - Where AssetStudio cannot decode or disassemble a program, the text has the
     `// disassembly error <message>` line AssetStudio writes.
-  - Unity 2020.3 stores SMOL-V in a newer encoding (header version `0x01010000`) than
-    AssetStudio's decoder reads. It is decoded as aras-p/smol-v decodes it, and disassembled as
-    AssetStudio disassembles the SPIR-V. So Unity 2019.4 and 2020.3 Vulkan programs are both
-    disassembled.
+  - Unity 2020.3 and later store SMOL-V in a newer encoding, which AssetStudio cannot decode. This
+    package does, so their Vulkan programs are disassembled too.
 - Console programs: their bytes as UTF-8.
+- Any other type: a line saying AssetStudio does not disassemble it.
 
 **Formatting:**
 
@@ -173,7 +173,7 @@ without `hw_tierNN`. Their parameters are not written.
 | `shaderPrograms(shader)` | The shader's compiled programs, one by one. |
 | `ShaderProgram`, `ShaderProgramKind`, `ShaderStage` | One program, as [above](#get-the-compiled-programs), and the types of its `kind` and `stage`. |
 
-Full JSDoc is in the bundled `index.d.ts`.
+Full JSDoc is in the package's type declarations, so your editor shows it on hover.
 
 ## Limitations
 
@@ -182,26 +182,30 @@ says otherwise, for:
 
 - A Direct3D program (DX9, DX10 level 9, DX11). AssetStudio turns them into text with Windows'
   D3DCompiler or HLSLDecompiler, which do not run here.
-- A property of type `Int` (5, Unity 2021.1's `Integer`), on which AssetStudio fails.
+- A property of type `Int`, declared as `Integer` in Unity 2021.1 and later. AssetStudio fails on it
+  too.
 - A platform AssetStudio does not know (NaCl, Flash, PSM, or a number it has no name for).
-
-The parameters of `m_PlayerSubPrograms` variants are not written (see
-[What the text holds](#what-the-text-holds)).
 
 ## Errors
 
+Both functions throw what reading the shader throws. `shaderToText` also throws:
+
 - `UnsupportedError`: the cases in [Limitations](#limitations).
-- `CorruptError` when a platform's part of the blob does not decompress to its size, or a
-  program's entry or bytes run past it. The first throws whatever `onError` is, and from
-  `shaderPrograms` too: it is not one program's failure.
+- `CorruptError` when the compiled programs are damaged: a platform's programs do not decompress to
+  their size, or one program runs past them.
 - `TypeError` for an `onError` that is not `"throw"`, `"skip"` or a function.
-- A Vulkan program that cannot be disassembled throws nothing: its text is a
-  `// disassembly error <message>` line, as in AssetStudio, and `shaderPrograms` gives it an
-  `error` named `DisassemblyError`. That includes one that would expand
-  beyond any real program: a decoded size over 8 times the encoded bytes, types nested more than
-  1024 deep, or a stage's text of more than 1,048,576 characters plus 64 per byte of SPIR-V, or
-  of more than 67,108,864 whatever its size.
-- Anything `obj.read()` throws for the shader, before `shaderToText` is called.
+
+When a platform's programs do not decompress, no single program can be left out. So that
+`CorruptError` is thrown whatever `onError` is, and by `shaderPrograms` too.
+
+A Vulkan program that cannot be disassembled throws nothing. Its text is a
+`// disassembly error <message>` line, as in AssetStudio, and `shaderPrograms` gives it an `error`
+named `DisassemblyError`. The same happens to a damaged program that would expand beyond any real
+one:
+
+- its decoded size is over 8 times its encoded bytes;
+- its types are nested more than 1024 deep;
+- the text of one stage is over 1,048,576 characters plus 64 per byte of SPIR-V, or over 67,108,864.
 
 ## How it is tested
 
