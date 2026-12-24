@@ -1,6 +1,6 @@
 {
   "name": "unity-asset-reader-texture",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Texture2D and Sprite decoding to RGBA for unity-asset-reader.",
   "license": "MIT AND Apache-2.0",
   "main": "dist/index.cjs",
@@ -40,7 +40,7 @@
     "browser"
   ],
   "dependencies": {
-    "texture2ddecoder-wasm": "^1.2.3"
+    "texture2ddecoder-wasm": "^1.3.0"
   },
   "peerDependencies": {
     "unity-asset-reader": "^2.1.0"
