@@ -3,11 +3,11 @@
 [`cdn-example.html`](cdn-example.html) is a single page that loads `texture2ddecoder-wasm` from the
 jsDelivr CDN. It needs no install and no build tools.
 
-- **Load Real ETC2 Image** decodes `compressed_etc2_rgba_400x400.bin`, a 400x400 texture in ETC2
+- **Decode the ETC2 image** decodes `compressed_etc2_rgba_400x400.bin`, a 400x400 texture in ETC2
   format with 8-bit alpha, and draws it on a canvas. The file is 160 KB; the decoded pixels are
   640 KB.
-- The other buttons run the BC1, BC3, ETC1 and ASTC decoders on generated data, so they draw a
-  pattern, not a picture.
+- The other buttons run the BC1, BC3, ETC1 and ASTC decoders on made-up bytes, so they draw
+  noise, not a picture.
 
 ## How to Run
 
