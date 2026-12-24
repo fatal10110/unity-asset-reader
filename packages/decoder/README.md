@@ -341,5 +341,3 @@ development setup, how to build and test your changes, and how to propose them.
 - **Content Security Policy**: `script-src` needs `'unsafe-eval'`. See the
   [Bundler Guide](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/decoder/BUNDLER_GUIDE.md#issue-content-security-policy-csp-errors).
 - **Operating systems**: any that runs one of these; the WebAssembly is the same everywhere.
-- Node.js 22 prints a `MODULE_TYPELESS_PACKAGE_JSON` warning when it loads the module. It is
-  harmless.

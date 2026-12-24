@@ -26,9 +26,10 @@ versioning policy below explains when they ship in a minor version.
     that was read through its type tree (`type: "Other"`). Its entry has a **Behavior change**
     note listing what changes for that class: its `type`, the shape of its `data` and
     `obj.read()`, and every input that now throws.
-  - **Behavior change** (core 2.1.0, #374, #392, #395): input that Unity does not write now throws
-    where it gave wrong data, a new limit has an option that raises it, or an accidental side effect
-    of reading a value is gone.
+  - **Behavior change** (core, texture, node and spine 2.1.0; #374, #392, #395, #396, #428, #489):
+    damaged or crafted input now throws, or throws earlier, instead of giving wrong data; a new
+    limit has an option that raises it; or a side effect of reading a value, or of changing a
+    returned array, is gone.
 - **Ranges between packages of this repo say what goes together.**
   - A feature package's `peerDependency` on `unity-asset-reader` is `^<major>` (for 1.x: `^1`)
     when any core of that major works with it. Otherwise it is `^<major>.<minor>.<patch>`,
@@ -86,7 +87,8 @@ and free the memory of assets you are done with. Loading is faster too.
   too (#428).
 - **Cancel and follow `open()`** (#400): `signal` takes an `AbortSignal`, and `onProgress` is called
   with the bytes fetched and the storage blocks unpacked. Parsing is synchronous, so an abort takes
-  effect before it, not during it.
+  effect before it, not during it. A `fetch` of your own gets `{ signal }` as a second argument, and
+  an error your `onProgress` throws ends the call.
 - **Free the data of an asset** (#395): `asset.release()` drops the `data` the asset keeps. The next
   `asset.data` reads the object again.
 - **Walk scenes and prefabs** (#403): `sceneRoots(env)` gives the root GameObjects, and
@@ -101,7 +103,8 @@ and free the memory of assets you are done with. Loading is faster too.
 - **`open()`:**
   - An abort or a timeout rejects with its own `AbortError` or `TimeoutError` (#375). It could end
     in an unrelated `TypeError`.
-  - A download that fails partway names its URL, as a failed `fetch` does (#405).
+  - A download that fails partway names its URL, as a failed `fetch` does (#405). Both are a
+    `TypeError` with the original error as `cause`.
   - Input in shared memory (over a `SharedArrayBuffer`) works in browsers (#488). It is copied once.
 - **`load()` and `open()`:**
   - A `.resS` or `.resource` file whose first bytes look like gzip or zip loads (#383). One named
@@ -121,8 +124,8 @@ and free the memory of assets you are done with. Loading is faster too.
 
 #### Damaged and crafted files
 
-These used to hang, exhaust the memory or give wrong data, and now throw. Files that Unity writes
-are not affected.
+**Behavior change** for damaged and crafted files: these used to hang, exhaust the memory or give
+wrong data, and now throw. Files that Unity writes are not affected.
 
 - **`Mesh`** (#373): a `CorruptError` for an index past the vertices, bone weights that do not cover
   exactly the vertices, more than 32 vertex channels, a packed vector of more than 1,048,576 items
@@ -515,14 +518,15 @@ Needs `unity-asset-reader` 2.1.0 and `texture2ddecoder-wasm` 1.3.0 or later.
   so the output differs from its.
 - **Very small PVRTC textures decode to the right pixels** (#441): those below 16x8 pixels at 2 bpp
   or 8x8 at 4 bpp. The pixels match Imagination's own decoder, and differ from AssetStudio's.
-- **A Crunch file whose size or format does not match its texture throws a `CorruptError`** (#489).
-  It decoded to a scrambled image.
+- **Behavior change: a Crunch file whose size or format does not match its texture throws a
+  `CorruptError`** (#489). It decoded to a scrambled image.
 - **Damaged Crunch data throws a `CorruptError`** (#480). It could make later textures decode
   wrongly.
 - **`decodeImage` and `images` with the right `wasmPath` work** when another call is loading the
   decoder from a wrong one (#475).
 - **`decodeCubemap` finds the mip levels of a Cubemap from before Unity 5.2** (#389).
-- **Crafted files throw a `CorruptError` instead of running out of memory** (#376, #409):
+- **Behavior change: crafted files throw a `CorruptError`** instead of running out of memory (#376,
+  #409):
   - an array or Cubemap with more slices than its data holds, or with empty ones (one of 0 x 0
     pixels used to decode to empty images);
   - a tight sprite mesh with more vertices or indices than its data holds;
@@ -984,11 +988,12 @@ later.
 
 - **Statically batched objects** get only the submeshes they draw (#482). Each of them got the whole
   combined mesh, moved by its own transform. The mesh now has a node of its own under the static
-  batch root, or at the root of the glTF scene without one.
+  batch root, or at the root of the glTF scene without one. A batch root outside the exported
+  hierarchy throws an `UnsupportedError`, and a submesh the mesh does not have a `CorruptError`.
 - **Smaller files**: renderers that use a mesh's vertices alike share them (#493). Each object of a
   static batch got a copy of all of them.
 - **Legacy clips' compressed rotation curves are written** (#484). They were left out without an
-  error.
+  error. `clipCurves()` still leaves them out, as AssetStudio's `.anim` export does.
 - **Clips played through an override controller keep their curves** (#472), and so does a clip that
   no loaded `Animator` or `Animation` lists. Curves of nodes that no loaded `Avatar` names, and of
   blend shapes, were left out without an error.
@@ -1002,8 +1007,8 @@ later.
 #### Errors and precision
 
 - **Damaged clips and hierarchies throw a `CorruptError`** (#378) instead of hanging, throwing a
-  `RangeError` or losing curve components: a cycle in the hierarchy or more than 1024 levels, a key
-  whose time is not finite, a curve without a binding, and data that ends before its curves do.
+  `RangeError` or losing curve components: a cycle in the hierarchy, a child listed twice
+  or more than 1024 levels, a key whose time is not finite, a curve without a binding, and data that ends before its curves do.
 - **`UnsupportedError` instead of a plain `Error`** (#378) for a custom property or a humanoid
   muscle number AssetStudio does not know, `muscleName()` included. `sceneToGltf()` also throws it
   for a humanoid clip of more than 65,536 samples.
@@ -1123,14 +1128,17 @@ a major version because scripts may see other exit statuses, file names and colu
 - **`ls` has a new last column, `FileIndex`** (#385), which tells files of the same name apart.
 - **An unknown `--type` class is a usage error** (#385), exit status 2. It matched nothing and
   exited 0.
-- **A file that unpacks to more than 2147483647 bytes in total is refused** (#428).
+- **A file that unpacks to more than 2147483647 bytes in total is refused** (#428). No option raises
+  this limit.
 
 #### New
 
-- **`extract --scene`** (#401) writes each root GameObject as `Scene/<name>.glb`, with its
-  hierarchy, its meshes and the clips it plays.
+- **`extract --scene`** (#401) writes each root GameObject as `Scene/<name>.glb`, with its hierarchy,
+  its meshes and the clips it plays. A GameObject below it that plays clips of its own gets a file
+  of its own too.
 - **`extract --spine`** (#401) writes each Spine skeleton to `Spine/<name>/`: the skeleton data, the
-  atlas texts and the pages.
+  atlas texts and the pages. Without `--type`, `--scene` or `--spine`, `extract` writes the same
+  classes as before.
 - **`extract --manifest <file>`** (#386) writes a JSON array with each asset's name, output file,
   status, class, container path, path id and source file.
 - **`--skip-errors`** (#435) makes `ls`, `info`, `extract` and `dump` go on past a file that cannot
@@ -1182,6 +1190,9 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
 ## texture2ddecoder-wasm
 
 ### 1.3.0 - 2026-12-24
+
+If you host the WASM files yourself, copy them again to get these fixes:
+`npx texture2ddecoder-copy-wasm <folder>`.
 
 #### New
 

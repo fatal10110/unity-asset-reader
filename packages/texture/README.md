@@ -585,8 +585,6 @@ Known differences from AssetStudio:
   ([details](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/decoder/BUNDLER_GUIDE.md#issue-content-security-policy-csp-errors)).
 - **Node.js:** 20.19+ or 22.12+ (`engines`: `^20.19.0 || >=22.12.0`), for both `import` and
   `require`. CI tests on 20.19.0 and 22.12.0.
-- Node.js 22 prints a `MODULE_TYPELESS_PACKAGE_JSON` warning when it loads the WASM decoder. It is
-  harmless.
 
 ## Acknowledgements
 
