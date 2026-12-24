@@ -126,11 +126,11 @@
     <div class="info">
       <strong>How this works</strong> (the Worker, <code>cdn-worker.js</code>):
       <pre><code>const CDN = "https://cdn.jsdelivr.net/npm";
-const { open } = await import(`${CDN}/unity-asset-reader@2.0.0/+esm`);
+const { open } = await import(`${CDN}/unity-asset-reader@2.1.0/+esm`);
 const { initTexture, isImage, decodeImage } =
-  await import(`${CDN}/unity-asset-reader-texture@2.0.0/+esm`);
+  await import(`${CDN}/unity-asset-reader-texture@2.1.0/+esm`);
 // The decoder release the texture package imports; a Worker needs 1.2.3 or later (#149).
-await initTexture({ wasmPath: `${CDN}/texture2ddecoder-wasm@1.2.6/wasm` });
+await initTexture({ wasmPath: `${CDN}/texture2ddecoder-wasm@1.3.0/wasm` });
 
 // Answer the page's messages; see the file for "get" and for errors.
 let env, assets;
