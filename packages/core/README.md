@@ -1,5 +1,7 @@
 # unity-asset-reader
 
+[![npm version](https://img.shields.io/npm/v/unity-asset-reader?logo=npm)](https://www.npmjs.com/package/unity-asset-reader)
+
 Read Unity AssetBundles in JavaScript. An AssetBundle is a file that packs assets of a Unity game:
 textures, sounds, meshes, text, script data. Give this package the bytes, and it unpacks the file,
 lists every object inside and reads each one into plain JavaScript data.

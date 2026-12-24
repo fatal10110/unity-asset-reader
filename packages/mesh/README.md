@@ -1,5 +1,7 @@
 # unity-asset-reader-mesh
 
+[![npm version](https://img.shields.io/npm/v/unity-asset-reader-mesh?logo=npm)](https://www.npmjs.com/package/unity-asset-reader-mesh)
+
 Turns Unity `Mesh` objects, read by
 [`unity-asset-reader`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md),
 into 3D model files:

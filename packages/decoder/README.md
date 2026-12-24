@@ -1,6 +1,6 @@
 # texture2ddecoder-wasm
 
-[![npm version](https://img.shields.io/npm/v/texture2ddecoder-wasm.svg)](https://www.npmjs.com/package/texture2ddecoder-wasm)
+[![npm version](https://img.shields.io/npm/v/texture2ddecoder-wasm?logo=npm)](https://www.npmjs.com/package/texture2ddecoder-wasm)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node.js](https://img.shields.io/badge/node-20.19%2B%20%7C%2022.12%2B-brightgreen.svg)](https://nodejs.org/)
 

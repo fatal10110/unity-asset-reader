@@ -1,5 +1,7 @@
 # unity-asset-reader-audio
 
+[![npm version](https://img.shields.io/npm/v/unity-asset-reader-audio?logo=npm)](https://www.npmjs.com/package/unity-asset-reader-audio)
+
 Get the sound out of a Unity `AudioClip` as a WAV file you can play or save, or as an Ogg Vorbis
 file for clips compressed with Vorbis. It is an add-on for
 [`unity-asset-reader`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md),

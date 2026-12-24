@@ -1,5 +1,7 @@
 # unity-asset-reader-cli
 
+[![npm version](https://img.shields.io/npm/v/unity-asset-reader-cli?logo=npm)](https://www.npmjs.com/package/unity-asset-reader-cli)
+
 Look inside Unity AssetBundles from your terminal, and pull their assets out as ordinary files:
 PNG images, WAV audio, OBJ or glTF models, animated scenes, Spine skeletons, fonts, videos, text.
 No code to write, and no Unity, .NET or native tool to install.

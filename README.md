@@ -1,5 +1,16 @@
 # unity-asset-reader
 
+[![unity-asset-reader on npm](https://img.shields.io/npm/v/unity-asset-reader?logo=npm&label=unity-asset-reader)](https://www.npmjs.com/package/unity-asset-reader)
+[![unity-asset-reader-texture on npm](https://img.shields.io/npm/v/unity-asset-reader-texture?logo=npm&label=unity-asset-reader-texture)](https://www.npmjs.com/package/unity-asset-reader-texture)
+[![unity-asset-reader-node on npm](https://img.shields.io/npm/v/unity-asset-reader-node?logo=npm&label=unity-asset-reader-node)](https://www.npmjs.com/package/unity-asset-reader-node)
+[![unity-asset-reader-mesh on npm](https://img.shields.io/npm/v/unity-asset-reader-mesh?logo=npm&label=unity-asset-reader-mesh)](https://www.npmjs.com/package/unity-asset-reader-mesh)
+[![unity-asset-reader-audio on npm](https://img.shields.io/npm/v/unity-asset-reader-audio?logo=npm&label=unity-asset-reader-audio)](https://www.npmjs.com/package/unity-asset-reader-audio)
+[![unity-asset-reader-spine on npm](https://img.shields.io/npm/v/unity-asset-reader-spine?logo=npm&label=unity-asset-reader-spine)](https://www.npmjs.com/package/unity-asset-reader-spine)
+[![unity-asset-reader-shader on npm](https://img.shields.io/npm/v/unity-asset-reader-shader?logo=npm&label=unity-asset-reader-shader)](https://www.npmjs.com/package/unity-asset-reader-shader)
+[![unity-asset-reader-animation on npm](https://img.shields.io/npm/v/unity-asset-reader-animation?logo=npm&label=unity-asset-reader-animation)](https://www.npmjs.com/package/unity-asset-reader-animation)
+[![unity-asset-reader-cli on npm](https://img.shields.io/npm/v/unity-asset-reader-cli?logo=npm&label=unity-asset-reader-cli)](https://www.npmjs.com/package/unity-asset-reader-cli)
+[![texture2ddecoder-wasm on npm](https://img.shields.io/npm/v/texture2ddecoder-wasm?logo=npm&label=texture2ddecoder-wasm)](https://www.npmjs.com/package/texture2ddecoder-wasm)
+
 Read Unity AssetBundles in JavaScript, in your browser or in Node.js. An AssetBundle is the file
 format Unity games ship their assets in. This project lists the assets in a bundle, reads text and
 script data, turns textures and sprites into RGBA pixels, and exports audio, meshes, shaders and
