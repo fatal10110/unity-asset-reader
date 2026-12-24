@@ -26,12 +26,22 @@ claude plugin marketplace add fatal10110/lanewright
 claude plugin install lanewright@lanewright
 ```
 
-Needs Node 22.13 or later. The merge agent merges through the REST API, so the user's own settings
-must allow `Bash(gh api -X PUT repos/fatal10110/unity-asset-reader/pulls/*/merge *)`; without it a
-clean lane ends `merge_blocked`.
+Needs Node 22.13 or later, and lanewright 0.6.9 or later: the lane prompts use `lw job`. The merge
+agent merges through the REST API, so the user's own settings must allow
+`Bash(gh api -X PUT repos/fatal10110/unity-asset-reader/pulls/*/merge *)`; without it a clean lane
+ends `merge_blocked`.
 
-After a plugin update, resolve the profile again (`lw profile --write`): the resolved copy names
-the old version's CLI. Never update under a running run; drain it first.
+To update, with no run under way (drain it first):
+
+```bash
+claude plugin marketplace update lanewright
+claude plugin update lanewright@lanewright
+```
+
+Then resolve the profile again (`lw profile --write`; the resolved copy names the old version's
+CLI) and start a new session. An engine copy written before the update (`lw engine`) is stale too.
+Read the plugin's `CHANGELOG.md`: its built-in prompts change, and ours in `.lanewright/prompts/`
+must still fit them.
 
 ## Plan
 
@@ -69,7 +79,9 @@ Start from the live open issues, and load only those the user put in scope.
 
 **Size.** A Workflow runs `min(16, CPUs - 2)` agents and a lane needs two, so on 4 CPUs one worker
 runs one lane: use 2 workers there. Verify runs, oracle runs and Unity builds take turns through
-`heavy` anyway. Lanes that build Unity fixtures are the slow ones.
+`heavy` anyway. Lanes that build Unity fixtures are the slow ones. `metrics_commands` in the last
+run's report (Wrap up) shows the wait: when `total_minutes` is about twice `covered_minutes` or
+more, the lanes queue for `heavy`, and another worker does not help.
 
 ## Preflight
 
@@ -97,7 +109,8 @@ Lane worktrees and the run state (`.lanewright/<run>/`) live under `.claude/work
 ## Wrap up
 
 The profile's `metrics` logs every run's timings and rounds to `<state>/<run>/metrics.jsonl`;
-`lw metrics --run <run> --transcripts <dir>` reports them with the tokens per role and lane.
+`lw metrics --run <run> --transcripts <dir>` reports them with the tokens per role and lane, and
+the time spent in the commands `metricsCommands` names.
 
 Besides what `lanewright:run` reports: merged lanes add `CHANGELOG.md` entries under Unreleased,
 and publishing them is a separate release PR ([RELEASING.md](../../RELEASING.md)). Say which
