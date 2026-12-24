@@ -6,7 +6,7 @@ import {
   decode_etc1,
   decode_astc,
   decode_etc2a8,
-} from "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/dist/index.mjs";
+} from "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.3.0/dist/index.mjs";
 
 const statusDiv = document.getElementById("status");
 const controlsDiv = document.getElementById("controls");
@@ -21,7 +21,7 @@ async function init() {
   try {
     // Point to WASM files on jsDelivr CDN
     await initialize({
-      wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/wasm",
+      wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.3.0/wasm",
     });
 
     statusDiv.className = "status success";

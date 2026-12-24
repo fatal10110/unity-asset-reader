@@ -17,7 +17,7 @@ const CDN = LOCAL ? `${self.location.origin}/npm` : "https://cdn.jsdelivr.net/np
 /**
  * The versions to import. The published major lines, `@2`; but jsDelivr's
  * `/+esm` build of the texture package imports core and the decoder at one
- * exact version each (`unity-asset-reader@2.0.0/+esm`). Importing core as
+ * exact version each (`unity-asset-reader@2.1.0/+esm`). Importing core as
  * `@2` would load a second copy of it, so the exact versions are read from
  * the headers jsDelivr sends with the texture build: `x-jsd-version`, and a
  * `link: </npm/<name>@<version>/+esm>; rel="modulepreload"` per import. The

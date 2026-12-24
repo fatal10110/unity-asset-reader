@@ -57,7 +57,7 @@ In a browser the examples load the WASM files from a CDN, so there is nothing to
 import { initialize } from "texture2ddecoder-wasm";
 
 await initialize({
-  wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/wasm",
+  wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.3.0/wasm",
 });
 ```
 
