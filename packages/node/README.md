@@ -1,5 +1,7 @@
 # unity-asset-reader-node
 
+[![npm version](https://img.shields.io/npm/v/unity-asset-reader-node?logo=npm)](https://www.npmjs.com/package/unity-asset-reader-node)
+
 Load Unity files from disk in Node.js. `loadPath()` reads a Unity file or a whole folder and unpacks
 it with [`unity-asset-reader`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md).
 

@@ -182,6 +182,16 @@ test("cdn.html reads a bundle in a Worker and draws its Texture2D", async ({ pag
   await expect(page.locator("#status")).toHaveAttribute("data-state", "ready");
 });
 
+test("cdn.html opens its sample without a file of the user's own", async ({ page }) => {
+  await page.goto(LIVE ? "/examples/cdn.html" : "/examples/cdn.html?local");
+  await page.getByRole("button", { name: "Try a sample" }).click();
+  await expect(page.locator("#caption")).toHaveText("28_DXT1Crunched: 32 x 16", {
+    timeout: LIVE ? 30_000 : undefined,
+  });
+  await expectLastImage(page, goldenTexture("editor/6000.3.25f1/block/windows", "28_DXT1Crunched"));
+  await expect(page.locator("#status")).toHaveAttribute("data-state", "ready");
+});
+
 test("cdn-worker.js answers list, get and decode with buffers of their own", async ({ page }) => {
   const name = "editor/6000.3.25f1/lz4/texture";
   const checker = goldenTexture(name, "checker");

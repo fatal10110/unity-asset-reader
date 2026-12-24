@@ -3,8 +3,9 @@
 Browser pages that use the reader packages together, and their tests. Nothing here is published
 to npm.
 
-- **[`cdn.html`](cdn.html)** is the smallest complete example: pick a bundle, list its objects, show
-  an object's fields, draw a texture or sprite to a `<canvas>`. It needs no bundler and no install.
+- **[`cdn.html`](cdn.html)** is the smallest complete example: open the sample or your own
+  bundle, list its objects, show an object's fields, draw a texture or sprite to a `<canvas>`. It
+  needs no bundler and no install.
 - **The GitHub Pages demo**, [`docs/index.html`](../docs/index.html), is a fuller page
   ([see it live](https://fatal10110.github.io/unity-asset-reader/)). Its test lives here too.
 
@@ -26,7 +27,7 @@ have to [build first](#run-it-on-this-repos-builds).
 
 | File | What |
 |---|---|
-| [`cdn.html`](cdn.html) | Pick a bundle, list its objects, show their fields, draw an image to a `<canvas>`. No bundler, no install. |
+| [`cdn.html`](cdn.html) | Open the sample or your own bundle, list its objects, show their fields, draw an image to a `<canvas>`. No bundler, no install. |
 | [`cdn-worker.js`](cdn-worker.js) | The Worker `cdn.html` runs the reader in, made to be copied: answers `load`, `list`, `get` and `decode` messages. |
 | [`serve.mjs`](serve.mjs) | Static server with a local stand-in for jsDelivr, for trying the pages on this repo's builds. |
 | [`tests/cdn.spec.mts`](tests/cdn.spec.mts) | The browser test of `cdn.html` and its Worker. |
@@ -101,6 +102,7 @@ first, as above. In CI it is part of the `decoder` job.
 - The page works without special headers (COOP/COEP).
 - It lists and draws an LZ4 bundle with an `RGBA32` texture, then an uncompressed bundle whose
   `DXT1` and Crunch textures need the WASM.
+- The "Try a sample" button loads its bundle and draws an image.
 - The Worker answers `list`, `get` and `decode` by index and by path. The byte arrays it posts have
   buffers of their own, and the file's buffer was moved to it, not copied.
 - The pixels match the goldens in `fixtures/goldens.json`. Those hash Unity's rows, bottom first,

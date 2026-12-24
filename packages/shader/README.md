@@ -1,5 +1,7 @@
 # unity-asset-reader-shader
 
+[![npm version](https://img.shields.io/npm/v/unity-asset-reader-shader?logo=npm)](https://www.npmjs.com/package/unity-asset-reader-shader)
+
 See what is inside a Unity `Shader`. `shaderToText()` turns a shader into readable text: the text
 [AssetStudio](https://github.com/Razviar/assetstudio) exports for it, byte for byte.
 `shaderPrograms()` lists its compiled programs one by one, with their keywords, source and bytes.

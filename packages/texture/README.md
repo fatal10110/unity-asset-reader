@@ -1,5 +1,7 @@
 # unity-asset-reader-texture
 
+[![npm version](https://img.shields.io/npm/v/unity-asset-reader-texture?logo=npm)](https://www.npmjs.com/package/unity-asset-reader-texture)
+
 Turns Unity `Texture2D` and `Sprite` objects into RGBA pixels that you can draw on a canvas or save
 as a PNG. A `Texture2D` is an image; a `Sprite` is a part of one, often of an atlas (one big texture
 that holds many sprites). It works on files read by

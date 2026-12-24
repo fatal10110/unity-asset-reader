@@ -1,5 +1,7 @@
 # unity-asset-reader-animation
 
+[![npm version](https://img.shields.io/npm/v/unity-asset-reader-animation?logo=npm)](https://www.npmjs.com/package/unity-asset-reader-animation)
+
 Read Unity animations as plain data, and export animated characters to glTF. It is an add-on for
 [`unity-asset-reader`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md):
 

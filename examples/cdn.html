@@ -84,25 +84,23 @@
     <h1>unity-asset-reader - CDN example</h1>
 
     <div class="info">
-      Pick a Unity AssetBundle: its objects are listed, and a Texture2D or Sprite
-      is drawn to the canvas. No bundler and no install: the packages come from jsDelivr,
-      and the reader runs in a Worker, so the page stays responsive while a big
-      bundle loads. No special headers (COOP/COEP) are needed; serve this folder
-      over HTTP (not <code>file://</code>).
+      Open a Unity AssetBundle to see the assets in it and draw its textures and
+      sprites. Your files stay in your browser.
       <br />
-      <code>?local</code> loads this repo's builds instead, from
-      <code>node examples/serve.mjs</code> (see <code>examples/README.md</code>).
+      To use this in your own site, copy <code>cdn-worker.js</code>, which reads
+      the bundles, and the parts of this page you need. There is nothing to
+      install or build.
     </div>
 
     <p>
-      <label>
-        Bundle (and any <code>.resS</code> / <code>.resource</code> files next
-        to it):
-        <input id="file" type="file" multiple />
-      </label>
+      <button id="sample">Try a sample</button> or open your own bundle, together
+      with any <code>.resS</code> and <code>.resource</code> files next to it:
+      <input id="file" type="file" aria-label="Your bundle" multiple />
     </p>
 
-    <div id="status" class="status" data-state="ready">Pick a file.</div>
+    <div id="status" class="status" data-state="ready">
+      Try the sample, or pick a file.
+    </div>
 
     <table id="objects" hidden>
       <thead>
@@ -124,15 +122,18 @@
     <pre id="fields" hidden></pre>
 
     <div class="info">
-      <strong>How this works</strong> (the Worker, <code>cdn-worker.js</code>):
+      <strong>How this works</strong>
+      <br />
+      Reading a big bundle takes a while, so it happens in a Worker and the page
+      stays responsive. This is the Worker, shortened:
       <pre><code>const CDN = "https://cdn.jsdelivr.net/npm";
 const { open } = await import(`${CDN}/unity-asset-reader@2.1.0/+esm`);
 const { initTexture, isImage, decodeImage } =
   await import(`${CDN}/unity-asset-reader-texture@2.1.0/+esm`);
-// The decoder release the texture package imports; a Worker needs 1.2.3 or later (#149).
+// Where the texture decoder's WASM files are.
 await initTexture({ wasmPath: `${CDN}/texture2ddecoder-wasm@1.3.0/wasm` });
 
-// Answer the page's messages; see the file for "get" and for errors.
+// Answer the page's messages.
 let env, assets;
 self.onmessage = async ({ data: { id, type, files, index } }) =&gt; {
   if (type === "load") {
@@ -147,20 +148,25 @@ self.onmessage = async ({ data: { id, type, files, index } }) =&gt; {
     self.postMessage({ id, result: { rgba, width, height } }, [rgba.buffer]); // moved, not copied
   }
 };</code></pre>
-      <code>cdn-worker.js</code> is written to be copied: it answers
-      <code>load</code>, <code>list</code>, <code>get</code> and
-      <code>decode</code> messages, which its first comment describes.
+      The full <code>cdn-worker.js</code> also reads an asset's fields and reports
+      errors. The comment at its top lists every message.
       <br />
-      Import maps do not apply inside a Worker, so the Worker imports jsDelivr's
-      <code>/+esm</code> builds, which point the packages' own imports at the
-      CDN too.
+      Serve both files over HTTP: they do not work from <code>file://</code>. No
+      special headers are needed.
     </div>
 
     <script type="module">
       // `?local`: packages from `node examples/serve.mjs` instead of jsDelivr.
       const LOCAL = new URLSearchParams(location.search).has("local");
 
+      // A small bundle from this project's tests, with one texture per format.
+      const SAMPLE = "fixtures/bundles/editor/6000.3.25f1/block/windows";
+      const SAMPLE_URL = LOCAL
+        ? `/${SAMPLE}`
+        : `https://cdn.jsdelivr.net/gh/fatal10110/unity-asset-reader@main/${SAMPLE}`;
+
       const fileInput = document.getElementById("file");
+      const sampleButton = document.getElementById("sample");
       const status = document.getElementById("status");
       const table = document.getElementById("objects");
       const canvas = document.getElementById("canvas");
@@ -275,15 +281,12 @@ self.onmessage = async ({ data: { id, type, files, index } }) =&gt; {
         }
       }
 
-      fileInput.addEventListener("change", async () => {
-        const picked = [...fileInput.files];
-        if (picked.length === 0) return;
-        setStatus("busy", `Loading ${picked.map((f) => f.name).join(", ")}...`);
+      /** Load files, list their assets and draw the first image. `read` returns the files. */
+      async function openFiles(what, read) {
+        setStatus("busy", `Loading ${what}...`);
         try {
           const started = performance.now();
-          const files = await Promise.all(
-            picked.map(async (f) => ({ name: f.name, data: await f.arrayBuffer() })),
-          );
+          const files = await read(); // [{ name, data: ArrayBuffer }]
           await call(
             "load",
             { files },
@@ -299,6 +302,22 @@ self.onmessage = async ({ data: { id, type, files, index } }) =&gt; {
         } catch (error) {
           setStatus("error", error.message);
         }
+      }
+
+      fileInput.addEventListener("change", () => {
+        const picked = [...fileInput.files];
+        if (picked.length === 0) return;
+        openFiles(picked.map((f) => f.name).join(", "), () =>
+          Promise.all(picked.map(async (f) => ({ name: f.name, data: await f.arrayBuffer() }))),
+        );
+      });
+
+      sampleButton.addEventListener("click", () => {
+        openFiles("the sample", async () => {
+          const response = await fetch(SAMPLE_URL);
+          if (!response.ok) throw new Error(`the sample did not load: HTTP ${response.status}`);
+          return [{ name: "sample.bundle", data: await response.arrayBuffer() }];
+        });
       });
     </script>
   </body>

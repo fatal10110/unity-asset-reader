@@ -1,5 +1,7 @@
 # unity-asset-reader-spine
 
+[![npm version](https://img.shields.io/npm/v/unity-asset-reader-spine?logo=npm)](https://www.npmjs.com/package/unity-asset-reader-spine)
+
 Takes [Spine](https://esotericsoftware.com/) skeletons out of Unity files read by
 [`unity-asset-reader`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md).
 
