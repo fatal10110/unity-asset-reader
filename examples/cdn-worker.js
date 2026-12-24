@@ -1,7 +1,6 @@
 // A small reader Worker to copy: it loads files and answers `list`, `get` and
-// `decode` messages, moving buffers instead of copying them. cdn.html uses it.
-// The parse path is sync (plan D4), so a big bundle parsed here never freezes
-// the page.
+// `decode` messages. cdn.html uses it. Reading a bundle blocks the thread it
+// runs on, so doing it here keeps the page responsive.
 //
 // Every message is `{ id, type, ...args }`, answered by `{ id, ok: true, result }`
 // or `{ id, ok: false, error }`. An asset is named by `index`, its place in
@@ -16,17 +15,15 @@
 // jsDelivr's `/+esm` endpoint, which rewrites their bare imports (`lzma1`,
 // `unity-asset-reader`, `texture2ddecoder-wasm`, ...) to CDN URLs as well.
 
-// cdn.html starts this file as `cdn-worker.js?local` when the page was opened
-// with `?local`: the packages then come from `node examples/serve.mjs`, which
-// serves this repo's own builds under /npm/<name>/+esm.
+// Only for this repo's tests: `cdn-worker.js?local` loads the packages from
+// `node examples/serve.mjs` instead of jsDelivr. You can leave it out of a copy.
 const LOCAL = new URL(import.meta.url).searchParams.has("local");
 const CDN = "https://cdn.jsdelivr.net/npm";
-// Each package has its own version (#192). These are the published ones
-// (checked live, #150). jsDelivr's `/+esm` build of the texture package fixes
-// its imports to one exact version each: `unity-asset-reader@2.1.0` and
-// `texture2ddecoder-wasm@1.3.0`. CORE_VERSION must be that same version, or
-// the Worker loads two copies of core. DECODER_VERSION is pinned to it too, so
-// the WASM glue comes from the decoder release whose JS the texture package runs.
+// Change these together. jsDelivr's build of the texture package imports one
+// exact version of the other two: `unity-asset-reader@2.1.0` and
+// `texture2ddecoder-wasm@1.3.0`. With another CORE_VERSION the parser is loaded
+// twice; with another DECODER_VERSION the WASM files may not fit their JS.
+// To see the versions: https://cdn.jsdelivr.net/npm/unity-asset-reader-texture@2.1.0/+esm
 const CORE_VERSION = "2.1.0";
 const TEXTURE_VERSION = "2.1.0";
 const DECODER_VERSION = "1.3.0";
@@ -34,8 +31,7 @@ const DECODER_VERSION = "1.3.0";
 /** Base URL of a package: jsDelivr, or the local stand-in (which ignores versions). */
 const packageUrl = (name, version) => (LOCAL ? `/npm/${name}` : `${CDN}/${name}@${version}`);
 
-// Needs texture2ddecoder-wasm 1.2.3 or later: 1.2.2's initialize() refuses to
-// run in a Worker (#149).
+/** The two packages, loaded and set up once; every message waits for them. */
 const ready = (async () => {
   const [reader, texture] = await Promise.all([
     import(`${packageUrl("unity-asset-reader", CORE_VERSION)}/+esm`),
@@ -103,7 +99,7 @@ const handlers = {
       type: asset.typeName,
       name: nameOf(asset),
       path: asset.path,
-      pathId: String(asset.pathId), // bigint (D9); a string is easier to show
+      pathId: String(asset.pathId), // a bigint; a string is easier to show
       size: asset.byteSize,
       isImage: lib.isImage(asset), // whether `decode` takes it
     }));

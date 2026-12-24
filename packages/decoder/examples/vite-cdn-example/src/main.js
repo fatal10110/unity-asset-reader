@@ -67,6 +67,8 @@ async function loadRealTexture() {
 
     if (decoded) {
       // Draw decoded data to canvas
+      canvas.width = width;
+      canvas.height = height;
       const imageData = ctx.createImageData(width, height);
 
       // Convert BGRA to RGBA for canvas
@@ -82,12 +84,12 @@ async function loadRealTexture() {
       resultDiv.innerHTML = `
         <p style="color: #155724; font-weight: bold;">✅ Real ETC2 RGBA Image Decoded!</p>
         <p>Format: <strong>ETC2 RGBA (8-bit alpha)</strong></p>
-        <p>Original format: <strong>PNG compressed as ETC2</strong></p>
+        <p>Made from: <strong>a PNG image</strong></p>
         <p>Compressed size: <strong>${compressedData.length.toLocaleString()} bytes</strong></p>
         <p>Decoded size: <strong>${decoded.length.toLocaleString()} bytes (BGRA)</strong></p>
         <p>Decode time: <strong>${decodeTime}ms</strong></p>
         <p>Resolution: <strong>${width}x${height}</strong></p>
-        <p style="color: #0c5460; margin-top: 10px;">📸 The decoded image is displayed in the canvas above!</p>
+        <p style="color: #0c5460; margin-top: 10px;">📸 The decoded image is in the canvas below.</p>
       `;
     } else {
       resultDiv.innerHTML =
@@ -138,6 +140,8 @@ async function testDecoder(format) {
 
     if (decoded) {
       // Draw decoded data to canvas
+      canvas.width = width;
+      canvas.height = height;
       const imageData = ctx.createImageData(width, height);
 
       // Convert BGRA to RGBA for canvas
@@ -151,7 +155,7 @@ async function testDecoder(format) {
       ctx.putImageData(imageData, 0, 0);
 
       resultDiv.innerHTML = `
-        <p style="color: #155724; font-weight: bold;">✅ Decode successful!</p>
+        <p style="color: #155724; font-weight: bold;">✅ Decoded made-up bytes (noise)</p>
         <p>Format: <strong>${format.toUpperCase()}</strong></p>
         <p>Output size: <strong>${decoded.length.toLocaleString()} bytes</strong></p>
         <p>Decode time: <strong>${decodeTime}ms</strong></p>

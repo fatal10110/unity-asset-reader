@@ -43,28 +43,39 @@ Install the parser, the texture decoder and the file loader:
 npm install unity-asset-reader unity-asset-reader-texture unity-asset-reader-node
 ```
 
+This script saves every texture and sprite of a bundle as a PNG file. Save it as `extract.mjs`, and
+run `node extract.mjs ui.bundle`:
+
 ```js
-import { images } from "unity-asset-reader-texture";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { loadPath } from "unity-asset-reader-node";
+import { encodePng, images } from "unity-asset-reader-texture";
 
-const env = loadPath("Build/StreamingAssets/bundles"); // a file, or a folder read recursively
+const env = loadPath(process.argv[2]); // a file, or a folder with everything below it
+mkdirSync("out", { recursive: true });
 
-// The text files. `path` is where the asset was in the Unity project.
-for (const asset of env.assets("TextAsset")) {
-  console.log(asset.path, asset.data.text);
-}
-
-// Every texture and sprite as pixels: RGBA, top row first.
-for await (const { rgba, width, height, path, name, formatName } of images(env)) {
-  console.log(path ?? name, width, height, formatName); // "assets/ui/icon.png" 256 256 "DXT5"
+let count = 0;
+for await (const { rgba, width, height, name } of images(env)) { // RGBA pixels, top row first
+  const file = `out/${count++}-${name.replace(/[^\w.-]/g, "_")}.png`;
+  writeFileSync(file, encodePng({ data: rgba, width, height }));
+  console.log(file, width, height); // out/0-icon.png 256 256
 }
 ```
+
+Other assets work the same way. This prints the text files in the bundle:
+
+```js
+for (const asset of env.assets("TextAsset")) {
+  console.log(asset.path, asset.data.text); // `path` is where it was in the Unity project
+}
+```
+
+The [Quick Start](QUICK_START.md) has a longer script that saves every asset.
 
 - **Bytes that are not on disk** (an upload, a download): skip `unity-asset-reader-node` and call
   `load(bytes)` from `unity-asset-reader`, with a `Uint8Array`, `Buffer` or `ArrayBuffer`. Or call
   `await open(url)` to fetch the file.
-- **Saving a PNG:** `encodePng({ data: rgba, width, height })` from `unity-asset-reader-texture`
-  returns the bytes of an uncompressed PNG. `await encodePngCompressed(...)` makes a smaller file.
+- **Smaller PNG files:** `encodePng()` does not compress. `await encodePngCompressed(...)` does.
 - **Files you do not trust:** pass `maxDecompressedBytes` to limit what one file may unpack to, and
   `onError: "skip"` to go on past files that cannot be read. `load()`, `open()` and `loadPath()`
   take both.
@@ -75,21 +86,29 @@ for await (const { rgba, width, height, path, name, formatName } of images(env))
 npm install unity-asset-reader unity-asset-reader-texture
 ```
 
+This draws one image of a bundle on the page's `<canvas>`:
+
 ```js
 import { open } from "unity-asset-reader";
-import { initTexture, isImage, imageInfo, decodeImage } from "unity-asset-reader-texture";
+import { decodeImage, initTexture, isImage } from "unity-asset-reader-texture";
 
 // Tell the browser where the two WASM files of the texture decoder are: a CDN, as here,
 // or your own static folder (`npx texture2ddecoder-copy-wasm public/wasm`).
 await initTexture({ wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1/wasm" });
 
-const env = await open("a.bundle"); // fetches it; a File from an <input> works too
-const icon = env.get("Assets/UI/Icon.png"); // an asset by its path in the Unity project
-if (icon && isImage(icon)) { // a texture or a sprite
-  const { formatName, mipCount } = imageInfo(icon); // metadata, no decoding
-  const { rgba, width, height } = await decodeImage(icon);
+const env = await open("/ui.bundle"); // fetches it; a File from an <input> works too
+const image = [...env.assets()].find(isImage); // the first texture or sprite
+if (image) {
+  const { rgba, width, height } = await decodeImage(image);
+  const canvas = document.querySelector("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const pixels = new ImageData(new Uint8ClampedArray(rgba), width, height);
+  canvas.getContext("2d").putImageData(pixels, 0, 0);
 }
 ```
+
+To get one asset by its path in the Unity project, use `env.get("Assets/UI/Icon.png")`.
 
 Parsing is synchronous, so a big bundle blocks the page while it loads. Run it in a Web Worker:
 [`examples/cdn.html`](examples/cdn.html) does that with a small Worker you can copy, and the

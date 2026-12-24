@@ -20,15 +20,17 @@
       </div>
 
       <div id="controls" style="display: none">
-        <h2>Test Decoder</h2>
-        <p>Select a compressed texture format to test:</p>
+        <h2>Try it</h2>
+        <p>Decode a real image, a 400 x 400 texture compressed as ETC2:</p>
+        <button id="btn-real" class="btn-primary">Decode the ETC2 image</button>
+        <p>
+          The other buttons decode made-up bytes, so what they draw is noise. They show how to
+          call each function and how long it takes.
+        </p>
         <button id="btn-bc1">Test BC1 (DXT1)</button>
         <button id="btn-bc3">Test BC3 (DXT5)</button>
         <button id="btn-etc1">Test ETC1</button>
         <button id="btn-astc">Test ASTC</button>
-        <button id="btn-real" class="btn-primary">
-          Load Real ETC2 Image
-        </button>
 
         <div id="result"></div>
         <canvas id="canvas" width="400" height="400"></canvas>
