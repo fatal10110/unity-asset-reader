@@ -1008,7 +1008,8 @@ later.
 
 - **Damaged clips and hierarchies throw a `CorruptError`** (#378) instead of hanging, throwing a
   `RangeError` or losing curve components: a cycle in the hierarchy, a child listed twice
-  or more than 1024 levels, a key whose time is not finite, a curve without a binding, and data that ends before its curves do.
+  or more than 1024 levels, a key whose time is not finite, a curve without a binding, and data
+  that ends before its curves do.
 - **`UnsupportedError` instead of a plain `Error`** (#378) for a custom property or a humanoid
   muscle number AssetStudio does not know, `muscleName()` included. `sceneToGltf()` also throws it
   for a humanoid clip of more than 65,536 samples.
