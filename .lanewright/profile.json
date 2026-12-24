@@ -9,6 +9,11 @@
   "requiredChecks": ["changes", "reader", "decoder"],
   "gates": ["ci"],
   "metrics": true,
+  "metricsCommands": {
+    "verify": "heavy( --lock cpu)? npm run verify",
+    "oracle": "heavy --lock oracle",
+    "unity": "heavy --lock unity"
+  },
   "worktreeSetup": "sh scripts/agent-tools/lane-setup.sh",
   "paths": {
     "ref": "../unity-asset-reader-ref"
