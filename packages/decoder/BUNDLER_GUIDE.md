@@ -1,16 +1,35 @@
 # Bundler Configuration Guide
 
-This guide shows how to use `texture2ddecoder-wasm` with each common bundler and framework. Every
-setup follows the same three steps: install the package, copy its WASM files where your app can
-fetch them, and call `initialize()` with the path. Each section below is a short checklist plus the
-config you need.
+How to use `texture2ddecoder-wasm` with each common bundler and framework.
+
+The decoder is two files that the browser fetches at run time: `texture2ddecoder.js`, a small loader,
+and `texture2ddecoder.wasm`. Bundlers leave them out of your bundle, so your site has to serve them.
+Every setup is the same three steps:
+
+1. Install the package.
+2. Copy the two files to a folder your site serves.
+3. Call `initialize()` with the URL of that folder.
+
+```bash
+npm install texture2ddecoder-wasm
+npx texture2ddecoder-copy-wasm public/wasm
+```
+
+```javascript
+import { initialize, decode_bc1 } from "texture2ddecoder-wasm";
+
+await initialize({ wasmPath: "/wasm" });
+const pixels = await decode_bc1(textureData, 512, 512);
+```
+
+The sections below say which folder to copy to, and what else a tool needs. Most need nothing else.
 
 ## Pick your setup
 
 | You use | Go to |
 | --- | --- |
 | No bundler (plain HTML, CodePen, a demo) | [CDN Usage](#cdn-usage-no-bundler) |
-| Node.js | [General Principles](#general-principles) (no path needed) |
+| Node.js | [Node.js](#nodejs) (no path needed) |
 | Vite (plain, React or Vue) | [Vite](#vite) |
 | Webpack 5 | [Webpack 5](#webpack-5) |
 | Next.js (App Router or Pages Router) | [Next.js](#nextjs) |
@@ -26,158 +45,67 @@ config you need.
 | Something is not working | [Troubleshooting](#troubleshooting) |
 | Making it faster | [Performance Tips](#performance-tips) |
 
-## The recommended approach
-
-**Starting with v1.2.0**, the library uses a simple URL-based API inspired by ffmpeg.wasm:
-
-```typescript
-import { initialize } from "texture2ddecoder-wasm";
-
-// Copy WASM files to your public directory first
-// npx texture2ddecoder-copy-wasm public/wasm
-
-await initialize({ wasmPath: "/wasm" });
-```
-
-Why it works well:
-
-- The API is simple and clean: no module factory imports are needed.
-- It works with modern frameworks (React, Vue, Svelte).
-- It is SSR-compatible (Next.js, Nuxt, SvelteKit).
-- It is CDN-friendly for quick prototyping.
-- It is the same pattern as popular libraries like ffmpeg.wasm.
-
----
-
-## CDN Usage (No Bundler)
-
-The fastest way to get started: no installation or build tools required.
-
-Checklist:
-
-1. Import `initialize` and the decode functions from the jsDelivr URL.
-2. Pass the CDN `wasm` folder as `wasmPath`.
-3. Serve the page over HTTP (see the [CDN example README](examples/cdn-example-README.md)).
-
-### Basic Usage
-
-```html
-<!DOCTYPE html>
-<html>
-  <head>
-    <title>Texture Decoder</title>
-  </head>
-  <body>
-    <script type="module">
-      // Import from jsDelivr CDN
-      import {
-        initialize,
-        decode_bc1,
-      } from "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/dist/index.mjs";
-
-      // Point to WASM files on CDN
-      await initialize({
-        wasmPath:
-          "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/wasm",
-      });
-
-      // Ready to decode!
-      console.log("Decoder initialized from CDN");
-    </script>
-  </body>
-</html>
-```
-
-### CDN URLs
-
-**Specific version (recommended for production):**
-
-```
-https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/dist/index.mjs
-https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/wasm/
-```
-
-**Latest version (good for development):**
-
-```
-https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm/dist/index.mjs
-https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm/wasm/
-```
-
-**Version range:**
-
-```
-https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1/dist/index.mjs  // Latest 1.x.x
-https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2/dist/index.mjs  // Latest 1.2.x
-```
-
-### Benefits
-
-- **Zero setup:** no npm, no build tools, just HTML.
-- **Global CDN:** fast loading from jsDelivr's worldwide network.
-- **Cached:** the cache is shared across websites that use the same version.
-- **Always available:** you do not host the WASM files yourself.
-
-### Use Cases
-
-- Quick prototypes and demos
-- Codepen, JSFiddle, or other online editors
-- Learning and experimentation
-- Static sites without build process
-- Documentation examples
-
-### Complete Example
-
-See [examples/cdn-example.html](examples/cdn-example.html) for a full working demo with UI.
-
-### Alternative CDNs
-
-You can also use other npm-based CDNs.
-
-**unpkg:**
-
-```javascript
-import {
-  initialize,
-  decode_bc1,
-} from "https://unpkg.com/texture2ddecoder-wasm@1.2.6/dist/index.mjs";
-await initialize({
-  wasmPath: "https://unpkg.com/texture2ddecoder-wasm@1.2.6/wasm",
-});
-```
-
-**esm.sh** (the WASM files still come from jsDelivr in this example):
-
-```javascript
-import {
-  initialize,
-  decode_bc1,
-} from "https://esm.sh/texture2ddecoder-wasm@1.2.6";
-await initialize({
-  wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/wasm",
-});
-```
-
----
-
 ## General Principles
 
-These four rules hold for every bundler. The sections below only show how to apply them.
+These hold for every bundler.
 
-### 1. WASM Files Must Be Served Statically
+### Copy the WASM files again after an update
 
-WebAssembly modules cannot be bundled into JavaScript files. They must be:
+The files have to match the installed version of the package. Fixes to a decoder are in the `.wasm`
+file, so an old copy keeps the old behaviour. Let a script copy them before every build:
 
-- Copied to your public/static directory
-- Served as separate files via HTTP(S)
-- Accessible at runtime
+```json
+{
+  "scripts": {
+    "prebuild": "texture2ddecoder-copy-wasm public/wasm",
+    "build": "vite build"
+  }
+}
+```
 
-The package ships a helper that does the copy: `npx texture2ddecoder-copy-wasm public/wasm`. Most
-sections below use a plain `cp` or a bundler plugin instead; the result is the same.
+The copies are generated files, so add `public/wasm/` to `.gitignore`.
 
-**Without copying** (since 1.3.0): the package exports `./wasm/*`, so a bundler that emits files as
-URL assets can serve both files itself. Pass the glue's URL as `wasmPath` and the binary's through
-`locateFile`:
+### What `wasmPath` can be
+
+- A path from the root of your site: `"/wasm"`. When the site is deployed under a sub-path, include
+  it: `"/my-app/wasm"`.
+- A full URL: `"https://cdn.example.com/wasm"`.
+- Not a bare name: `"wasm"` fails with `Failed to resolve module specifier`.
+
+### Initialize in the browser
+
+`initialize()` belongs in code that runs in the browser: an event handler, `useEffect` in React,
+`onMounted` in Vue, `onMount` in Svelte. Importing the package during server-side rendering is
+harmless: it loads nothing until the first call.
+
+You can call `initialize()` as often as you like. Once the module is loaded, it returns at once.
+
+### React component
+
+This component works in every React setup below:
+
+```jsx
+import { useEffect, useState } from "react";
+import { initialize } from "texture2ddecoder-wasm";
+
+export default function TextureDecoder() {
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    initialize({ wasmPath: "/wasm" }).then(() => setReady(true), setError);
+  }, []);
+
+  if (error) return <div>Error: {error.message}</div>;
+  return ready ? <div>Ready to decode</div> : <div>Loading...</div>;
+}
+```
+
+### Without copying
+
+The package exports its two files as `texture2ddecoder-wasm/wasm/*` (1.3.0 and later). A bundler that
+can turn an import into a URL can then serve them for you. Pass the URL of the `.js` file as
+`wasmPath`, and return the URL of the `.wasm` file from `locateFile`:
 
 ```javascript
 import { initialize } from "texture2ddecoder-wasm";
@@ -193,123 +121,95 @@ import wasmUrl from "texture2ddecoder-wasm/wasm/texture2ddecoder.wasm?url";
 await initialize({ wasmPath: glueUrl, locateFile: () => wasmUrl });
 ```
 
-Import the glue as a URL only. A plain `import` of it gives an empty module in a browser bundle,
-because the package's `browser` field keeps the Node.js code path out of it.
+Import the `.js` file as a URL only. In a browser bundle, a plain `import` of it gives an empty
+module.
 
-### 2. Initialize with the Correct Path
+## Node.js
 
-```typescript
-// Browser - provide the path where WASM files are served
-await initialize({ wasmPath: "/wasm" });
-
-// Node.js - no path needed (auto-resolved)
-await initialize();
-```
-
-### 3. Environment Detection
-
-The library automatically detects whether it is running in:
-
-- **Browser:** loads WASM via fetch/script tag
-- **Node.js:** loads WASM from the filesystem
-- **Web Worker:** loads WASM with Worker-compatible methods
-
-### 4. Keep Node.js Built-ins External
-
-When bundling for browsers, always mark Node.js built-ins as external:
+There is nothing to copy or configure. The first decode call loads the files from the installed
+package:
 
 ```javascript
-external: ["path", "fs", "crypto", "module"];
+import { decode_bc1 } from "texture2ddecoder-wasm";
+
+const pixels = await decode_bc1(textureData, 512, 512);
 ```
 
----
+If you bundle a Node.js app, keep `texture2ddecoder-wasm` external, so that it finds its files in
+`node_modules`.
+
+## CDN Usage (No Bundler)
+
+A plain page can import the package and its WASM files from a CDN. Serve the page over HTTP: from
+`file://`, the browser blocks reading your texture files.
+
+```html
+<script type="module">
+  import {
+    initialize,
+    decode_bc1,
+  } from "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.3.0/dist/index.mjs";
+
+  await initialize({
+    wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.3.0/wasm",
+  });
+
+  console.log("Ready to decode");
+</script>
+```
+
+[examples/cdn-example.html](examples/cdn-example.html) is a complete page
+([how to run it](examples/cdn-example-README.md)).
+
+### CDN URLs
+
+Use the same version in both URLs:
+
+| Version in the URL | You get |
+| --- | --- |
+| `texture2ddecoder-wasm@1.3.0` | That version. Use this in production |
+| `texture2ddecoder-wasm@1` | The latest 1.x |
+| `texture2ddecoder-wasm` | The latest version |
+
+Other CDNs that serve npm packages work too:
+
+- **unpkg:** `https://unpkg.com/texture2ddecoder-wasm@1.3.0/dist/index.mjs`, and `wasmPath`
+  `https://unpkg.com/texture2ddecoder-wasm@1.3.0/wasm`.
+- **esm.sh:** `https://esm.sh/texture2ddecoder-wasm@1.3.0`, with the `wasmPath` of jsDelivr or
+  unpkg.
+
+An app with a bundler can use a CDN `wasmPath` too, and skip the copy. Then use the version you
+installed.
 
 ## Vite
 
-Checklist: install, copy the WASM files into `public/wasm`, then call
-`initialize({ wasmPath: "/wasm" })`.
-
-### Setup
-
-1. **Install dependencies:**
-
 ```bash
 npm install texture2ddecoder-wasm
-```
-
-2. **Copy WASM files:**
-
-```bash
 npx texture2ddecoder-copy-wasm public/wasm
 ```
 
-3. **Use in your code:**
-
-```typescript
-// src/main.ts
+```javascript
+// src/main.js
 import { initialize, decode_bc1 } from "texture2ddecoder-wasm";
 
-// Initialize with path to WASM files
 await initialize({ wasmPath: "/wasm" });
-
-// Now you can decode textures
-const decoded = await decode_bc1(textureData, 512, 512);
+const pixels = await decode_bc1(textureData, 512, 512);
 ```
 
-### Alternative: Automatic WASM copying (via plugin)
-
-If you want WASM files copied automatically during build:
-
-```bash
-npm install vite-plugin-static-copy --save-dev
-```
-
-```javascript
-// vite.config.js
-import { viteStaticCopy } from "vite-plugin-static-copy";
-
-export default defineConfig({
-  plugins: [
-    viteStaticCopy({
-      targets: [
-        {
-          src: "node_modules/texture2ddecoder-wasm/wasm/*",
-          dest: "wasm",
-        },
-      ],
-    }),
-  ],
-});
-```
-
-```typescript
-// Then use normally
-await initialize({ wasmPath: "/wasm" });
-```
+- If you set `base` in the Vite config, use ``{ wasmPath: `${import.meta.env.BASE_URL}wasm` }``.
+- To call the decoder in a Web Worker, Vite 7 needs `worker: { format: "es" }` in the config.
+- To skip the copy, import the files as URLs: see [Without copying](#without-copying).
 
 ### Vite + React
 
-```tsx
-// src/App.tsx
-import { useEffect, useState } from "react";
-import { initialize } from "texture2ddecoder-wasm";
-
-function App() {
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    initialize({ wasmPath: "/wasm" }).then(() => setReady(true));
-  }, []);
-
-  return ready ? <TextureViewer /> : <Loading />;
-}
-```
+Use the [React component](#react-component) as it is. A project is in
+[examples/vite-react-example/](examples/vite-react-example/).
 
 ### Vite + Vue
 
 ```vue
 <!-- src/App.vue -->
-<script setup lang="ts">
+<script setup>
 import { ref, onMounted } from "vue";
 import { initialize } from "texture2ddecoder-wasm";
 
@@ -322,403 +222,148 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div v-if="ready">Texture decoder ready!</div>
+  <div v-if="ready">Ready to decode</div>
   <div v-else>Loading...</div>
 </template>
 ```
 
----
-
 ## Webpack 5
 
-Checklist: enable `asyncWebAssembly`, treat `.wasm` as an asset, copy the package's `wasm` folder
-into `dist/wasm`, then call `initialize({ wasmPath: "/wasm" })`.
+Copy the files into the output folder with `copy-webpack-plugin`:
 
-### Full Configuration
+```bash
+npm install texture2ddecoder-wasm
+npm install copy-webpack-plugin --save-dev
+```
 
 ```javascript
 // webpack.config.js
 const path = require("path");
-const HtmlWebpackPlugin = require("html-webpack-plugin");
 const CopyWebpackPlugin = require("copy-webpack-plugin");
 
 module.exports = {
-  entry: "./src/index.ts",
-
-  output: {
-    path: path.resolve(__dirname, "dist"),
-    filename: "[name].[contenthash].js",
-    clean: true,
-  },
-
-  experiments: {
-    asyncWebAssembly: true,
-    topLevelAwait: true, // Optional, for cleaner async code
-  },
-
-  module: {
-    rules: [
-      {
-        test: /\.tsx?$/,
-        use: "ts-loader",
-        exclude: /node_modules/,
-      },
-      {
-        test: /\.wasm$/,
-        type: "asset/resource",
-        generator: {
-          filename: "wasm/[name][ext]",
-        },
-      },
-    ],
-  },
-
-  resolve: {
-    extensions: [".tsx", ".ts", ".js"],
-    fallback: {
-      // Browser polyfills for Node.js modules (if needed)
-      path: false,
-      fs: false,
-      crypto: false,
-    },
-  },
-
+  // ...your entry, output and loaders
   plugins: [
-    new HtmlWebpackPlugin({
-      template: "./src/index.html",
-    }),
     new CopyWebpackPlugin({
       patterns: [
         {
-          from: path.resolve(
-            __dirname,
-            "node_modules/texture2ddecoder-wasm/wasm"
-          ),
-          to: path.resolve(__dirname, "dist/wasm"),
-          noErrorOnMissing: false,
+          from: path.resolve(__dirname, "node_modules/texture2ddecoder-wasm/wasm"),
+          to: "wasm",
         },
       ],
     }),
   ],
-
-  devServer: {
-    static: {
-      directory: path.join(__dirname, "dist"),
-    },
-    compress: true,
-    port: 3000,
-    // Ensure proper MIME types
-    headers: {
-      "Content-Type": "application/wasm",
-    },
-  },
 };
 ```
 
-### Webpack + TypeScript
-
-```json
-// tsconfig.json
-{
-  "compilerOptions": {
-    "target": "ES2020",
-    "module": "ESNext",
-    "moduleResolution": "node",
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "strict": true
-  }
-}
-```
-
----
+Then call `initialize({ wasmPath: "/wasm" })`. No WebAssembly option or Node.js polyfill is needed:
+the `.wasm` file never goes through webpack. To do it without the plugin, see
+[Without copying](#without-copying).
 
 ## Next.js
 
-Checklist: configure webpack in `next.config.js`, copy the WASM files into `public/wasm`, and
-initialize only in the browser (inside `useEffect`, or a component loaded with `ssr: false`).
-
-### App Router (Next.js 13+)
-
-```javascript
-// next.config.js
-/** @type {import('next').NextConfig} */
-const nextConfig = {
-  webpack: (config, { isServer, dev }) => {
-    // Enable WebAssembly
-    config.experiments = {
-      ...config.experiments,
-      asyncWebAssembly: true,
-      layers: true,
-    };
-
-    // Handle WASM files
-    config.module.rules.push({
-      test: /\.wasm$/,
-      type: "asset/resource",
-      generator: {
-        filename: "static/wasm/[name].[hash][ext]",
-      },
-    });
-
-    // For server-side, keep Node.js built-ins external
-    if (isServer) {
-      config.externals = config.externals || [];
-      if (Array.isArray(config.externals)) {
-        config.externals.push("path", "fs", "crypto");
-      }
-    }
-
-    return config;
-  },
-
-  // Disable static page generation errors for dynamic imports
-  experimental: {
-    esmExternals: "loose",
-  },
-};
-
-module.exports = nextConfig;
-```
-
 ```bash
-# Copy WASM files to public
-mkdir -p public/wasm
-cp node_modules/texture2ddecoder-wasm/wasm/* public/wasm/
+npm install texture2ddecoder-wasm
+npx texture2ddecoder-copy-wasm public/wasm
 ```
 
-```typescript
+No `next.config.js` change is needed, with Turbopack or webpack.
+
+Initialize in the browser. The [React component](#react-component) works in both routers. In the App
+Router, make it a client component with `"use client";` as its first line:
+
+```tsx
 // app/texture-viewer/page.tsx
 "use client";
 
 import { useEffect, useState } from "react";
-import { initialize, decode_bc1 } from "texture2ddecoder-wasm";
-
-export default function TextureViewer() {
-  const [isReady, setIsReady] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    // Only run in browser
-    if (typeof window === "undefined") return;
-
-    initialize({ wasmPath: "/wasm" })
-      .then(() => setIsReady(true))
-      .catch((err) => setError(err.message));
-  }, []);
-
-  if (error) return <div>Error: {error}</div>;
-  if (!isReady) return <div>Loading WASM...</div>;
-
-  return <div>Ready to decode textures!</div>;
-}
-```
-
-### Pages Router (Next.js 12)
-
-```typescript
-// pages/index.tsx
-import { useEffect, useState } from "react";
-import type { NextPage } from "next";
-import dynamic from "next/dynamic";
-
-// Disable SSR for this component
-const TextureDecoder = dynamic(() => import("../components/TextureDecoder"), {
-  ssr: false,
-});
-
-const Home: NextPage = () => {
-  return (
-    <div>
-      <h1>Texture Decoder</h1>
-      <TextureDecoder />
-    </div>
-  );
-};
-
-export default Home;
-```
-
-```typescript
-// components/TextureDecoder.tsx
-import { useEffect, useState } from "react";
 import { initialize } from "texture2ddecoder-wasm";
 
-export default function TextureDecoder() {
+export default function TextureViewer() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
     initialize({ wasmPath: "/wasm" }).then(() => setReady(true));
   }, []);
 
-  return ready ? <div>Ready!</div> : <div>Loading...</div>;
+  return ready ? <div>Ready to decode</div> : <div>Loading...</div>;
 }
 ```
 
----
+In a route handler, which runs in Node.js, call the decode functions without `initialize()`. A project
+is in [examples/nextjs-example/](examples/nextjs-example/).
 
 ## Create React App (CRA)
 
-Checklist: CRA hides its webpack config, so either use `react-app-rewired` to copy the files in the
-build, or copy them into `public/` yourself.
-
-### Using react-app-rewired
-
-1. **Install dependencies:**
+CRA serves the `public` folder as is, so you do not have to change its hidden webpack config:
 
 ```bash
 npm install texture2ddecoder-wasm
-npm install react-app-rewired copy-webpack-plugin --save-dev
+npx texture2ddecoder-copy-wasm public/wasm
 ```
-
-2. **Create config-overrides.js:**
-
-```javascript
-// config-overrides.js
-const path = require("path");
-const CopyWebpackPlugin = require("copy-webpack-plugin");
-
-module.exports = function override(config, env) {
-  // Add WASM support
-  config.experiments = {
-    ...config.experiments,
-    asyncWebAssembly: true,
-  };
-
-  // Copy WASM files
-  config.plugins.push(
-    new CopyWebpackPlugin({
-      patterns: [
-        {
-          from: path.resolve(
-            __dirname,
-            "node_modules/texture2ddecoder-wasm/wasm"
-          ),
-          to: path.resolve(
-            __dirname,
-            env === "production" ? "build/wasm" : "public/wasm"
-          ),
-        },
-      ],
-    })
-  );
-
-  return config;
-};
-```
-
-3. **Update package.json:**
 
 ```json
 {
   "scripts": {
-    "start": "react-app-rewired start",
-    "build": "react-app-rewired build",
-    "test": "react-app-rewired test"
+    "prestart": "texture2ddecoder-copy-wasm public/wasm",
+    "start": "react-scripts start",
+    "prebuild": "texture2ddecoder-copy-wasm public/wasm",
+    "build": "react-scripts build"
   }
 }
 ```
 
-### Manual Setup (Without Rewiring)
-
-```bash
-# Simply copy WASM files to public
-cp -r node_modules/texture2ddecoder-wasm/wasm public/
-
-# Add to .gitignore
-echo "public/wasm/" >> .gitignore
-```
-
-Add a postinstall script:
-
-```json
-{
-  "scripts": {
-    "postinstall": "cp -r node_modules/texture2ddecoder-wasm/wasm public/"
-  }
-}
-```
-
----
+Then use the [React component](#react-component).
 
 ## Rollup
 
-Checklist: keep Node.js built-ins external and copy the `wasm` folder into `dist/wasm` with
-`rollup-plugin-copy`.
+Resolve packages for the browser, and write to a folder, not to one file: the package has a dynamic
+import, which makes a second chunk.
 
 ```javascript
 // rollup.config.js
-import typescript from "@rollup/plugin-typescript";
 import resolve from "@rollup/plugin-node-resolve";
-import commonjs from "@rollup/plugin-commonjs";
-import copy from "rollup-plugin-copy";
 
 export default {
-  input: "src/index.ts",
-
-  output: [
-    {
-      file: "dist/index.cjs",
-      format: "cjs",
-      sourcemap: true,
-      exports: "named",
-    },
-    {
-      file: "dist/index.mjs",
-      format: "es",
-      sourcemap: true,
-    },
-  ],
-
-  external: ["path", "fs", "crypto"],
-
-  plugins: [
-    resolve({
-      browser: false,
-      preferBuiltins: true,
-      extensions: [".js", ".ts"],
-    }),
-    commonjs(),
-    typescript({
-      tsconfig: "./tsconfig.json",
-      sourceMap: true,
-    }),
-    copy({
-      targets: [
-        {
-          src: "node_modules/texture2ddecoder-wasm/wasm/*",
-          dest: "dist/wasm",
-        },
-      ],
-      hook: "writeBundle",
-    }),
-  ],
+  input: "src/index.js",
+  output: { dir: "dist", format: "es" },
+  plugins: [resolve({ browser: true })],
 };
 ```
 
----
+Copy the files next to the bundle after the build:
+
+```json
+{
+  "scripts": {
+    "build": "rollup -c && texture2ddecoder-copy-wasm dist/wasm"
+  }
+}
+```
+
+When `dist` is the root of your site, `wasmPath` is `"/wasm"`.
 
 ## Parcel
 
-Checklist: install `parcel-reporter-static-files-copy`, add it to `.parcelrc`, and list the WASM
-folder under `staticFiles` in `package.json`.
+`parcel-reporter-static-files-copy` copies the files into the output folder:
 
 ```bash
-# Install dependencies
 npm install texture2ddecoder-wasm
 npm install parcel-reporter-static-files-copy --save-dev
 ```
 
+`.parcelrc`:
+
 ```json
-// .parcelrc
 {
   "extends": "@parcel/config-default",
   "reporters": ["...", "parcel-reporter-static-files-copy"]
 }
 ```
 
+`package.json`:
+
 ```json
-// package.json
 {
   "staticFiles": {
     "staticPath": [
@@ -731,280 +376,118 @@ npm install parcel-reporter-static-files-copy --save-dev
 }
 ```
 
----
+Then call `initialize({ wasmPath: "/wasm" })`.
 
 ## esbuild
 
-Checklist: keep Node.js built-ins external and copy the `wasm` folder into `dist/wasm` in an
-`onEnd` hook.
+Bundle for the browser, and copy the files next to the bundle:
 
-```javascript
-// build.js
-const esbuild = require("esbuild");
-const { copy } = require("esbuild-plugin-copy");
-const fs = require("fs");
-const path = require("path");
-
-esbuild
-  .build({
-    entryPoints: ["src/index.ts"],
-    bundle: true,
-    outfile: "dist/bundle.js",
-    format: "esm",
-    platform: "browser",
-    target: "es2020",
-    sourcemap: true,
-
-    external: ["path", "fs", "crypto"],
-
-    plugins: [
-      {
-        name: "copy-wasm",
-        setup(build) {
-          build.onEnd(() => {
-            const wasmSrc = path.join(
-              __dirname,
-              "node_modules/texture2ddecoder-wasm/wasm"
-            );
-            const wasmDest = path.join(__dirname, "dist/wasm");
-
-            if (!fs.existsSync(wasmDest)) {
-              fs.mkdirSync(wasmDest, { recursive: true });
-            }
-
-            fs.readdirSync(wasmSrc).forEach((file) => {
-              fs.copyFileSync(
-                path.join(wasmSrc, file),
-                path.join(wasmDest, file)
-              );
-            });
-
-            console.log("✓ WASM files copied");
-          });
-        },
-      },
-    ],
-  })
-  .catch(() => process.exit(1));
+```json
+{
+  "scripts": {
+    "build": "esbuild src/index.js --bundle --format=esm --outfile=dist/bundle.js && texture2ddecoder-copy-wasm dist/wasm"
+  }
+}
 ```
 
----
+When `dist` is the root of your site, `wasmPath` is `"/wasm"`.
 
 ## SvelteKit
 
-Checklist: copy the WASM files into `static/`, exclude the package from Vite's dependency
-optimization, and initialize in `onMount`.
+Copy the files into `static`. No Vite or Svelte config is needed.
 
 ```bash
-# Copy WASM to static
-cp -r node_modules/texture2ddecoder-wasm/wasm static/
-```
-
-```javascript
-// svelte.config.js
-import adapter from "@sveltejs/adapter-auto";
-
-/** @type {import('@sveltejs/kit').Config} */
-const config = {
-  kit: {
-    adapter: adapter(),
-
-    vite: {
-      optimizeDeps: {
-        exclude: ["texture2ddecoder-wasm"],
-      },
-
-      server: {
-        fs: {
-          allow: [".."],
-        },
-      },
-    },
-  },
-};
-
-export default config;
+npm install texture2ddecoder-wasm
+npx texture2ddecoder-copy-wasm static/wasm
 ```
 
 ```svelte
 <!-- src/routes/+page.svelte -->
-<script lang="ts">
-  import { onMount } from 'svelte';
-  import { initialize, decode_bc1 } from 'texture2ddecoder-wasm';
+<script>
+  import { onMount } from "svelte";
+  import { initialize } from "texture2ddecoder-wasm";
 
-  let isReady = false;
-  let error: string | null = null;
+  let ready = false;
+  let error = "";
 
   onMount(async () => {
     try {
       await initialize({ wasmPath: "/wasm" });
-      isReady = true;
+      ready = true;
     } catch (err) {
-      error = err instanceof Error ? err.message : 'Unknown error';
+      error = err.message;
     }
   });
 </script>
 
 {#if error}
-  <p class="error">Error: {error}</p>
-{:else if !isReady}
-  <p>Loading texture decoder...</p>
+  <p>Error: {error}</p>
+{:else if ready}
+  <p>Ready to decode</p>
 {:else}
-  <p>Texture decoder ready!</p>
+  <p>Loading...</p>
 {/if}
 ```
 
----
-
 ## Angular
 
-Checklist: copy the WASM files into `src/assets/wasm`, add the `wasm` folder to the `assets` of
-both `build` and `test` in `angular.json`, and initialize once from a service.
-
-```bash
-# Copy WASM to assets
-mkdir -p src/assets/wasm
-cp node_modules/texture2ddecoder-wasm/wasm/* src/assets/wasm/
-```
+`angular.json` can copy the files from `node_modules` on every build. Add this entry to `assets`, in
+the options of `build` and of `test`, next to the entries you have:
 
 ```json
-// angular.json
 {
-  "projects": {
-    "your-app": {
-      "architect": {
-        "build": {
-          "options": {
-            "assets": [
-              "src/favicon.ico",
-              "src/assets",
-              {
-                "glob": "**/*",
-                "input": "node_modules/texture2ddecoder-wasm/wasm",
-                "output": "/wasm"
-              }
-            ],
-            "scripts": []
-          }
-        },
-        "test": {
-          "options": {
-            "assets": [
-              "src/favicon.ico",
-              "src/assets",
-              {
-                "glob": "**/*",
-                "input": "node_modules/texture2ddecoder-wasm/wasm",
-                "output": "/wasm"
-              }
-            ]
-          }
-        }
-      }
-    }
-  }
+  "glob": "**/*",
+  "input": "node_modules/texture2ddecoder-wasm/wasm",
+  "output": "/wasm"
 }
 ```
+
+Call the decoder from a service:
 
 ```typescript
 // src/app/services/texture-decoder.service.ts
 import { Injectable } from "@angular/core";
-import { initialize } from "texture2ddecoder-wasm";
+import { initialize, decode_bc1 } from "texture2ddecoder-wasm";
 
-@Injectable({
-  providedIn: "root",
-})
+@Injectable({ providedIn: "root" })
 export class TextureDecoderService {
-  private initialized = false;
-
-  async ensureInitialized(): Promise<void> {
-    if (!this.initialized) {
-      await initialize({ wasmPath: "/wasm" });
-      this.initialized = true;
-    }
+  async decodeBc1(data: Uint8Array, width: number, height: number) {
+    await initialize({ wasmPath: "/wasm" });
+    return decode_bc1(data, width, height);
   }
 }
 ```
-
-```typescript
-// src/app/components/texture-viewer.component.ts
-import { Component, OnInit } from "@angular/core";
-import { TextureDecoderService } from "../services/texture-decoder.service";
-
-@Component({
-  selector: "app-texture-viewer",
-  template: `
-    <div *ngIf="isReady; else loading">
-      <p>Texture decoder ready!</p>
-    </div>
-    <ng-template #loading>
-      <p>Loading...</p>
-    </ng-template>
-  `,
-})
-export class TextureViewerComponent implements OnInit {
-  isReady = false;
-
-  constructor(private decoderService: TextureDecoderService) {}
-
-  async ngOnInit() {
-    await this.decoderService.ensureInitialized();
-    this.isReady = true;
-  }
-}
-```
-
----
 
 ## Astro
 
-Checklist: copy the WASM files into `public/` and initialize in a client-side `<script>`.
-
 ```bash
-# Copy WASM to public
-cp -r node_modules/texture2ddecoder-wasm/wasm public/
+npm install texture2ddecoder-wasm
+npx texture2ddecoder-copy-wasm public/wasm
 ```
+
+Initialize in a client-side `<script>`:
 
 ```astro
----
-// src/pages/index.astro
----
+<div id="status">Loading...</div>
 
-<html>
-  <head>
-    <title>Texture Decoder</title>
-  </head>
-  <body>
-    <div id="app">
-      <div id="status">Loading...</div>
-    </div>
+<script>
+  import { initialize } from "texture2ddecoder-wasm";
 
-    <script>
-      import { initialize, decode_bc1 } from 'texture2ddecoder-wasm';
-
-      const statusEl = document.getElementById('status');
-
-      try {
-        await initialize({ wasmPath: "/wasm" });
-        statusEl.textContent = 'Texture decoder ready!';
-      } catch (error) {
-        statusEl.textContent = `Error: ${error.message}`;
-      }
-    </script>
-  </body>
-</html>
+  const status = document.getElementById("status")!;
+  try {
+    await initialize({ wasmPath: "/wasm" });
+    status.textContent = "Ready to decode";
+  } catch (error) {
+    status.textContent = String(error);
+  }
+</script>
 ```
-
----
 
 ## Nuxt 3
 
-Checklist: copy the WASM files into `public/`, exclude the package from Vite's dependency
-optimization, and import it dynamically in `onMounted` so it never runs on the server.
-
 ```bash
-# Copy WASM to public
-cp -r node_modules/texture2ddecoder-wasm/wasm public/
+npm install texture2ddecoder-wasm
+npx texture2ddecoder-copy-wasm public/wasm
 ```
 
 ```typescript
@@ -1024,304 +507,144 @@ export default defineNuxtConfig({
 });
 ```
 
+Import the package in `onMounted`, so that it never runs on the server:
+
 ```vue
 <!-- pages/index.vue -->
 <script setup lang="ts">
-const isReady = ref(false);
-const error = ref<string | null>(null);
+const ready = ref(false);
 
 onMounted(async () => {
-  try {
-    const { initialize } = await import("texture2ddecoder-wasm");
-    await initialize({ wasmPath: "/wasm" });
-    isReady.value = true;
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : "Unknown error";
-  }
+  const { initialize } = await import("texture2ddecoder-wasm");
+  await initialize({ wasmPath: "/wasm" });
+  ready.value = true;
 });
 </script>
 
 <template>
-  <div>
-    <div v-if="error" class="error">Error: {{ error }}</div>
-    <div v-else-if="!isReady">Loading texture decoder...</div>
-    <div v-else>Texture decoder ready!</div>
-  </div>
+  <div v-if="ready">Ready to decode</div>
+  <div v-else>Loading...</div>
 </template>
 ```
 
----
-
 ## Remix
-
-Checklist: copy the WASM files into `public/` and import the package dynamically inside
-`useEffect` to avoid SSR problems.
-
-```bash
-# Copy WASM to public
-cp -r node_modules/texture2ddecoder-wasm/wasm public/
-```
-
-```typescript
-// app/routes/index.tsx
-import { useEffect, useState } from "react";
-
-export default function Index() {
-  const [isReady, setIsReady] = useState(false);
-
-  useEffect(() => {
-    // Dynamic import to avoid SSR issues
-    import("texture2ddecoder-wasm").then(async ({ initialize }) => {
-      await initialize({ wasmPath: "/wasm" });
-      setIsReady(true);
-    });
-  }, []);
-
-  return (
-    <div>{isReady ? <h1>Texture decoder ready!</h1> : <h1>Loading...</h1>}</div>
-  );
-}
-```
-
----
-
-## Troubleshooting
-
-Find your error message below. Most problems come down to the WASM files not being served from
-the path you gave `initialize()`.
-
-### Issue: "Cannot find module 'texture2ddecoder-wasm'"
-
-**Cause:** Package not installed or not in node_modules
-
-**Solution:**
 
 ```bash
 npm install texture2ddecoder-wasm
-# or
-yarn add texture2ddecoder-wasm
+npx texture2ddecoder-copy-wasm public/wasm
 ```
 
-### Issue: "Failed to load WASM file"
+Use the [React component](#react-component) in a route: effects run in the browser only.
 
-**Cause:** WASM files not copied to public directory or wrong path
+## Troubleshooting
 
-**Solution:**
+Most problems come down to the WASM files not being served from the path you gave `initialize()`.
 
-1. Verify WASM files exist:
+### Issue: "Browser environment requires wasmPath parameter"
 
-```bash
-ls public/wasm/
-# Should show: texture2ddecoder.js, texture2ddecoder.wasm
-```
+A decode function ran in the browser before `initialize({ wasmPath })`, or `initialize()` got no
+`wasmPath`. After `dispose()`, you have to call `initialize({ wasmPath })` again.
 
-2. Check browser console for the actual path being requested
+### Issue: "Failed to load WASM module from ..."
 
-3. Verify path in initialize call matches served location:
+The message has the URL. Open it in the browser:
 
-```typescript
-await initialize({ wasmPath: "/wasm" }); // Must match public directory structure
-```
+- **404, or your app's own page:** the files are not there. Copy them, and check the path. A browser
+  console message that says `the server responded with a MIME type of "text/html"` means the same: the
+  server sent its fallback page.
+- **The script text:** the file is there. If it is on another domain, that server has to allow
+  cross-origin requests (CORS).
 
-### Issue: "MIME type mismatch for WASM file"
+### Issue: "Incorrect response MIME type. Expected 'application/wasm'"
 
-**Cause:** Server not configured to serve .wasm files with correct MIME type
-
-**Solution:**
-
-**Express:**
-
-```javascript
-app.use(
-  express.static("public", {
-    setHeaders: (res, path) => {
-      if (path.endsWith(".wasm")) {
-        res.set("Content-Type", "application/wasm");
-      }
-    },
-  })
-);
-```
-
-**Nginx:**
+This is a warning in the console: the decoder still works, but loads less efficiently. Configure the
+server to send `.wasm` files as `application/wasm`:
 
 ```nginx
+# nginx
 location ~ \.wasm$ {
     types { application/wasm wasm; }
 }
 ```
 
-**Apache (.htaccess):**
-
 ```apache
+# Apache (.htaccess)
 AddType application/wasm .wasm
 ```
 
+Do not set `Content-Type` for every response, for example with Vite's `server.headers`: that breaks
+the page itself.
+
 ### Issue: Content Security Policy (CSP) Errors
 
-**Cause:** CSP headers blocking WebAssembly execution
+The loader compiles WebAssembly and creates functions from strings, so `script-src` needs
+`'unsafe-eval'`. `'wasm-unsafe-eval'` alone is not enough:
 
-**Solution:**
-
-Add `wasm-unsafe-eval` to your CSP:
-
-```html
-<meta
-  http-equiv="Content-Security-Policy"
-  content="script-src 'self' 'wasm-unsafe-eval'; default-src 'self'"
-/>
+```
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-eval'
 ```
 
-Or in server headers:
+With the WASM files on a CDN, allow its origin in both `script-src` and `connect-src`.
 
-```javascript
-Content-Security-Policy: script-src 'self' 'wasm-unsafe-eval'
-```
+If the page cannot allow this, decode in a Web Worker. A Worker loaded from a URL follows the policy
+in the response for its own script, not the page's.
 
-### Issue: "Module is not defined" in Node.js
+### Issue: "Can't resolve 'module'" or "Cannot find module 'http://.../texture2ddecoder.js'"
 
-**Cause:** Trying to use browser build in Node.js
+You have version 1.2.3 or earlier, which Next.js and webpack cannot bundle. Update the package.
 
-**Solution:**
+### Issue: "Cannot use 'import.meta' outside a module"
 
-Ensure you're using the correct Node.js import and not bundling for browser:
-
-```typescript
-// Node.js - this should work without bundler config
-import { initialize, decode_bc1 } from "texture2ddecoder-wasm";
-
-await initialize(); // No path needed in Node.js
-```
-
-### Issue: Build size is too large
-
-**Cause:** WASM files being bundled into JavaScript bundle
-
-**Solution:**
-
-1. Ensure WASM files are marked as external/assets
-2. Use code splitting for the texture decoder:
-
-```typescript
-// Lazy load only when needed
-const loadDecoder = async () => {
-  const decoder = await import("texture2ddecoder-wasm");
-  await decoder.initialize({ wasmPath: "/wasm" });
-  return decoder;
-};
-
-// Use only when needed
-button.onclick = async () => {
-  const decoder = await loadDecoder();
-  await decoder.decode_bc1(data, width, height);
-};
-```
-
-### Issue: TypeScript errors about types
-
-**Cause:** TypeScript can't find type definitions
-
-**Solution:**
-
-```json
-// tsconfig.json
-{
-  "compilerOptions": {
-    "moduleResolution": "node",
-    "esModuleInterop": true,
-    "skipLibCheck": true
-  }
-}
-```
+Your Node.js is too old. You need 20.19+ or 22.12+.
 
 ### Issue: Works in development but not production
 
-**Cause:** WASM files not included in production build
-
-**Solution:**
-
-Verify your build process includes WASM files:
-
-1. Check build output directory
-2. Ensure copy plugin runs in production mode
-3. Verify deployment includes `wasm/` directory
-
-```bash
-# Check production build
-ls dist/wasm/
-# or
-ls build/wasm/
-```
-
----
+The files are missing from the production build. Look for `wasm/texture2ddecoder.wasm` in the output
+folder, and check that your deployment includes it.
 
 ## Performance Tips
 
-### 1. Lazy Loading
+### Load it when needed
 
-Only load WASM when you need it:
+A dynamic import keeps the package out of the first page load, and the WASM files are fetched only
+by `initialize()`:
 
-```typescript
-// Don't initialize on app start
-// Initialize when user loads texture viewer
-const handleViewTexture = async () => {
-  const decoder = await import("texture2ddecoder-wasm");
-  await decoder.initialize({ wasmPath: "/wasm" });
-  // Now decode...
+```javascript
+button.onclick = async () => {
+  const { initialize, decode_bc1 } = await import("texture2ddecoder-wasm");
+  await initialize({ wasmPath: "/wasm" });
+  const pixels = await decode_bc1(data, width, height);
 };
 ```
 
-### 2. Singleton Pattern
-
-Initialize once and reuse:
-
-```typescript
-// src/utils/texture-decoder.ts
-import { initialize } from "texture2ddecoder-wasm";
-
-let initialized = false;
-
-export async function ensureDecoder() {
-  if (!initialized) {
-    await initialize({ wasmPath: "/wasm" });
-    initialized = true;
-  }
-}
-```
-
-### 3. Preloading
-
-Preload WASM files while app is loading:
+### Preload it when you know you need it
 
 ```html
+<link rel="modulepreload" href="/wasm/texture2ddecoder.js" />
 <link rel="preload" href="/wasm/texture2ddecoder.wasm" as="fetch" crossorigin />
-<link rel="preload" href="/wasm/texture2ddecoder.js" as="script" />
 ```
 
-### 4. Caching
+### Decode in a Web Worker
 
-Configure proper cache headers for WASM files:
+A large texture blocks the thread that decodes it. `initialize({ wasmPath })` works the same in a
+Worker.
+
+### Cache the files
+
+For a long cache lifetime, put the version in the folder name, so that an update gets a new URL:
+
+```bash
+npx texture2ddecoder-copy-wasm public/wasm-1.3.0
+```
 
 ```javascript
-// Cache WASM files for 1 year
-app.use(
-  "/wasm",
-  express.static("public/wasm", {
-    maxAge: "1y",
-    immutable: true,
-  })
-);
+await initialize({ wasmPath: "/wasm-1.3.0" });
 ```
 
----
+### Release the memory
 
-## Additional Resources
-
-- [Emscripten Documentation](https://emscripten.org/docs/)
-- [WebAssembly MDN](https://developer.mozilla.org/en-US/docs/WebAssembly)
-- [texture2ddecoder-wasm GitHub](https://github.com/fatal10110/unity-asset-reader)
-
----
+WASM memory never shrinks by itself. Call [`dispose()`](README.md#dispose-void) when you have
+finished decoding.
 
 ## Contributing
 

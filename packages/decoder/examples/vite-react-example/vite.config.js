@@ -11,7 +11,7 @@ export default defineConfig({
  *
  * Usage in your code:
  * import { initialize } from 'texture2ddecoder-wasm';
- * await initialize({ wasmPath: 'https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.1/wasm' });
+ * await initialize({ wasmPath: 'https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/wasm' });
  *
  * Alternative (for production with local files):
  * 1. Copy WASM files: npx texture2ddecoder-copy-wasm public/wasm

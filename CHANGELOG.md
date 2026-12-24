@@ -11,14 +11,14 @@ versioning policy below explains when they ship in a minor version.
 
 - **Every package versions on its own.** `unity-asset-reader`, `unity-asset-reader-texture`,
   `unity-asset-reader-node`, `unity-asset-reader-mesh`, `unity-asset-reader-audio`,
-  `unity-asset-reader-spine`, `unity-asset-reader-shader`, `unity-asset-reader-animation` and
-  `texture2ddecoder-wasm` each have their own version.
+  `unity-asset-reader-spine`, `unity-asset-reader-shader`, `unity-asset-reader-animation`,
+  `unity-asset-reader-cli` and `texture2ddecoder-wasm` each have their own version.
   - A package is published only when its version changes.
   - Changing the `version` in a package's `package.json` on `main` is the release.
 - **Each package follows [semver](https://semver.org/).** For the reader packages, the public API
   is what the package's `dist/index.d.ts` exports, except what it marks `@internal` (core's README
-  [lists those](packages/core/README.md#internal-exports)). Two maintainer decisions add exceptions that
-  ship as a minor version:
+  [lists those](packages/core/README.md#internal-exports)). Three maintainer decisions add exceptions
+  that ship as a minor version:
   - **Type change** (core 1.1.0, #232): an exported type that narrows only for input earlier
     versions refused, such as a field made optional because a newly supported layout lacks it.
     Its entry has a **Type change** note.
@@ -26,6 +26,10 @@ versioning policy below explains when they ship in a minor version.
     that was read through its type tree (`type: "Other"`). Its entry has a **Behavior change**
     note listing what changes for that class: its `type`, the shape of its `data` and
     `obj.read()`, and every input that now throws.
+  - **Behavior change** (core, texture, node and spine 2.1.0; #374, #392, #395, #396, #428, #489):
+    damaged or crafted input now throws, or throws earlier, instead of giving wrong data; a new
+    limit has an option that raises it; or a side effect of reading a value, or of changing a
+    returned array, is gone.
 - **Ranges between packages of this repo say what goes together.**
   - A feature package's `peerDependency` on `unity-asset-reader` is `^<major>` (for 1.x: `^1`)
     when any core of that major works with it. Otherwise it is `^<major>.<minor>.<patch>`,
@@ -39,171 +43,114 @@ versioning policy below explains when they ship in a minor version.
 
 ## unity-asset-reader
 
-### 2.1.0 - Unreleased
+### 2.1.0 - 2026-12-24
 
-- **`open()` keeps `AbortError` and `TimeoutError`** (#375): a fetch `TypeError` is wrapped as a new
-  `TypeError` with the URL prefix and the original error as `cause`, instead of assigning to the
-  original error's `message`. A `DOMException` has a getter-only `message`, so the prefix threw
-  `TypeError` in strict mode (the built ESM and CJS entries) and was silently lost under sloppy
-  CommonJS. Aborts, timeouts and callers' own error classes are rethrown untouched.
-- **`open()` names the URL when a download fails mid-body** (#405): a dropped connection rejected
-  with a bare `TypeError: terminated`. It is now wrapped like a failed `fetch`.
-- **`decodeMesh(reader, { onError })`** (#399) reads a `Mesh` as `obj.read()` does, but can leave
-  out a submesh it cannot decode (lines, points, indices out of range) instead of failing the
-  whole mesh. The submesh left out is empty in `indices`, which stays aligned with `m_SubMeshes`.
-  `obj.read()` and `asset.data` still throw.
-- **`OnError`, `Failure`, `FailureWhere`** (#399): the types of the `onError` option every API with
-  partial results takes: `"throw"` (the default), `"skip"`, or a function called with
-  `{ where, error }` for each item left out.
-- **`load()` and `open()` take `maxDecompressedBytes`** (#374), the most bytes one input may unpack
-  to, over all its gzip layers and nested bundles. Pass a low one for files you do not trust. An
-  input over it throws an `UnsupportedError` (`kind` `"decompressed size"`) before the bytes are
-  allocated.
-  - The default is 2147483647 bytes, which was the limit of each single bundle. An input that
-    unpacks to more than that in total, in one gzip layer or over all its layers and bundles, used
-    to load and now needs a higher `maxDecompressedBytes`.
-  - An input's `unpackedBytes` (#428) counts what the caller unpacked before `load()`, as
-    `unity-asset-reader-node` does with gzip.
-- **`load()` and `open()` take `onError`** (#383): `"skip"` or a function leaves out a file that
-  cannot be read, instead of failing every file loaded with it. `env.errors` lists the files left
-  out, each with its name, the containers it came out of and the error. The default is still
-  `"throw"`.
-  - An `AssetBundle` object that cannot be read is left out too (#433), instead of making
-    `env.get()` and `asset.path` throw for the assets of every file. They work without the paths it
-    lists, and `env.errors` lists the object with its `pathId`.
-- **`open()` takes `signal` and `onProgress`** (#400).
-  - `signal` is an `AbortSignal`. When it aborts, `open()` rejects with its reason, an `AbortError`
-    by default, whatever `onError` is. It is passed to `fetch` with a URL: a `fetch` of your own gets
-    `{ signal }` as a second argument, and one that takes only the first still works. Parsing is
-    synchronous, so an abort takes effect before it, not during it.
-  - `onProgress` is called with the bytes fetched and with the storage blocks unpacked
-    (`OpenProgress`). What it throws ends the call.
-- **`open()` and `load()` edge cases** (#488).
-  - Input in shared memory (a `Uint8Array` over a `SharedArrayBuffer`) is copied once when it comes
-    in, by `gunzip()` and `unzlib()` too. Browsers refused it with a `TypeError`, or with a
-    `CorruptError` for an intact gzip file.
-  - `signal`: a response that arrives after the abort is cancelled also when its status is not OK.
-  - Under Jest, whose tests run in another realm than `fetch`, `open()` names the URL of a failed
-    download, and a `CorruptError` for gzip gives the platform's reason.
-  - Documented: `total` in `onProgress` can be the compressed size for a compressed download from
-    another origin.
-- **`GltfWriter` writes textures and materials** (#402): `addTexture()` embeds a PNG file and
-  `addMaterial()` takes a `GltfMaterial`, which a `GltfPrimitive`'s `material` refers to. Both are
-  [internal exports](packages/core/README.md#internal-exports), for the feature packages.
-- **A `.resS` or `.resource` input that starts like a gzip or zip file loads** (#383). `load()` and
-  `open()` refused it because of two or four bytes that are asset data. So `open()` no longer
-  unwraps gzip from a file with such a name; one named `.resS.gz` still is unwrapped.
-- **`isResourceFileName(name)`** (#383) tells whether a name marks a resource file.
-- **LZ4 and LZMA sizes no real block has are refused** (#374): an LZ4 block declaring more than 255
-  times its compressed size (`CorruptError`), and an LZMA dictionary above 2147483647 bytes
-  (`UnsupportedError`). A smaller LZMA dictionary is no longer allocated beyond the output's size.
-- **`Mesh`: a damaged file no longer hangs or exhausts memory** (#373). `obj.read()` throws a
-  `CorruptError` instead, without a large allocation, for:
-  - a packed vector of more than 1,048,576 items of 0 bits, which take no bytes of the file;
-  - packed bone weights that do not cover exactly the vertices;
-  - submeshes that together read over 4,194,304 indices more than the index buffer holds;
-  - more than 32 vertex channels.
-- **`Mesh`: an index past the vertices throws a `CorruptError`** (#373), also in a submesh whose
-  `baseVertex` is 0. Such an index was returned as it was, as AssetStudio does.
-- **`readTypeTree()` ends in a `CorruptError` on three crafted inputs** (#372) that used to hang,
-  run out of memory or overflow the call stack: a version 1 `[SerializeReference]` registry whose
-  entries take no bytes, vectors of 0-byte elements with many fields, and values nested more than
-  256 deep. An object may hold 4 values per byte of its data, plus one per type tree node, plus
-  1024.
-- **`MonoBehaviour`: a script field named like an editor-only header field stays in
-  `asset.data.fields`** (#382). In a player build a field such as `m_PrefabAsset` or
-  `m_EditorHideFlags` was removed from `fields` and returned as `data.prefabAsset` or
-  `data.editorHideFlags`. In an editor file only the names its Unity version writes are header.
-- **`GltfWriter.toGlb()` throws an `UnsupportedError` for invalid files it used to write** (#391):
-  - `POSITION` without `bounds`, attributes or morph targets of a primitive with unequal counts,
-    vertex attribute elements that are not a multiple of 4 bytes when `target` was left out;
-  - indices that are not unsigned integers, `JOINTS_n` that is not VEC4 of unsigned bytes or
-    shorts;
-  - a node with two parents or below itself, a joint twice in a skin;
-  - keyframe times that do not strictly increase, two channels of an animation with one target;
-  - empty `children`, `targets`, `attributes` and `weights`.
+Load only the files that can be read, limit what an untrusted file may unpack to, cancel a download,
+and free the memory of assets you are done with. Loading is faster too.
 
-  `addAccessor()` copies the data in bulk, 3 to 5 times as fast on a large array.
-- **`GltfWriter.toGlb()` throws an `UnsupportedError` for more invalid files** (#421):
-  - an attribute whose name glTF does not define and that does not start with `_`, or whose type or
-    component type glTF does not give it (`POSITION` of VEC2);
-  - an index past the vertices, a `JOINTS_n` value past the skin's joints;
-  - vertex attributes with `target: "ELEMENT_ARRAY_BUFFER"`, indices with `"ARRAY_BUFFER"`;
-  - a skin on a node whose mesh has no `JOINTS_0`, inverse bind matrices that are not MAT4 of
-    floats, a scene root that is another node's child.
+#### Check before you upgrade
 
-  Negative keyframe times and node rotations that are not unit quaternions are still written:
-  `sceneToGltf()` passes on the ones a Unity file holds.
-- **`diff(oldEnv, newEnv, { onError })`** (#381) can leave out an asset it cannot compare (its
-  `.resS` was not loaded, its data is damaged) instead of failing the whole comparison. Pass a
-  function to learn which assets were left out: an unchanged asset is in no entry either. Without
-  the option `diff()` still throws, and the message now names the asset's file, class and path id.
-- **`diff()` lists a field named like an `Object.prototype` member** (#381), such as `constructor`
-  or `toString`, in `fields` when only one build has it.
-- **`diff()` compares bytes by content, whatever class holds them** (#487). An unchanged asset with
-  streamed data was listed as modified when one build was loaded from a `Buffer`, as
-  `readFileSync()` gives it, and the other from a plain `Uint8Array`, as `loadPath()` reads it.
-- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
-  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
-  `index.d.ts`. The exported types are the same.
-- **`ResourceNotFoundError` takes an optional `message`** (#449), its third constructor argument.
-  `resolveOrThrow()` passes the message for a SerializedFile that is not loaded, so the error's
-  `stack` shows it too, instead of one about a resource file. `message`, `path` and `fileName` are
-  unchanged.
 - **Behavior change: a string with an impossible length throws** (#395). A negative length, or one
-  past the end of the data, is now a `CorruptError`. AssetStudio and UnityPy read it as `""` and go
-  on from the wrong bytes, and so did this package. A length of 0 is still `""`. It affects:
-  - `BinaryReader.readAlignedString()`;
-  - `readTypeTree()` and `obj.readTypeTree()`;
-  - `asset.name`, `asset.data` and `obj.read()` of an object read through its type tree.
-- **Loading is faster and takes less memory** (#395):
-  - LZ4 blocks made of short matches decode 2 to 4 times as fast;
-  - a bundle of one compressed block, the usual LZMA shape, is no longer copied after decoding,
-    which saves its unpacked size in peak memory;
-  - type trees, and the objects of files before Unity 5.5, take less time to read;
-  - an `Asset` is built when it is first asked for: `env.assets("Texture2D")`, `env.get()` and
-    `asset.path` no longer build one for every object.
-- **`asset.release()`** (#395) drops the `data` an asset keeps, so that going through many assets
-  does not hold the data of all of them. The next `asset.data` reads the object again, into a new
-  object; without a release it is still the same one. Code that builds an `Asset` itself, such as a
-  test double, needs the new member.
-- **Behavior change: `env.objects` is an array of its own** (#392). Reordering or emptying it used
-  to change what `env.assets()` yields, and which dependencies `resolveOrThrow()` names. It is
-  still the same array on every access.
+  past the end of the data, is a `CorruptError`. It was read as `""`, and everything after it came
+  from the wrong bytes. A length of 0 is still `""`. This affects
+  `BinaryReader.readAlignedString()`, `readTypeTree()` and `obj.readTypeTree()`, and `asset.name`,
+  `asset.data` and `obj.read()` of an object read through its type tree.
+- **Behavior change: one input may unpack to 2147483647 bytes in total** (#374). That was the limit
+  of each single bundle; it now covers all gzip layers and nested bundles of the input together. For
+  a larger input, pass a higher `maxDecompressedBytes`.
+- **Behavior change: `env.objects` is an array of its own** (#392). Reordering or emptying it no
+  longer changes what `env.assets()` yields.
 - **Behavior change: reading `asset.name` leaves `asset.reader.position` where it was** (#392). It
-  used to move it to where the name ended.
-- **Exports that exist only for the feature packages are marked `@internal`** (#392): `crc32`,
-  `formatSingle`, `formatSingleInvariant`, `GltfWriter` and the `Gltf*` types. They are still
-  exported and work as before, but are no longer API to build an application on. The README lists
-  them under "Internal exports".
-- **`asset.data` is documented as read-only** (#392): it is one object, shared by every access until
-  `asset.release()`.
-- The `CorruptError` for a negative or impossibly large offset in a SerializedFile says "byte count"
-  instead of "byte offset", as the one for a bundle does (#392).
-- **`load()` and `open()` accept a `Uint8Array` from another realm** (#462): one made in a Node `vm`
-  context or an iframe was refused as if it were not bytes, while an `ArrayBuffer` from there was
-  accepted. It is viewed through this realm's `Uint8Array`, over the same bytes. Other typed arrays
-  and `DataView` are still refused with a `TypeError`.
-- **`sceneRoots(env)` and `walk(env, root)`** (#403) go through the GameObject hierarchies of the
-  loaded scenes and prefabs: the root GameObjects, then each GameObject below one with its
-  Transform, components and parent. A cycle, a child listed twice or a hierarchy over 1024 levels
-  deep throws a `CorruptError`.
-- **Two kinds of small crafted file no longer hang `load()` or exhaust the memory** (#486), whatever
-  `maxDecompressedBytes` is. Files that Unity writes load as before.
-  - A `UnityWebData` container or a bundle whose files overlap throws a `CorruptError`. Nested, a
-    thousand bytes of them made 16 million files. Empty files may still lie anywhere.
-  - Type tree nodes that name the same string share it, and a type tree whose strings together take
-    more than 8 times their string buffer throws a `CorruptError`. A bundle of 8 kB ended the
-    process with an out of memory error.
-- **Objects that share bytes are limited** (#496): a SerializedFile whose objects together take more
-  than 8 times the file throws a `CorruptError`. Reading the names of 10,000 objects on the same
-  bytes, in a file of 400 kB, ended the process with an out of memory error. Objects that share
-  fewer bytes are still read, and so is every file Unity writes.
-- **Empty objects that share one large type tree are limited** (#510): the objects of a
-  SerializedFile may together hold 4 values per byte of the file beyond the 4 per byte of their
-  own; reading one past that by its type tree throws a `CorruptError`. The data of 10,000 objects of
-  0 bytes, in a file of 373 kB, ended the process with an out of memory error. Every fixture reads
-  as before: none of its objects holds any value beyond 4 per byte of its own.
+  used to move it to the end of the name.
+- **`Asset` has a new member, `release()`** (#395). Code that builds an `Asset` itself, such as a
+  test double, needs it too.
+- **Some exports are now marked `@internal`** (#392): `crc32`, `formatSingle`,
+  `formatSingleInvariant`, `GltfWriter` and the `Gltf*` types. They still work, but they exist for
+  the feature packages and may change in a minor version. The README
+  [lists them](packages/core/README.md#internal-exports).
+
+#### New
+
+- **Go on past files that cannot be read** (#383): `load()` and `open()` take `onError`. `"skip"`,
+  or a function called with `{ where, error }`, leaves such a file out instead of failing the whole
+  call. `env.errors` lists what was left out. The default is still `"throw"`.
+  - An `AssetBundle` object that cannot be read is left out the same way (#433). `env.get()` and
+    `asset.path` then work without the paths it lists.
+  - `diff()` takes `onError` for assets it cannot compare (#381). Without it, the error now names
+    the asset's file, class and path id.
+  - `decodeMesh(reader, { onError })` reads a `Mesh` and can leave out a submesh it cannot decode
+    (#399). `obj.read()` and `asset.data` still throw.
+  - The types are `OnError`, `Failure` and `FailureWhere` (#399).
+- **Limit what a file may unpack to** (#374): `load()` and `open()` take `maxDecompressedBytes`.
+  Pass a low one for files you do not trust. An input over it throws an `UnsupportedError` with
+  `kind` `"decompressed size"`. If you unpacked the input yourself, its `unpackedBytes` counts that
+  too (#428).
+- **Cancel and follow `open()`** (#400): `signal` takes an `AbortSignal`, and `onProgress` is called
+  with the bytes fetched and the storage blocks unpacked. Parsing is synchronous, so an abort takes
+  effect before it, not during it. A `fetch` of your own gets `{ signal }` as a second argument, and
+  an error your `onProgress` throws ends the call.
+- **Free the data of an asset** (#395): `asset.release()` drops the `data` the asset keeps. The next
+  `asset.data` reads the object again.
+- **Walk scenes and prefabs** (#403): `sceneRoots(env)` gives the root GameObjects, and
+  `walk(env, root)` each GameObject below one, with its Transform, components and parent.
+- **`isResourceFileName(name)`** (#383) tells whether a name marks a `.resS` or `.resource` file.
+- **`ResourceNotFoundError` takes a `message`** as its third constructor argument (#449).
+- **`GltfWriter` writes textures and materials** (#402), with `addTexture()` and `addMaterial()`
+  (internal, for the feature packages).
+
+#### Fixed
+
+- **`open()`:**
+  - An abort or a timeout rejects with its own `AbortError` or `TimeoutError` (#375). It could end
+    in an unrelated `TypeError`.
+  - A download that fails partway names its URL, as a failed `fetch` does (#405). Both are a
+    `TypeError` with the original error as `cause`.
+  - Input in shared memory (over a `SharedArrayBuffer`) works in browsers (#488). It is copied once.
+- **`load()` and `open()`:**
+  - A `.resS` or `.resource` file whose first bytes look like gzip or zip loads (#383). One named
+    `.resS.gz` is still unwrapped by `open()`.
+  - A `Uint8Array` from another realm, such as an iframe or a Node.js `vm` context, is accepted
+    (#462).
+- **`MonoBehaviour`:** in a player build, a script field named like an editor-only header field,
+  such as `m_PrefabAsset`, stays in `asset.data.fields` (#382).
+- **`diff()`:**
+  - An unchanged asset with streamed data is no longer listed as modified when one build was loaded
+    from a `Buffer` and the other from a plain `Uint8Array` (#487).
+  - A field named like an `Object.prototype` member, such as `constructor`, is listed (#381).
+- **TypeScript:** under `node16` and `nodenext` resolution, `import` gets ES module types and
+  `require()` CommonJS types (#393). Both got CommonJS types before.
+- **`GltfWriter.toGlb()` refuses more invalid files** with an `UnsupportedError` instead of writing
+  them (#391, #421).
+
+#### Damaged and crafted files
+
+**Behavior change** for damaged and crafted files: these used to hang, exhaust the memory or give
+wrong data, and now throw. Files that Unity writes are not affected.
+
+- **`Mesh`** (#373): a `CorruptError` for an index past the vertices, bone weights that do not cover
+  exactly the vertices, more than 32 vertex channels, a packed vector of more than 1,048,576 items
+  of 0 bits, and submeshes that together read over 4,194,304 indices more than the index buffer
+  holds.
+- **Type trees** (#372, #486, #510): a `CorruptError` for values nested more than 256 deep, for
+  strings that together take more than 8 times their string buffer, and for objects that hold far
+  more values than their bytes or their file can account for.
+- **Containers and files** (#486, #496): a `CorruptError` when files of one bundle or `UnityWebData`
+  container overlap, and when the objects of one SerializedFile together take more than 8 times the
+  file.
+- **Compressed blocks** (#374): a `CorruptError` for an LZ4 block that declares more than 255 times
+  its compressed size, and an `UnsupportedError` for an LZMA dictionary above 2147483647 bytes.
+
+A crafted file can still take far more memory than its size (#519). The README says
+[how to read files you do not trust](packages/core/README.md#limit-what-a-file-may-unpack-to).
+
+#### Faster
+
+- LZ4 blocks made of short matches decode 2 to 4 times as fast (#395).
+- A bundle of one compressed block, the usual LZMA shape, needs less peak memory: its unpacked data
+  is no longer copied (#395).
+- `env.assets("Texture2D")`, `env.get()` and `asset.path` no longer build an `Asset` for every
+  object (#395).
+- Type trees, and the objects of files before Unity 5.5, take less time to read (#395).
 
 ### 2.0.0 - 2026-11-26
 
@@ -546,61 +493,55 @@ WASM.
 
 ## unity-asset-reader-texture
 
-### 2.1.0 - Unreleased
+### 2.1.0 - 2026-12-24
 
-- **`DXT3` (BC2) and `BGR24` textures decode** (#333), every mip level included; they used to throw
-  `UnsupportedError`. `convertPlain` takes `BGR24` too. `DXT3` is still refused in an Xbox 360 or
-  a swizzled Switch texture. AssetStudio decodes neither format; the pixels match UnityPy's.
-- **Mip levels past the first of Crunch textures decode** (#347), with `texture2ddecoder-wasm` 1.3.0
-  or later; they used to throw `UnsupportedError`. An older decoder unpacks level 0 for every level,
-  which throws an `Error` that says so.
-- **A Crunch file of another size or format than its texture throws a `CorruptError`** (#489) that
-  names both, at every mip level. It used to decode to a scrambled image.
-- **Damaged Crunch data throws a `CorruptError`** (#480), with `texture2ddecoder-wasm` 1.3.0 or
-  later; it could reject with a `RuntimeError` and make later textures decode wrongly.
-- **Dark pixels of `BC6H` textures no longer turn white** (#490), with `texture2ddecoder-wasm` 1.3.0
-  or later. This differs from AssetStudio, which has the same defect.
-- **`disposeTexture()` releases the WASM decoder and its memory** (#475). It calls the decoder's
-  `dispose()`, so this version needs `texture2ddecoder-wasm` 1.3.0 or later. Afterwards
-  `decodeImage` and `images` load the decoder again, and the low-level functions need
-  `initTexture()` again.
-- **A `decodeImage` or `images` with the right `wasmPath` no longer fails with another call's load**
-  (#475). When the load it waits for fails, it tries with its own `wasmPath`.
-- **The plain formats (RGBA32, RGB565, RHalf, ...) decode without the WASM decoder** (#389).
-  `decodeTexture2D`, `decodeSprite`, `decodeCubemap`, `decodeTexture2DArray` and
-  `decodeTexture3D` need `initTexture()` only for block-compressed and Crunch formats.
-  `decodeImage` and `images` load the WASM at the first texture that needs it, so a browser that
-  reads only plain textures does not have to host it. Calling `initTexture()` first still works.
-- **PVRTC textures below 2 x 2 blocks (16x8 pixels at 2 bpp, 8x8 at 4 bpp) decode to the right
-  pixels** (#441). They are now read as at least 2 x 2 blocks and cropped, as later mip levels
-  already were; the pixels match Imagination's own decoder, and differ from AssetStudio's. Image
-  data too short for 2 x 2 blocks still decodes as before.
-- **`images(env, { onError })` takes a function** (#427), called with the `where` and the `error`
-  of each image left out. The default is still `"throw"`.
-- **`images()` decodes an atlas once for the sprites that share it** (#389), and merges its alpha
-  texture once. It keeps the textures it used last, up to 128 MiB of pixels, until the iteration
-  ends. With `decodedTextures` it keeps none itself, as before.
-- **`images()` gives the event loop a turn every 8 ms of work** (#389), not before every image,
-  which cost a timer's delay per image.
-- **`decodeCubemap` finds the mip levels of a Cubemap from before Unity 5.2** (#389), which has
-  `m_MipMap` and no `m_MipCount`.
-- Needs `unity-asset-reader` 2.1.0 (`OnError`): the peer range is now `^2.1.0`.
-- **Three crafted inputs throw `CorruptError` instead of running out of memory** (#376):
-  - `decodeTexture2DArray` with a depth the image data cannot hold. An array or Cubemap whose
-    slices or faces have no bytes or no pixels is refused too; one of 0 x 0 pixels used to decode
-    to empty images.
-  - `decodeSprite`'s `tightMesh` with a vertex count past the mesh's data, or a position channel
-    of dimension 0.
-  - A sprite whose `downscaleMultiplier` makes it larger than 128 times its texture's pixels, or
-    gives it a side over 16384 pixels and over the texture's. `decodeSprite`, `decodeImage` and
-    `imageInfo` refuse it.
-- **`decodeSprite`'s `tightMesh` no longer multiplies a mesh's data by its sub-meshes** (#409):
-  sub-meshes with more indices in all than `m_IndexBuffer` holds throw `CorruptError` instead of
-  running out of memory, and only the vertices the indices name are read. Sub-meshes may still
-  share vertices.
-- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
-  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
-  `index.d.ts`. The exported types are the same.
+More formats and Crunch mip levels decode, and plain formats no longer need the WASM decoder.
+
+Needs `unity-asset-reader` 2.1.0 and `texture2ddecoder-wasm` 1.3.0 or later.
+
+#### New
+
+- **`DXT3` (BC2) and `BGR24` textures decode** (#333), every mip level included. `DXT3` is still
+  refused in an Xbox 360 or a swizzled Switch texture.
+- **Every mip level of a Crunch texture decodes** (#347), not only the first.
+- **Plain formats (RGBA32, RGB565, RHalf, ...) decode without the WASM decoder** (#389). Only
+  block-compressed and Crunch formats need `initTexture()`. `decodeImage` and `images` load the WASM
+  at the first texture that needs it.
+- **`disposeTexture()` releases the WASM decoder and its memory** (#475). `decodeImage` and `images`
+  load it again by themselves; the other functions need `initTexture()` again.
+- **`images(env, { onError })` takes a function** (#427), called with `{ where, error }` for each
+  image left out. The default is still `"throw"`.
+
+#### Fixed
+
+- **Dark pixels of `BC6H` textures no longer turn white** (#490). AssetStudio has the same defect,
+  so the output differs from its.
+- **Very small PVRTC textures decode to the right pixels** (#441): those below 16x8 pixels at 2 bpp
+  or 8x8 at 4 bpp. The pixels match Imagination's own decoder, and differ from AssetStudio's.
+- **Behavior change: a Crunch file whose size or format does not match its texture throws a
+  `CorruptError`** (#489). It decoded to a scrambled image.
+- **Damaged Crunch data throws a `CorruptError`** (#480). It could make later textures decode
+  wrongly.
+- **`decodeImage` and `images` with the right `wasmPath` work** when another call is loading the
+  decoder from a wrong one (#475).
+- **`decodeCubemap` finds the mip levels of a Cubemap from before Unity 5.2** (#389).
+- **Behavior change: crafted files throw a `CorruptError`** instead of running out of memory (#376,
+  #409):
+  - an array or Cubemap with more slices than its data holds, or with empty ones (one of 0 x 0
+    pixels used to decode to empty images);
+  - a tight sprite mesh with more vertices or indices than its data holds;
+  - a sprite whose `downscaleMultiplier` makes it larger than 128 times its texture's pixels, or
+    gives it a side over both 16384 pixels and the texture's.
+- **TypeScript:** under `node16` and `nodenext` resolution, `import` gets ES module types and
+  `require()` CommonJS types (#393). Both got CommonJS types before.
+
+#### Faster
+
+- **`images()` decodes an atlas once for the sprites that share it** (#389). It keeps the textures
+  it used last, up to 128 MiB of pixels, until the iteration ends. With `decodedTextures` it keeps
+  none itself, as before.
+- **`images()` lets other work run every 8 ms** (#389), instead of waiting for a timer before every
+  image.
 
 ### 2.0.0 - 2026-11-26
 
@@ -743,37 +684,39 @@ First release. Peer: `unity-asset-reader@^1`; depends on `texture2ddecoder-wasm@
 
 ## unity-asset-reader-node
 
-### 2.1.0 - Unreleased
+### 2.1.0 - 2026-12-24
 
-- **New: `readPath(fileOrDir)`** returns the files `loadPath()` would load, as `PathInput[]` (name,
-  bytes with split parts merged and gzip unwrapped, number of split parts), without loading them
-  (#385). `loadPath(path)` is now `load(readPath(path))` and behaves as before.
-- **`loadPath(fileOrDir, { onError })`** (#384): `"skip"` or a function leaves out a file or
-  subfolder that cannot be read, instead of failing the whole call. `env.errors` lists what was left
-  out, each with its path on disk and the error. The default is still `"throw"`. An `AssetBundle`
-  object that cannot be read is left out too, as with `load()` (#433).
-- **`loadPath()` and `readPath()` take `maxDecompressedBytes`** (#428), the most bytes one file may
-  unpack to, over all its gzip layers and everything `load()` unpacks from it. Pass a low one for
-  files you do not trust. A file over it throws an `UnsupportedError` (`kind`
-  `"decompressed size"`) that names it, and inflating stops there. gzip had no limit before.
-  - The default is 2147483647 bytes, as in core. A file that unpacks to more than that in total, in
-    one gzip layer or over all its layers and bundles, used to load and now needs a higher
-    `maxDecompressedBytes`.
-  - `PathInput` has a new field, `unpackedBytes`: the size of the gzip layers inflated.
-- **`readPath()` takes `onError`** (#435), as `loadPath()` does: `"skip"` or a function leaves out a
-  file or subfolder that cannot be read. The default is still `"throw"`.
-- **A `.resS` or `.resource` file that starts like a gzip file loads** (#384). `loadPath()` tried to
-  unwrap it because of two bytes that are asset data. One named `.resS.gz` is still unwrapped.
-- **A file of 2 GiB or more throws an `UnsupportedError`** (`kind` `"file size"`) that names the file
-  and the limit (#384), instead of Node's error without the name. Every other error names its file
-  too.
-- **A folder with more than about 120,000 files no longer overflows the stack** (#384).
-- **Under Jest, errors keep Node's `code` and `path`** (#488). Its tests run in another realm than
-  Node's own errors, so `loadPath()` and `readPath()` replaced those with a plain `Error`.
-- Needs `unity-asset-reader` 2.1.0 (`onError`, `isResourceFileName()`, `unpackedBytes`).
-- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
-  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
-  `index.d.ts`. The exported types are the same.
+Needs `unity-asset-reader` 2.1.0 or later.
+
+#### Check before you upgrade
+
+- **Behavior change: one file may unpack to 2147483647 bytes in total** (#428), over all its gzip
+  layers and bundles. gzip had no limit before. For a larger file, pass a higher
+  `maxDecompressedBytes`.
+
+#### New
+
+- **Go on past files that cannot be read** (#384): `loadPath()` takes `onError`. `"skip"`, or a
+  function called with `{ where, error }`, leaves out a file or subfolder instead of failing the
+  whole call. `env.errors` lists what was left out, with its path on disk. The default is still
+  `"throw"`.
+- **`readPath(fileOrDir)`** (#385) returns the files `loadPath()` would load, without loading them,
+  as `PathInput[]`: each file's name, bytes, number of split parts and unpacked gzip size. It takes
+  `onError` too (#435).
+- **Limit what a file may unpack to** (#428): `loadPath()` and `readPath()` take
+  `maxDecompressedBytes`. Pass a low one for files you do not trust. A file over it throws an
+  `UnsupportedError` with `kind` `"decompressed size"` that names the file.
+
+#### Fixed
+
+- A `.resS` or `.resource` file whose first bytes look like gzip loads (#384). One named `.resS.gz`
+  is still unwrapped.
+- A file of 2 GiB or more throws an `UnsupportedError` with `kind` `"file size"` that names the
+  file, and every other error names its file too (#384).
+- A folder with more than about 120,000 files no longer overflows the stack (#384).
+- Under Jest, errors keep Node.js's `code` and `path` (#488).
+- **TypeScript:** under `node16` and `nodenext` resolution, `import` gets ES module types and
+  `require()` CommonJS types (#393). Both got CommonJS types before.
 
 ### 2.0.0 - 2026-11-26
 
@@ -809,22 +752,20 @@ First release. Peer: `unity-asset-reader@^1`.
 
 ## unity-asset-reader-mesh
 
-### 2.1.0 - Unreleased
+### 2.1.0 - 2026-12-24
 
-- **`meshToGltf(mesh, { materials })`** (#402) gives each submesh a material with a base color
-  texture, passed as the bytes of a PNG file (`encodePng()` of `unity-asset-reader-texture` writes
-  one) and embedded in the `.glb`.
-- **`meshToGltf(mesh, { allUvChannels: true })`** (#402) writes the UV channels past the first too,
-  channel `n` as `TEXCOORD_n`.
-- Without these options the output is unchanged, byte for byte. `meshToObj()` is unchanged.
-- Needs `unity-asset-reader` 2.1.0 (textures and materials in `GltfWriter`): the peer range is now
-  `^2.1.0`.
-- **`meshToObj()` writes a mesh with a submesh left out** by core's `decodeMesh` (#399): that
-  submesh is an empty `g` group and the others keep their own faces. The output for every other
-  mesh is unchanged.
-- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
-  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
-  `index.d.ts`. The exported types are the same.
+Needs `unity-asset-reader` 2.1.0 or later. Without the new options, the output for every mesh that
+was written before is the same, byte for byte.
+
+- **Textured meshes: `meshToGltf(mesh, { materials })`** (#402) gives each submesh a base color
+  texture. Pass it as the bytes of a PNG file, for example from `encodePng()` of
+  `unity-asset-reader-texture`.
+- **`meshToGltf(mesh, { allUvChannels: true })`** (#402) writes every UV channel, channel `n` as
+  `TEXCOORD_n`, not only the first.
+- **`meshToObj()` writes a mesh with a submesh left out** by core's `decodeMesh()` (#399): that
+  submesh is an empty group, and the others keep their faces.
+- **TypeScript:** under `node16` and `nodenext` resolution, `import` gets ES module types and
+  `require()` CommonJS types (#393). Both got CommonJS types before.
 
 ### 2.0.0 - 2026-11-26
 
@@ -871,13 +812,13 @@ First release. Peer: `unity-asset-reader@^1.2.0`, the first core that decodes `M
 
 ## unity-asset-reader-audio
 
-### 2.0.1 - Unreleased
+### 2.0.1 - 2026-12-24
 
-- No behavior change: the FSB5 frequency ids are checked against FMOD itself and cite their
-  sources (#397). Id 3 stays 12000 Hz.
-- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
-  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
-  `index.d.ts`. The exported types are the same.
+The converted files do not change.
+
+- **TypeScript:** under `node16` and `nodenext` resolution, `import` gets ES module types and
+  `require()` CommonJS types (#393). Both got CommonJS types before.
+- The FSB5 sample rates were checked against FMOD itself; none was wrong (#397).
 - The npm description and keywords name the Ogg Vorbis output (#393).
 
 ### 2.0.0 - 2026-11-26
@@ -930,20 +871,19 @@ First release. Peer: `unity-asset-reader@^1`.
 
 ## unity-asset-reader-spine
 
-### 2.1.0 - Unreleased
+### 2.1.0 - 2026-12-24
 
-- **`spineSkeletons(env, { onError })`** (#396): `"skip"` or a function leaves out a skeleton that
-  cannot be grouped, instead of failing the whole call. The function gets the error and the file
-  and path id of the `SkeletonDataAsset`. The default is still `"throw"`. The option's types come
-  from core 2.1.0.
-- **New: `SpineAtlas.namedPages`** (#396): the pages the atlas text names, in the text's order,
-  each with the texture of that name (without folder and extension, in any case). `pages` is
-  unchanged.
-  - The atlas text and the names of the page textures are now read during the call, so one that
-    cannot be read throws there and not when you first use it.
-- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
-  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
-  `index.d.ts`. The exported types are the same.
+Needs `unity-asset-reader` 2.1.0 or later.
+
+- **Go on past a skeleton that cannot be grouped** (#396): `spineSkeletons()` takes `onError`.
+  `"skip"`, or a function called with `{ where, error }`, leaves it out instead of failing the whole
+  call. The default is still `"throw"`.
+- **`SpineAtlas.namedPages`** (#396) lists the pages the atlas text names, in the text's order, each
+  with the texture of that name. `pages` is unchanged.
+- **Behavior change: `spineSkeletons()` reads the atlas text and the names of the page textures
+  during the call** (#396). One that cannot be read throws there, not when you first use it.
+- **TypeScript:** under `node16` and `nodenext` resolution, `import` gets ES module types and
+  `require()` CommonJS types (#393). Both got CommonJS types before.
 
 ### 2.0.0 - 2026-11-26
 
@@ -975,26 +915,22 @@ First release. Peer: `unity-asset-reader@^1`.
 
 ## unity-asset-reader-shader
 
-### 2.1.0 - Unreleased
+### 2.1.0 - 2026-12-24
 
-- **`shaderPrograms(shader)`:** the compiled programs of a shader as data (#390). Per program: its
-  sub-shader, pass, stage, platform, tier, type, kind, keywords and bytes, its text (GLSL or Metal
-  source, SPIR-V disassembly), the decoded SPIR-V modules, and the `error` of one that has no text,
-  such as Direct3D bytecode.
-- **`shaderToText(shader, { onError })`** (#390): `"skip"`, or a function called with each failure,
-  leaves out only the program or property that cannot be written. The default, `"throw"`, and its
-  text do not change. The types are core's `OnError` and `Failure`, new in core 2.1.0.
+Needs `unity-asset-reader` 2.1.0 or later.
+
+- **`shaderPrograms(shader)`** (#390) returns the compiled programs of a shader as data: where each
+  one belongs (sub-shader, pass, stage, platform, tier, keywords), its bytes, and its text (GLSL or
+  Metal source, or SPIR-V disassembly). A program that has no text, such as Direct3D bytecode, has
+  an `error` instead.
+- **Go on past a program that cannot be written** (#390): `shaderToText()` takes `onError`.
+  `"skip"`, or a function called with each failure, leaves out only that program or property. The
+  default is still `"throw"`.
 - **Both take the object's reader** (`asset.reader`) as well as what `read()` returns (#390).
-- **A damaged Vulkan program no longer hangs, exhausts memory or throws a `RangeError`** (#377).
-  Its text is a `// disassembly error ...` line, as for any program that cannot be disassembled, for:
-  - a stage whose SMOL-V header gives a decoded size over 8 times its encoded bytes, more than a
-    stage that is not cut off decodes to;
-  - types nested more than 1024 deep;
-  - instructions that print more than 1,048,576 characters plus 64 per byte of the stage's SPIR-V,
-    such as structs that each hold the one before twice, or more than 67,108,864 in any stage.
-- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
-  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
-  `index.d.ts`. The exported types are the same.
+- **A damaged Vulkan program no longer hangs, exhausts the memory or throws a `RangeError`** (#377).
+  Its text is a `// disassembly error ...` line.
+- **TypeScript:** under `node16` and `nodenext` resolution, `import` gets ES module types and
+  `require()` CommonJS types (#393). Both got CommonJS types before.
 
 ### 2.0.0 - 2026-11-26
 
@@ -1043,62 +979,50 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 
 ## unity-asset-reader-animation
 
-### 2.0.1 - Unreleased
+### 2.0.1 - 2026-12-24
 
-- **Dense key times and the clip's end past 2^24 frames are AssetStudio's**, in `clipCurves()` and
-  `sceneToGltf()`. A frame number was divided by the sample rate in one step. AssetStudio's C# makes
-  the `int` a float32 first, which rounds it from 16,777,217 on: a clip of 16,777,221 frames at 24
-  per second now ends at 699050.8125 s, not 699050.875 s. Shorter clips are unchanged.
-- **`sceneToGltf()` writes a legacy clip's compressed rotation curves** (#484), unpacked as
-  AssetStudio's FBX export unpacks them, as `LINEAR` rotation channels. Before, they were left out
-  without an error. `clipCurves()` still leaves them out, as AssetStudio's `.anim` does.
-- **An unknown binding no longer stops `sceneToGltf()`** (#485): bindings whose curves glTF has no
-  channel for are skipped without naming them. Before, one custom property AssetStudio does not know
-  threw an `UnsupportedError` and the whole scene was lost. `clipCurves()` still throws it.
-- **`sceneToGltf()` writes only the submeshes a statically batched renderer draws** (#482). Before,
-  every batched object got the whole combined mesh, moved by its own transform. The mesh is now on a
-  node of its own under the static batch root, or at the root of the glTF scene without one. A batch
-  root outside the exported hierarchy is an `UnsupportedError`, a submesh the mesh does not have a
-  `CorruptError`.
-- **`sceneToGltf()` writes the vertices of a mesh once for all renderers that use them alike**
-  (#493), with indices of their own. Before, each object of a static batch got a copy of the whole
-  combined mesh's vertices.
-- **`sceneToGltf()` writes bone weights that sum to 1** (#483), as glTF requires. Weights the Khronos
-  validator would refuse are scaled, and a vertex whose weights are all 0 is on its first bone. All
-  others are unchanged.
-- **`sceneToGltf()` keeps the curves of clips played through an override controller** (#472). Paths
-  and blend shapes are now also named from the exported root's own hierarchy, first, as AssetStudio
-  does. Before, nodes no loaded `Avatar` names and every blend shape were left out without an error.
-  A clip that no loaded `Animator` or `Animation` lists is animated the same way.
-  `clipCurves()` is unchanged.
-- **Damaged clips and hierarchies end in a typed error** (#378), not in a hang, a `RangeError` or
-  curves with missing components:
-  - `CorruptError` for a cycle in `m_Father` or `m_Children`, a child listed twice, and a hierarchy
-    over 1024 levels deep;
-  - `CorruptError` for a key whose time is not finite;
-  - `CorruptError` for dense samples or constants that end before their curves do. A Transform curve
-    used to lose components without an error;
-  - `UnsupportedError` for a humanoid clip of more than 65,536 samples in `sceneToGltf()`.
-- **Typed errors instead of a plain `Error`** (#378): `CorruptError` for a curve without a binding,
-  a streamed curve without an earlier key, an unknown Transform channel and an object reference
-  index outside the clip's table; `UnsupportedError` for a custom property or humanoid muscle number
-  AssetStudio does not know (`muscleName()` too).
-- Documented: the dense key times leave out `m_DenseClip.m_BeginTime`, as AssetStudio's `.anim`
-  does (#378; #412 settles it).
-- **Long clips and many clips convert in linear time** (#380), with the same output bit for bit:
-  - a glTF channel or humanoid muscle is sampled in one pass over its keys: 20,000 keys take 24 ms
-    instead of 2.6 s;
-  - streamed curves find their binding and earlier key by index: 120 bones over 1800 frames take
-    0.8 s instead of 1.8 s, 4000 bones over 30 frames 0.4 s instead of 16 s;
-  - `sceneToGltf()` reads each object once for all its clips, not once per clip.
-- **`sceneToGltf()` exports a renderer that lists a bone twice** (#420): entries with equal bind
-  poses share one joint, as glTF allows a joint once per skin. Different bind poses throw an
-  `UnsupportedError` naming the bone.
-- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#393). `import`
-  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
-  `index.d.ts`. The exported types are the same.
-- Internal: the hierarchy walk is core's `walk()` (#403), with the same output and errors, so
-  the core peer range rises to the core version that has it.
+Fixes for `sceneToGltf()`, and typed errors for damaged clips. Needs `unity-asset-reader` 2.1.0 or
+later.
+
+#### `sceneToGltf()`
+
+- **Statically batched objects** get only the submeshes they draw (#482). Each of them got the whole
+  combined mesh, moved by its own transform. The mesh now has a node of its own under the static
+  batch root, or at the root of the glTF scene without one. A batch root outside the exported
+  hierarchy throws an `UnsupportedError`, and a submesh the mesh does not have a `CorruptError`.
+- **Smaller files**: renderers that use a mesh's vertices alike share them (#493). Each object of a
+  static batch got a copy of all of them.
+- **Legacy clips' compressed rotation curves are written** (#484). They were left out without an
+  error. `clipCurves()` still leaves them out, as AssetStudio's `.anim` export does.
+- **Clips played through an override controller keep their curves** (#472), and so does a clip that
+  no loaded `Animator` or `Animation` lists. Curves of nodes that no loaded `Avatar` names, and of
+  blend shapes, were left out without an error.
+- **A property AssetStudio does not know no longer stops the export** (#485). Its curve is skipped.
+  `clipCurves()` still throws an `UnsupportedError` for it.
+- **Bone weights sum to 1** (#483), as glTF requires. Only weights the Khronos validator would
+  refuse are changed.
+- **A renderer that lists a bone twice is exported** (#420) when both entries have the same bind
+  pose. Different ones throw an `UnsupportedError` that names the bone.
+
+#### Errors and precision
+
+- **Damaged clips and hierarchies throw a `CorruptError`** (#378) instead of hanging, throwing a
+  `RangeError` or losing curve components: a cycle in the hierarchy, a child listed twice
+  or more than 1024 levels, a key whose time is not finite, a curve without a binding, and data
+  that ends before its curves do.
+- **`UnsupportedError` instead of a plain `Error`** (#378) for a custom property or a humanoid
+  muscle number AssetStudio does not know, `muscleName()` included. `sceneToGltf()` also throws it
+  for a humanoid clip of more than 65,536 samples.
+- **Key times past 16,777,216 frames match AssetStudio's**, which rounds the frame number to a
+  32-bit float. Shorter clips are unchanged.
+- **TypeScript:** under `node16` and `nodenext` resolution, `import` gets ES module types and
+  `require()` CommonJS types (#393). Both got CommonJS types before.
+
+#### Faster
+
+- Long clips and many clips convert in linear time, with the same output (#380). A curve of 20,000
+  keys is sampled in 24 ms instead of 2.6 s, and a streamed clip of 4000 bones over 30 frames
+  decodes in 0.4 s instead of 16 s.
 
 ### 2.0.0 - 2026-11-26
 
@@ -1179,72 +1103,65 @@ scene readers.
 
 ## unity-asset-reader-cli
 
-### 2.0.0 - Unreleased
+### 2.0.0 - 2026-12-24
 
-A major version, because `extract` can now give a script another exit status and other file names:
-see the entries marked **Behavior change**.
+`extract` writes scenes, Spine skeletons, fonts and videos, and a manifest of what it wrote. This is
+a major version because scripts may see other exit statuses, file names and columns.
 
-Needs `unity-asset-reader-node` 2.1.0 (`readPath()`), `unity-asset-reader` 2.1.0
-(`sceneRoots()`, `walk()`) and `unity-asset-reader-spine` 2.1.0 (`onError`, `namedPages`).
+#### Breaking changes
 
-- **`extract --scene`** (#401) writes each root GameObject as `Scene/<name>.glb`: its hierarchy, its
-  meshes and the clips its Animator or legacy Animation plays. A GameObject below it that plays clips
-  of its own gets a file too.
-- **`extract --spine`** (#401) writes each Spine skeleton to a folder, `Spine/<name>/`: the skeleton
-  data, the atlas texts and the pages, under the names the atlas gives them.
-- **`extract --type Font,VideoClip` writes the font and video files** (#401), `.ttf` or `.otf` and
-  the video's own extension. **Behavior change**: they were written as type tree JSON, which `dump`
-  still prints. What `extract` writes without `--type` is the same as before.
-- New dependencies (#401): `unity-asset-reader-animation` and `unity-asset-reader-spine`.
-- **`--skip-errors`** (#435) makes `ls`, `info`, `extract` and `dump` leave out a file that cannot be
-  read, such as a `.zip` in the folder, and go on with the others. Each one is reported on standard
-  error with its path and the error, and the exit status is then 1. Without the flag such a file
-  still fails the command. `diff` does not take it.
-- **A file that unpacks to more than 2147483647 bytes in total is refused** (#428). **Behavior
-  change**: gzip had no limit. The error names `maxDecompressedBytes`, an option of `loadPath()`;
-  the command line has no flag for it.
-- **A closed pipe no longer crashes it** (#385): `ls ... | head -1` stops printing and exits
-  quietly, and `diff ... | head` still exits 1 only when the builds differ.
-- **`ls` shows a file index and `dump` takes it** (#385): the new last column `FileIndex`
-  (`fileIndex` in `--json`) tells files of the same name apart, and `dump --file-index <n>` picks
-  one where `--file` cannot.
-- **`diff` says where each build holds an asset** (#418), so that rows of same-named files can be
-  told apart and passed to `dump`. **Behavior change**: a line has a new column before the fields,
-  `old:<file index>/<path id>,new:<file index>/<path id>`, with only the build that has the asset for
-  an added or removed one. `--json` has the same as `old` and `new`, `{ fileIndex, pathId }` each.
-- **An unknown `--type` class is a usage error** (#385), exit status 2, in `ls` and `extract`. It
-  used to match nothing and exit 0.
-- **`info` lists the files that were really read** (#385): the whole file for a path to one split
-  part, and the sidecars and dependencies found next to a single file. It shows the bundle inside a
-  gzip-wrapped file, and counts the objects of two files of the same name separately.
+- **`extract` exits 0 when the only assets it could not write are unsupported ones** (#386), such as
+  a Direct3D shader or an MPEG clip. They are reported as `unsupported`, with their own count in the
+  summary line. They were reported as `failed`, with exit status 1. Any other error still exits 1.
+- **`extract` file names no longer depend on the order the files are read in** (#386). Every asset
+  of a class that shares its name with another gets its path id, such as `logo_<path id>.png`. The
+  first one used to keep `logo.png`.
+- **`extract` changes names a file system may refuse:**
+  - An asset with a device name Windows reserves gets an underscore: `CON` is written as `_CON.txt`
+    (#386).
+  - A name over 255 bytes of UTF-8 is shortened, with the path id and the source file's name at the
+    end (#491).
+- **`extract --type Font,VideoClip` writes the font and video files** (#401). It wrote type tree
+  JSON, which `dump` still prints.
+- **`diff` has a new column before the fields** (#418):
+  `old:<file index>/<path id>,new:<file index>/<path id>` says where each build holds the asset.
+  `--json` has the same as `old` and `new`.
+- **`ls` has a new last column, `FileIndex`** (#385), which tells files of the same name apart.
+- **An unknown `--type` class is a usage error** (#385), exit status 2. It matched nothing and
+  exited 0.
+- **A file that unpacks to more than 2147483647 bytes in total is refused** (#428). No option raises
+  this limit.
+
+#### New
+
+- **`extract --scene`** (#401) writes each root GameObject as `Scene/<name>.glb`, with its hierarchy,
+  its meshes and the clips it plays. A GameObject below it that plays clips of its own gets a file
+  of its own too.
+- **`extract --spine`** (#401) writes each Spine skeleton to `Spine/<name>/`: the skeleton data, the
+  atlas texts and the pages. Without `--type`, `--scene` or `--spine`, `extract` writes the same
+  classes as before.
+- **`extract --manifest <file>`** (#386) writes a JSON array with each asset's name, output file,
+  status, class, container path, path id and source file.
+- **`--skip-errors`** (#435) makes `ls`, `info`, `extract` and `dump` go on past a file that cannot
+  be read. Each one is reported on standard error, and the exit status is then 1.
+- **`dump --file-index <n>`** (#385) picks a file by its index, where `--file` cannot tell two
+  apart.
 - **`--version` and `help`** (#385).
-- **`extract` exits 0 when all it could not write is unsupported** (#386). **Behavior change**: an
-  asset the packages refuse by design (`UnsupportedError`: a Direct3D shader, an MPEG clip, a class
-  without a converter in a bundle without type trees, a Vorbis clip whose CRC is not in
-  `--vorbis-headers`) used to be reported as `failed` with exit status 1. It is now reported as
-  `unsupported`, with its own count in the summary line. Any other error still exits 1.
-- **`extract` names no longer depend on the order the files are read in** (#386). **Behavior
-  change**: every asset of a class that shares its name with another now gets its path id
-  (`logo_<path id>.png`), where the first one used to keep `logo.png`. Assets that share the path id
-  too get the name of their file as well, before any number.
-- **`extract` avoids the device names Windows reserves** (#386). **Behavior change**: an asset named
-  `CON` is written as `_CON.txt`, not `CON.txt`.
-- **`extract --manifest <file>`** (#386) writes a JSON array with each asset's output file, status,
-  class, container path, path id and source file.
-- **The help points to `--mesh glb`** (#386) for meshes without UVs or normals, whose `.obj` some
-  readers refuse.
-- **`extract` shortens a file name over 255 bytes of UTF-8** (#491), such as one of 126 Cyrillic
-  letters, which Linux refused, so the asset failed. The file gets the start of the name, the path id
-  and the name of its source file. **Behavior change** on a file system that counts characters, not
-  bytes, such as NTFS, which took some of these names in full. The new manifest field `name` has the
-  asset's full name.
-- **A standard output that cannot be written, such as a file on a full disk, is one `error:` line**
-  (#491) with exit status 1, or 2 for `diff`. It was a stack trace, or a cut file with exit status 0
-  when the disk filled up partway.
-- **The tables of `ls` and `diff` escape control characters** (#491): a name with a line break takes
-  one row, and terminal sequences are not sent to the terminal. `--json` is unchanged.
-- **The reports of `ls`, `extract` and `--skip-errors`, and `info`, escape control characters too**
-  (#505), so each report is one line.
+
+#### Fixed
+
+- **`info` lists the files that were really read** (#385): the whole file for a path to one split
+  part, and the sidecars and dependencies found next to a single file. It also shows the bundle
+  inside a gzip-wrapped file.
+- **Piping into `head` no longer crashes it** (#385).
+- **A full disk or another output that cannot be written is one `error:` line** (#491) with exit
+  status 1, or 2 for `diff`.
+- **Control characters in names are escaped** in the tables, the reports and `info` (#491, #505), so
+  a name cannot break a line or send a sequence to your terminal. `--json` is unchanged. The
+  `error:` lines still print them as they are (#517).
+
+Needs version 2.1.0 of `unity-asset-reader` and of its `-node`, `-texture`, `-mesh`, `-shader` and
+`-spine` packages, and 2.0.1 of `-audio` and `-animation`. npm installs them with it.
 
 ### 1.0.0 - 2026-11-26
 
@@ -1273,44 +1190,43 @@ First release (version 0.0.0 until then: plan revision 2026-11-10b). An applicat
 
 ## texture2ddecoder-wasm
 
-### 1.3.0 - Unreleased
+### 1.3.0 - 2026-12-24
 
-- **`unpack_crunch` and `unpack_unity_crunch` take a mip level** (#347), by default 0 as before. A
-  level the file does not have gives `null`.
-- **Damaged Crunch data gives `null` or blocks** (#480). `unpack_crunch` and `unpack_unity_crunch`
-  rejected with a `RuntimeError` or a bare number, or logged a line per symbol, for a minute on one
-  small file, and good data unpacked wrongly afterwards. A header that does not fit the file is now
-  refused before unpacking. If a damaged bit stream stops the unpacker, the module is dropped and
-  the next call loads it again, in a browser with the options `initialize()` got. Valid data unpacks
-  as before.
-- **BC6H endpoints fix** (#490). An endpoint at half its range decoded as the maximum, so dark
-  pixels could turn white, and the maximum itself came out slightly low. Other blocks decode as
-  before.
-- **`dispose()` releases the WASM module and its memory** (#416). The heap one large decode grew
-  stayed for the page's lifetime. Calls made before it still finish; afterwards Node.js loads the
-  module again at the next decode, and a browser needs `initialize()` again.
-- **Data shorter than the image needs decodes to `null`** (#387). The decoders read past its end
-  and returned garbage pixels.
-- **Concurrent first calls load the module once** (#387). Each one loaded its own copy, and one
-  that failed unloaded the module another had loaded.
-- **Illegal ASTC blocks decode to magenta**, the format's error colour (#426). The pixels of
-  many depended on the blocks decoded before them. A one-colour (void-extent) block with a
-  reserved bit clear or invalid extent coordinates used to decode to its colour, and is magenta
-  now too. Valid blocks decode as before.
-- **A failed `initialize()` no longer ends the Node.js process** (#415). The glue raised an
-  unhandled rejection next to the one the caller catches; now the caller can go on and retry.
-- **The WASM bindings return their own copy of the output** instead of a view of freed memory, and
-  copy input and output in bulk instead of byte by byte (#387).
-- **`engines.node` is `^20.19.0 || >=22.12.0`** (#388), the range CI tests. It said `>=14.0.0`,
-  but Node.js 18 cannot load the WASM glue, an ES module (`Cannot use 'import.meta' outside a
-  module`).
-- **The package exports `./wasm/*`** (#388), so a bundler can import `texture2ddecoder.wasm` and
-  the glue as URL assets, and `require.resolve()` finds them.
-- **Docs:** the snippet `texture2ddecoder-copy-wasm` prints and the `locateFile` example of
-  `initialize()` pass the `wasmPath` a browser requires (#388).
-- **ESM consumers under `node16` / `nodenext` resolution get ESM types** (#446). `import`
-  resolves to `dist/index.d.mts` and `require()` to `dist/index.d.cts`; both were given one CommonJS
-  `index.d.ts`, which stays in the package. The exported types are the same.
+If you host the WASM files yourself, copy them again to get these fixes:
+`npx texture2ddecoder-copy-wasm <folder>`.
+
+#### New
+
+- **`dispose()` releases the WASM module and its memory** (#416). Calls made before it still finish.
+  Afterwards Node.js loads the module again at the next decode, and a browser needs `initialize()`
+  again.
+- **`unpack_crunch` and `unpack_unity_crunch` take a mip level** (#347), 0 by default. A level the
+  file does not have gives `null`.
+- **The package exports `./wasm/*`** (#388), so a bundler can import `texture2ddecoder.wasm` and its
+  glue code as URL assets.
+
+#### Changed
+
+- **`engines.node` is `^20.19.0 || >=22.12.0`** (#388), the range CI tests. It said `>=14.0.0`, but
+  Node.js 18 could not load the WASM.
+- **Data shorter than the image needs decodes to `null`** (#387). It gave garbage pixels.
+- **Illegal ASTC blocks decode to magenta**, the format's error color (#426). The pixels of many
+  depended on the blocks before them, and some invalid one-color blocks decoded to their color.
+  Valid blocks decode as before.
+
+#### Fixed
+
+- **Dark pixels of BC6H images no longer turn white** (#490).
+- **Damaged Crunch data gives `null` or wrong blocks, and nothing worse** (#480). It could reject
+  with a `RuntimeError`, run for a minute, or make good data unpack wrongly afterwards.
+- **Several first calls at once load the module only once** (#387).
+- **A failed `initialize()` no longer ends the Node.js process** (#415). You can catch the error and
+  try again.
+- **The output is always a copy** (#387), no longer a view of freed WASM memory.
+- **TypeScript:** under `node16` and `nodenext` resolution, `import` gets ES module types and
+  `require()` CommonJS types (#446). Both got CommonJS types before.
+- **Docs:** the examples of `texture2ddecoder-copy-wasm` and `locateFile` pass the `wasmPath` a
+  browser requires (#388).
 
 ### 1.2.6 - 2026-10-16
 

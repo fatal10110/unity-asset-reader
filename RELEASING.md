@@ -23,10 +23,15 @@ Releases are published by the workflow, never from a laptop.
    - `CHANGELOG.md`: in the package's section, `### <version> - Unreleased` becomes
      `### <version> - <YYYY-MM-DD>`. `scripts/tests/release.test.mjs` fails when the section has
      no dated heading for the version on disk.
-   - When a package needs a new version of another package of this repo, raise its range too.
-     For example: the texture package's `texture2ddecoder-wasm` range; a feature package's peer
-     range on `unity-asset-reader` after a new core major; or its `^<major>.<minor>.0` minimum
-     when it needs something a newer core minor adds.
+   - When a package needs a new version of another package of this repo, raise its range too:
+     - the texture package's `texture2ddecoder-wasm` range;
+     - a feature package's peer range on `unity-asset-reader`, after a new core major or when it
+       uses something a newer core minor adds;
+     - the CLI's ranges on the packages it uses.
+   - **Check the ranges yourself; nothing else does.** The dry run only checks that a range can be
+     met, not that its minimum is high enough. In the package's changelog section, look for "Needs",
+     and in its source for imports that the oldest version its range admits does not export, types
+     included. A range that is too low installs, then fails at import.
    - Bump both packages in the same PR; the workflow publishes the dependency first. Or release
      the dependency in an earlier PR. The plan refuses a package whose peer minimum is neither
      on npm nor in the same run.
@@ -61,6 +66,9 @@ Releases are published by the workflow, never from a laptop.
    - Update `examples/cdn-worker.js`. `TEXTURE_VERSION` is the published texture package.
      `CORE_VERSION` and `DECODER_VERSION` are the exact versions its jsDelivr `/+esm` build
      imports (`curl https://cdn.jsdelivr.net/npm/unity-asset-reader-texture@<v>/+esm`).
+   - Update the same versions in the other CDN examples: `examples/cdn.html`,
+     `docs/decoder.html` and the files under `packages/decoder/examples/`.
+     After a new major version, update the demo too (`docs/index.html`, `docs/demo/worker.js`).
    - Check the live jsDelivr path: `CDN_LIVE=1 npm run test:smoke` (#150).
    - The next change to a package opens a new `### <next version> - Unreleased` heading in its
      section of `CHANGELOG.md`, without touching the `version`: that would publish it.
@@ -223,14 +231,6 @@ npm links a trusted publisher only to a package that **already exists** on the r
   must already exist on the npm registry"
   ([npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust/), checked 2026-09-27).
 
-For the first release this meant:
-
-- `unity-asset-reader`, `unity-asset-reader-texture` and `unity-asset-reader-node` were new
-  names, so they could only be linked after the bootstrap publish below.
-- `texture2ddecoder-wasm` was on npm already (1.2.2). Its trusted publisher could be linked
-  before the bootstrap (it then publishes by OIDC, which npm tries before the token) or with the
-  other three right after it.
-
 For each package, on npmjs.com as a maintainer with 2FA:
 
 | Field | Value |
@@ -295,73 +295,36 @@ It is a release PR like any other: its `version` goes from `0.0.0` to `1.0.0`
 3. **After the Release run publishes it:**
    1. Link its trusted publisher ([above](#trusted-publisher-per-package)). Do not skip this:
       without it, the package's next release falls back to the token and fails with `EOTP`, or
-      with `ENEEDAUTH` once the secret is gone ([When a release fails](#when-a-release-fails)). Check that `npm view <name> _npmUser.name`
-      says `GitHub Actions` after that next release.
+      with `ENEEDAUTH` once the secret is gone ([When a release fails](#when-a-release-fails)).
+      After that next release, check that `npm view <name> _npmUser.name` says `GitHub Actions`.
    2. Delete the `NPM_TOKEN` secret (Settings → Secrets and variables → Actions) and revoke the
       token on npmjs.com.
    3. Set *disallow tokens* for the package (above).
 
-Do (1) before (2). Otherwise a release in between has neither a token nor a matching trusted
-publisher and fails with `ENEEDAUTH`.
+Link the publisher before you delete the token. Otherwise a release in between has neither and
+fails with `ENEEDAUTH`.
 
 While `NPM_TOKEN` is set, npm falls back to it when the OIDC token is refused, so a missing or
-wrong trusted publisher does not show up until the token is deleted. Before you delete it, check that each package's trusted
-publisher names `fatal10110/unity-asset-reader`, `release.yml` and environment `npm`.
+wrong trusted publisher may not show up until the token is deleted. Before you delete it, check
+that each package's trusted publisher names `fatal10110/unity-asset-reader`, `release.yml` and
+environment `npm`.
 
 <a id="the-first-release-decoder-123-then-readers-100"></a>
 
 ## History: the first release (2026-09-28)
 
-The versions were on `main` already (`texture2ddecoder-wasm` 1.2.3, the three readers 1.0.0), so
-no push would release them: the first release was a manual run. It published all four in one
-run, in order:
-
-1. `texture2ddecoder-wasm@1.2.3` first. It carries the BC3 fix #137 and the Worker fix #149,
-   which the texture package's `^1.2.3` range and goldens rely on.
-2. Then the readers.
-
-Before it:
-
-- The `npm` environment was set up with its `main` branch rule, and `main` protected (above). If
-  the environment does not exist yet, the first run creates it, without the rule.
-- The repository secret `NPM_TOKEN` was added. It had to hold a granular access token that can
-  publish all four names: *Read and write*, *All packages* (three names were new), *Bypass 2FA*
-  ticked (a CI job cannot answer a 2FA prompt).
-- The publish step writes the token to the job's `~/.npmrc` as a reference to the environment
-  variable, never the value, only when the secret is set, and warns. The `dry-run` job never
-  reads it.
-
-The release:
-
-1. **`NPM_TOKEN` repository secret** (added). Optionally, a dry run first: Actions → Release →
-   *Run workflow* on `main`, `dry_run` ticked. Its notice had to list
-   `texture2ddecoder-wasm@1.2.3 unity-asset-reader@1.0.0 unity-asset-reader-texture@1.0.0
-   unity-asset-reader-node@1.0.0`, and the gate and every `npm publish --dry-run` had to pass.
-2. **Run the Release workflow by hand** on `main` with `dry_run` unticked. It published the four
-   with the token and tagged them.
-3. **Link the trusted publisher of each of the four packages** (above).
-4. **Delete the `NPM_TOKEN` secret** (Settings → Secrets and variables → Actions) and revoke the
-   token on npmjs.com, right away: a repository secret is readable by every workflow job in the
-   repo, not only the `npm` environment's. With the secret gone the publish step passes no token
-   and npm uses OIDC. Then set *disallow tokens* per package (above).
-
-Do step 3 before step 4. The other way round, a release in between has neither a token nor a
-matching trusted publisher and fails with `ENEEDAUTH`. Once step 3 is done, a release works
-whether or not the secret is still set, because npm tries the OIDC token before a configured one.
+The versions were on `main` already (`texture2ddecoder-wasm` 1.2.3, and core, texture and node
+1.0.0), so no push would release them. A manual run of the workflow published all four, the decoder
+first, because the texture package needs its fixes #137 and #149. It used the `NPM_TOKEN` secret,
+as in [Bootstrap](#bootstrap-the-first-publish-with-a-token), since three of the names were new.
 
 ## After the repo rename
 
 The repo is now `fatal10110/unity-asset-reader` (plan D8, #199).
 
-- **`repository.url` in every `package.json`** names the new repository already. GitHub
-  redirects the old URL, but npm checks provenance against `repository.url`, which has to be the
-  repository the job runs in.
-  - Each package's `repository.directory` was kept.
-  - The change was not a version change, so it published nothing.
-  - The updated metadata reaches npm with each package's next release; versions published
-    before the change keep the old URL.
-- **Each package's trusted publisher.** It names the repository, so it has to name the new one.
-  npm's docs say an existing connection cannot be changed, only deleted and added again
-  ([npm docs](https://docs.npmjs.com/trusted-publishers)); do that per package. Check it as in
-  [A new package's first release](#a-new-packages-first-release) before the `NPM_TOKEN` secret
-  is deleted.
+- **`repository.url` in every `package.json`** names the new repository. npm checks provenance
+  against it, so it has to be the repository the job runs in. Versions published before the change
+  keep the old URL.
+- **Each package's trusted publisher** has to name the new repository too. npm's docs say an
+  existing connection cannot be changed, only deleted and added again
+  ([npm docs](https://docs.npmjs.com/trusted-publishers)).

@@ -13,7 +13,7 @@ groups the files that skeleton needs:
 Those are the files the Spine runtimes load, so you can take a skeleton out of a built game and
 open it again.
 
-It works anywhere `unity-asset-reader` does, browsers and Node.js alike, and takes no WASM.
+It works anywhere `unity-asset-reader` does, in browsers and Node.js alike, and needs no WASM.
 
 ## Install
 
@@ -21,8 +21,10 @@ It works anywhere `unity-asset-reader` does, browsers and Node.js alike, and tak
 npm install unity-asset-reader unity-asset-reader-spine
 ```
 
-`unity-asset-reader` is a peer dependency, so your app has exactly one copy of the parser. For
-the page pixels, add
+`unity-asset-reader` is a peer dependency, so your app has exactly one copy of the parser. This
+package needs version `^2.1.0` of it.
+
+To decode the pixels of the page textures, as the quick start does, also install
 [`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md).
 
 ## Quick start
@@ -43,7 +45,7 @@ for (const { name, skeleton, atlases } of spineSkeletons(env)) {
   for (const { atlas, namedPages } of atlases) {
     writeFileSync(`${atlas.name}.txt`, atlas.data.bytes); // "hero.atlas" -> hero.atlas.txt
     for (const { name: file, texture } of namedPages) {
-      if (!texture) continue; // the atlas names a page that no texture is called after
+      if (!texture) continue; // no texture has the page's name
       const { rgba, width, height } = await decodeImage(texture); // RGBA8, top row first
       // The name comes from the game's file: basename() keeps it in this folder.
       writeFileSync(basename(file), encodePng({ data: rgba, width, height })); // "hero.png"
@@ -52,16 +54,17 @@ for (const { name, skeleton, atlases } of spineSkeletons(env)) {
 }
 ```
 
-`skeleton`, `atlas` and the `pages` are the env's own assets (`env.assets()`), so everything in
-the core README applies to them: `name`, `path`, `data`. A TextAsset's `data.bytes` is the file
-as Spine exported it, byte for byte.
+`skeleton`, `atlas` and the `pages` are the same objects `env.assets()` gives, with their `name`,
+`path` and `data` (see the
+[core README](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md)).
+The skeleton data and the atlas text are TextAssets, Unity's class for a file kept as it is: their
+`data.bytes` is the file as Spine exported it, byte for byte.
 
 ## Common tasks
 
 ### Load a skeleton split across bundles
 
-Pointers are followed across files. When a skeleton's atlases or textures are in other bundles,
-load those bundles together with it:
+A skeleton's atlases and textures can be in other bundles. Load those bundles together with it:
 
 ```js
 const env = load([
@@ -71,9 +74,8 @@ const env = load([
 const skeletons = spineSkeletons(env);
 ```
 
-If a pointer leads into a file that is not loaded, `spineSkeletons` throws
-`ResourceNotFoundError`, naming the SerializedFile it needs (usually `CAB-<hash>`, the file
-inside the other bundle).
+If one of them is not loaded, `spineSkeletons` throws `ResourceNotFoundError`. The error names the
+file it needs, usually `CAB-<hash>`, which is a file inside the other bundle.
 
 ### Skip skeletons that cannot be read
 
@@ -94,8 +96,8 @@ without telling you.
   `env.assets()` order. It throws:
   - `UnsupportedError` for what [Not supported](#not-supported) lists;
   - `ResourceNotFoundError` when a pointer leads into a file that is not loaded (naming it);
-  - `CorruptError` for a null or dangling `skeletonJSON`, `atlasFile`, material or `_MainTex`,
-    or one that points at an object of another class;
+  - `CorruptError` when a `skeletonJSON`, `atlasFile`, material or `_MainTex` pointer is empty,
+    leads to no object, or leads to an object of another class;
   - `TypeError` for an `onError` that is none of the values below.
 - `SpineOptions`:
   - `onError`: what to do with a skeleton that cannot be grouped. `"throw"` (the default) throws
@@ -107,7 +109,7 @@ without telling you.
   - `atlases`: a `SpineAtlas` per non-null `atlasAssets` entry.
 - `SpineAtlas`:
   - `atlas`: the atlas text TextAsset (`atlasFile`);
-  - `pages`: the Texture2D assets, each material's `_MainTex`;
+  - `pages`: the page textures (Texture2D assets), one per material of the atlas;
   - `namedPages`: a `SpineAtlasPage` per page the atlas text names, in the text's order.
 - `SpineAtlasPage`:
   - `name`: the page name in the atlas text, a file name (`"hero.png"`);
@@ -115,7 +117,8 @@ without telling you.
 
 ## How skeletons are found
 
-spine-unity (3.8 to 4.2) keeps a skeleton in two kinds of ScriptableObject:
+spine-unity (3.8 to 4.2) keeps a skeleton in two kinds of ScriptableObject, Unity's class for an
+asset that holds the fields of a script:
 
 - `SkeletonDataAsset`: `skeletonJSON`, a TextAsset holding the skeleton data, and
   `atlasAssets`, its atlases.
@@ -152,9 +155,9 @@ of field names and types that Unity can store in a file for each object type.)
 - The test bundles are built with Unity 2019.4.41f2. No spine-unity package is involved: the
   fixture project holds stub scripts of our own that serialize the same fields as spine-unity's
   assets, following spine-unity's 3.8, 4.0, 4.1 and 4.2 layouts.
-- The grouping is checked against a table written before the build, in section 19 of
+- AssetStudio has no Spine export to compare the grouping with. It is checked against a table
+  written before the bundles were built, in section 19 of
   [`fixtures/BUILDING.md`](https://github.com/fatal10110/unity-asset-reader/blob/main/fixtures/BUILDING.md).
-  AssetStudio has no Spine export, so nothing upstream checks the grouping itself.
 - The skeleton and atlas TextAsset bytes, and the page pixels, are checked against
   AssetStudio's export of the same bundles.
 - The fixtures include a skeleton split across two bundles, and the refused cases above: another

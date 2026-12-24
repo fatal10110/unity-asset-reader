@@ -1,33 +1,28 @@
 # Unity library comparison
 
 How this project compares with other JavaScript libraries that read Unity files or decode
-Unity textures. Each row says whether a library's documentation claims the feature.
+Unity textures. The tables show what each library documents, not what we tested.
 
 **How to read the tables:**
 
-- **✓** = documented support. **✗** = unsupported or not documented in the cited sources.
-- A ✗ does not prove that an undocumented feature is absent.
-- This is a documentation snapshot, not a compatibility test.
-- The **Our library** column covers this project as one library: `unity-asset-reader`,
-  `unity-asset-reader-texture`, `unity-asset-reader-node`, `unity-asset-reader-mesh`,
-  `unity-asset-reader-audio`, `unity-asset-reader-spine`, `unity-asset-reader-shader`,
-  `unity-asset-reader-animation`, `unity-asset-reader-cli` and `texture2ddecoder-wasm`.
-- The **Studio CLI** column's features include those provided by its required AssetStudioMod
-  application.
+- **✓** = documented as supported. **✗** = unsupported, or not mentioned in the sources below. So
+  a ✗ does not prove that a feature is absent.
+- **Our library** covers all the packages of this project together: `unity-asset-reader` with its
+  `-texture`, `-node`, `-mesh`, `-audio`, `-spine`, `-shader`, `-animation` and `-cli` packages, and
+  `texture2ddecoder-wasm`.
+- **Studio CLI** includes the features of AssetStudioMod, the application it installs and runs.
 
-**When the sources were checked:**
+**Checked on 2026-12-24**, against the latest npm version of each library: `@arkntools/unity-js` 5.3.0,
+`unityfs-js` 0.2.9, `node-asset-studio-mod-js` 0.1.7, `node-asset-studio-mod` 1.0.5,
+`@tootallnate/unity-asset` 0.1.1, `@cobbfan9/asset-studio-web` 3.4.2 and `texture2ddecoder.js` 1.1.0.
 
-- Most rows: from the package documentation collected for the original README comparison, on
-  **2026-09-29**.
-- The rows for Unity 6000.6, variant atlases, 16-bit formats, the Unity version override and
-  external dependencies: on **2026-10-16**.
-- The animation and skinned-model rows: on **2026-11-09** (`unityfs-js` 0.2.9,
-  `node-asset-studio-mod-js` 0.1.7).
-- The rows for mip levels, `Texture2DArray`, `Cubemap` and `Texture3D`, build comparison and a
-  command line tool, and `@tootallnate/unity-asset`'s animation-curve entry: on **2026-11-26**
-  (`@arkntools/unity-js` 5.3.0, `unityfs-js` 0.2.9, `node-asset-studio-mod-js` 0.1.7,
-  `node-asset-studio-mod` 1.0.5 with AssetStudioMod's README, `@tootallnate/unity-asset` 0.1.1,
-  `@lego-fan9/asset-studio-web` 1.0.2, `texture2ddecoder.js` 1.1.0).
+Three libraries say too little in their README for a fair table:
+
+- **unity-asset** has no README, and **Studio Web**'s lists no features. For these two we also used
+  the type declarations in their packages.
+- **Studio CLI** installs AssetStudioMod 0.19.0. Where its documentation is silent, we checked the
+  source of that version: UnityWeb, UnityRaw, `UnityWebData` and gzip input, external dependencies,
+  and the texture formats.
 
 ## Libraries and sources
 
@@ -37,60 +32,76 @@ Unity textures. Each row says whether a library's documentation claims the featu
 | unity-js | `@arkntools/unity-js` | [npm README](https://www.npmjs.com/package/@arkntools/unity-js), [tools README](https://www.npmjs.com/package/@arkntools/unity-js-tools) |
 | unityfs-js | `unityfs-js` | [npm README](https://www.npmjs.com/package/unityfs-js) |
 | Studio JS | `node-asset-studio-mod-js` | [npm README](https://www.npmjs.com/package/node-asset-studio-mod-js) |
-| Studio CLI | `node-asset-studio-mod` | [npm README](https://www.npmjs.com/package/node-asset-studio-mod), [AssetStudioMod](https://github.com/aelurum/AssetStudio) |
-| unity-asset | `@tootallnate/unity-asset` | [Changelog](https://github.com/TooTallNate/switch-tools/blob/main/packages/unity-asset/CHANGELOG.md) |
-| Studio Web | `@lego-fan9/asset-studio-web` | [npm README](https://www.npmjs.com/package/@lego-fan9/asset-studio-web) |
+| Studio CLI | `node-asset-studio-mod` | [npm README](https://www.npmjs.com/package/node-asset-studio-mod), [AssetStudioMod 0.19.0](https://github.com/aelurum/AssetStudio/tree/v0.19.0) |
+| unity-asset | `@tootallnate/unity-asset` | [Changelog](https://github.com/TooTallNate/switch-tools/blob/main/packages/unity-asset/CHANGELOG.md), and its type declarations |
+| Studio Web | `@cobbfan9/asset-studio-web` | [npm README](https://www.npmjs.com/package/@cobbfan9/asset-studio-web), and its type declarations |
 | decoder.js | `texture2ddecoder.js` | [npm README](https://www.npmjs.com/package/texture2ddecoder.js) |
+
+Related packages without a column:
+
+- `@cobbfan9/asset-studio-web` was published as `@lego-fan9/asset-studio-web` before.
+- `@dnaroma/unity-parser` 0.1.0 reads UnityFS bundles (uncompressed or LZ4), SerializedFiles and type
+  trees in browsers. It fetches only the byte ranges it needs, which ours does not do. It does not
+  decode assets.
+- `node-asset-studio-mod-bridge` 0.1.1 drives the same AssetStudioMod libraries as Studio CLI from a
+  long-running .NET process.
+- `@chargeuk/unity-asset-reader` 1.1.0 is a fork of our core.
 
 ## Runtime and requirements
 
 | Feature | Our library | unity-js | unityfs-js | Studio JS | Studio CLI | unity-asset | Studio Web | decoder.js |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | Browser support | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ |
-| Node.js support | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
-| Synchronous Unity parsing | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| Node.js support | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✗ |
+| Synchronous Unity parsing | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ |
 | Uses WebAssembly | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ |
 | Requires .NET | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
 | Requires a browser Buffer polyfill | ✗ | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Command line tool | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
 
-Our library parses Unity files without WASM. Only its compressed texture decoder uses
-WebAssembly.
-
-Our command line tool is `unity-asset-reader-cli` (`ls`, `info`, `extract`, `dump`, `diff`),
-run with `npx`. Studio CLI's is AssetStudioMod's own CLI, which `node-asset-studio-mod` wraps.
+- Our library uses WebAssembly only to decode compressed textures, not to parse Unity files.
+- Our command line tool is `unity-asset-reader-cli`, run with `npx`. Studio CLI's is
+  AssetStudioMod's own, which `node-asset-studio-mod` wraps.
+- unityfs-js needs three.js, which you pass in, to export `.glb` files.
+- Studio Web parses synchronously through its `AssetsManagerRaw`. Its other two managers use a Worker.
 
 ## Containers and compression
 
 | Format | Our library | unity-js | unityfs-js | Studio JS | Studio CLI | unity-asset | Studio Web | decoder.js |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| UnityFS | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
+| UnityFS | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✓ | ✗ |
 | UnityWeb | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
 | UnityRaw | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
 | WebGL UnityWebData | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
-| Loose SerializedFiles (.assets) | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
-| Resource sidecars (.resS / .resource) | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Loose SerializedFiles (.assets) | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
+| Resource sidecars (.resS / .resource) | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✓ | ✗ |
 | LZ4 / LZ4HC bundles | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | LZMA bundles | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Zstd / Oodle bundles | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
 | Gzip-wrapped input | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
 | SerializedFile format 23 (Unity 6000.6) | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+
+- unity-js and Studio Web document that they read AssetBundles, without naming the format. We count
+  that as UnityFS, the format since Unity 5.3.
+- unity-asset reads the SerializedFiles inside a bundle, not the bundle itself.
 
 ## Asset features
 
 | Feature | Our library | unity-js | unityfs-js | Studio JS | Studio CLI | unity-asset | Studio Web | decoder.js |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | Read objects through type trees | ✓ | ✗ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
-| Hand-written readers for objects without type trees | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
+| Hand-written readers for objects without type trees | ✓ | ✗ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ |
 | Unity version override for version-stripped files | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
-| Load a loose file's external dependencies from disk | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| Load a loose file's external dependencies from disk | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
 | Read TextAsset | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
 | Read MonoBehaviour data through type trees | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ |
-| Decode Texture2D | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Read MonoBehaviour data through the game's assemblies | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
+| Decode Texture2D | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ |
 | Decode mip levels past the first | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Decode Texture2DArray slices | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Decode Cubemap faces and Texture3D slices | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Extract Sprite images | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
-| Merge separate sprite alpha textures | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| Merge separate sprite alpha textures | ✓ | ✓ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
 | Extract sprites of a variant (scaled) SpriteAtlas | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Extract sprites packed in a Unity 6000.6 SpriteAtlas | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Encode PNG images | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
@@ -99,99 +110,99 @@ run with `npx`. Studio CLI's is AssetStudioMod's own CLI, which `node-asset-stud
 | Export skinned models (bones and skin weights) | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Read AnimationClip curves as data | ✓ | ✗ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ |
 | Export models with their animation clips | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ |
+| Export FBX | ✗ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Convert humanoid (muscle) clips to bone rotations | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| Export Live2D | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ |
+| Export Live2D | ✗ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Export Spine | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Export shader inspection text | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ |
 | Edit assets and repack bundles | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ |
 | Compare two builds (added, removed and changed assets) | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
-| Decode raw compressed texture blocks | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
+| Decode raw compressed texture blocks | ✓ | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ |
 
 Notes on these rows:
 
-- **Mip levels and layered textures:** our `unity-asset-reader-texture` decodes any mip level of
-  a `Texture2D` (except Switch and Xbox 360 ones past the first), and every face or slice of a
-  `Cubemap`, `Texture2DArray` or `Texture3D` at any level. Their pixels are checked against the
-  Unity editor's, except those of Crunch levels past the first, which are compared with the same
-  levels of uncrunched copies. It does not read `CubemapArray`.
-  - Studio JS exports "the base mip of each layer" of a `Texture2DArray`, so its mip-level ✗.
-  - AssetStudioMod lists `Texture2DArray` among the types it converts to images.
-- **Build comparison:** our core's `diff(oldEnv, newEnv)` matches the assets of two loaded builds
-  and lists what was added, removed or changed, with the differing type tree fields and the size
-  change. `unity-asset-reader-texture`'s `diffTexture()` compares a changed texture's pixels, and
-  `unity-asset-reader-cli diff` prints the list.
-- **Audio:** our library converts PCM and ADPCM clips to WAV, and Vorbis clips to Ogg when the
-  caller supplies the Vorbis setup header table, of which none ships
-  (`unity-asset-reader-audio`). It converts no other codec.
-- **Video and fonts:** our library exposes raw video and font bytes. It does not decode video.
-- **Meshes:** our library exports a Mesh as Wavefront OBJ through `unity-asset-reader-mesh`'s
-  `meshToObj()`, byte for byte AssetStudio's OBJ for every fixture mesh. It also exports it as
-  binary glTF 2.0 (`.glb`) through `meshToGltf()`. It writes no FBX.
+- **Mip levels** are the smaller copies stored with a texture. Ours decodes them for a `Texture2D`
+  (except on Switch and Xbox 360) and for every face or slice of a `Cubemap`, `Texture2DArray` or
+  `Texture3D`. It does not read `CubemapArray`. Studio JS exports "the base mip of each layer" of a
+  `Texture2DArray`, hence its ✗ for later mip levels.
+- **Build comparison:** `diff(oldEnv, newEnv)` in our core lists the assets added, removed or
+  changed between two builds, with the fields that differ. `diffTexture()` compares the pixels of a
+  changed texture, and `unity-asset-reader-cli diff` prints the list.
+- **Audio:** ours converts PCM and ADPCM clips to WAV, and Vorbis clips to Ogg if you supply the
+  Vorbis setup headers, which do not come with the package. It converts no other codec. Studio JS
+  documents more: MP3, VAG and HEVAG too, and Vorbis with setup headers it brings along.
+- **Video and fonts:** ours returns the video and font files as stored. It does not decode video.
+- **Meshes:** ours exports Wavefront OBJ, as AssetStudio writes it, and binary glTF 2.0 (`.glb`).
+  It writes no FBX, which Studio JS and Studio CLI do.
 - **Skinned and animated models:**
-  - Ours come from `unity-asset-reader-animation`'s `sceneToGltf()`: a GameObject's hierarchy,
-    skinned meshes and blend shapes with its clips, as glTF 2.0.
-  - Its `clipCurves()` returns a clip's decoded keyframes (streamed, dense and constant), paths
-    and events as data. It writes no `.anim` YAML.
-  - Humanoid clips become bone rotations, fingers included, checked against the Unity editor.
-    Their body position (`RootT`), root motion and IK goals are not converted.
-  - Studio JS and Studio CLI export animated models as FBX (Studio JS's `fbxAnimation`, the
-    CLI's `--fbx-animation`). Studio JS lists humanoid muscle retargeting as unsupported, and
-    AssetStudioMod does not document it.
-  - unityfs-js exports a `SkinnedMeshRenderer` as a `.glb`, which its README calls a
-    skeletal-animation model (骨骼动画模型), and names no animation clip.
-  - `@tootallnate/unity-asset` 0.1.1 decodes clips with `decodeUnityAnimationClip` (streamed,
-    dense and constant curves to Transform tracks), hence its curve ✓. Its `extractUnityMesh`
-    returns mesh data with skin weights and bind poses, but writes no file. The STL / 3MF export
-    and the skinned 3D view belong to its nx-archive application, so its export rows stay ✗.
-  - Studio CLI's skinned-model ✓ rests on AssetStudioMod's Animator FBX export and its bone
-    options (`--fbx-bone-size`). Its documentation does not say "skin weights".
-- **Spine:** exporting Spine means grouping each spine-unity skeleton's data, atlas text and
-  page textures (`unity-asset-reader-spine`), from files built with type trees.
-- **Shaders:** our library writes a Shader as AssetStudio's inspection text through
-  `unity-asset-reader-shader`'s `shaderToText()`: OpenGL and Metal source and SPIR-V
-  disassembly, byte for byte AssetStudio's `.shader` file for the fixture shaders.
-  - It also writes the variant lists of Unity 2021.3.10+ / 2022.1.13+ / 2022.2+ / 6000 builds
-    (`m_PlayerSubPrograms`), which AssetStudio's converter does not read.
-  - It disassembles the newer SMOL-V encoding (the compressed form Unity stores Vulkan programs
-    in) of Unity 2020.3 and later.
-  - It refuses Direct3D programs, which need Windows' D3DCompiler.
-- **Unity 6000.6:** AssetStudioMod documents Unity 1.7 to 6000.2. None of the others names
-  Unity 6000.6.
-- **External dependencies:** loading them means a loose SerializedFile's `m_Externals`, through
-  `unity-asset-reader-node`'s `loadPath()`. `.resS` / `.resource` sidecars are a separate row
-  under containers.
-- **Version override:** the Studio JS one is documented in its `COMPATIBILITY.md`, the Studio
-  CLI one in AssetStudioMod's CLI README (`--unity-version`).
+  - Ours exports a GameObject's hierarchy with its skinned meshes, blend shapes and clips as
+    glTF 2.0. It also returns a clip's keyframes, paths and events as data. It writes no `.anim`
+    files.
+  - Ours converts humanoid clips to bone rotations, fingers included, but not their body position,
+    root motion or IK goals. Studio JS lists humanoid conversion as unsupported, and AssetStudioMod
+    does not document it.
+  - Studio JS and Studio CLI export animated models as FBX.
+    Studio CLI's ✓ for skinned models rests on AssetStudioMod's Animator FBX export and its bone
+    options (`--fbx-bone-size`); its documentation does not say "skin weights".
+  - unityfs-js exports a `SkinnedMeshRenderer` as `.glb`. Its README names no animation clips.
+  - `@tootallnate/unity-asset` decodes clips (`decodeUnityAnimationClip`) and returns mesh data with
+    skin weights (`extractUnityMesh`), but writes no files. The STL and 3MF export belongs to its
+    nx-archive application.
+- **MonoBehaviours without type trees:** Studio CLI reads their fields with the game's assemblies
+  (`--assembly-folder`). Ours needs
+  [a type tree you supply](packages/core/README.md#scripts-in-files-built-without-type-trees).
+- **Spine:** exporting Spine means collecting each skeleton's data, atlas text and page textures.
+  Ours needs files built with type trees (the field layouts Unity can store in a file).
+- **Shaders:** ours writes the inspection text AssetStudio writes: OpenGL and Metal source, and
+  disassembled Vulkan (SPIR-V) programs. It also reads two things AssetStudio's converter does not:
+  the variant lists of builds from Unity 2021.3.10, 2022.1.13 and 2022.2 on, and the newer
+  encoding of Vulkan programs from Unity 2020.3 on. It refuses Direct3D programs.
+  - Studio JS documents the same variant lists and Vulkan encodings.
+  - AssetStudioMod documents shaders for Unity before 2021 only.
+- **Unity 6000.6:** AssetStudioMod 0.19.0, the version Studio CLI installs, documents Unity 1.7 to
+  6000.2. The newer 0.20.0 documents support up to 7000.0. None of the others names 6000.6.
+- **External dependencies** are the other files a loose SerializedFile points into. Our `loadPath()`
+  finds them in the same folder, and AssetStudioMod in subfolders too. Resource sidecars have their
+  own row under containers.
+- **Version override:** documented in Studio JS's `COMPATIBILITY.md`, and in AssetStudioMod's CLI
+  README (`--unity-version`).
 
 ## Texture formats
 
-These rows compare documented decoding support, including decoders used internally.
-Studio JS inherits the formats documented by unityfs-js.
+Formats each library documents that it decodes. Studio JS inherits those of unityfs-js.
+
+- unity-js names only ETC2 among its formats, in the README of its tools package. That package builds
+  on texture2ddecoder, which decodes more.
+- unity-asset decodes uncompressed 8-bit formats only: `Alpha8`, `R8`, `RGB24`, `RGBA32`, `ARGB32` and
+  `BGRA32`.
+- Studio Web does not say which formats it decodes, so its column shows no ✓.
+- AssetStudioMod recognizes `DXT3` but does not decode it.
 
 | Format | Our library | unity-js | unityfs-js | Studio JS | Studio CLI | unity-asset | Studio Web | decoder.js |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | BC1 / DXT1 | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
-| BC2 / DXT3 | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
+| BC2 / DXT3 | ✓ | ✗ | ✓ | ✓ | ✗ | ✗ | ✗ | ✓ |
 | BC3 / DXT5 | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | BC4 / BC5 | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | BC6H | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | BC7 | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
-| ETC1 / ETC2 | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
+| ETC1 / ETC2 | ✓ | ✓ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | EAC | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | PVRTC | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | ASTC | ✓ | ✗ | ✗ | ✓ | ✓ | ✗ | ✗ | ✓ |
 | ATC | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✓ |
 | Crunch | ✓ | ✗ | ✓ | ✓ | ✓ | ✗ | ✗ | ✓ |
-| 16-bit unsigned (R16, RG32, RGB48, RGBA64) | ✓ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ |
+| 16-bit unsigned (R16, RG32, RGB48, RGBA64) | ✓ | ✗ | ✗ | ✗ | ✓ | ✗ | ✗ | ✗ |
 
-For our library's exact formats, platform restrictions and tested Unity versions, see the
-[texture README](packages/texture/README.md) and [core README](packages/core/README.md).
+The [texture README](packages/texture/README.md) has our exact formats and platforms, and the
+[core README](packages/core/README.md) the tested Unity versions.
 
 ## Licenses
 
 Our packages and the other listed libraries declare MIT, with these exceptions:
 
 - `@arkntools/unity-js`: AGPL-3.0.
+- Studio Web: BSD-3-Clause.
 - Our texture package: MIT AND Apache-2.0.
 - Our shader package: MIT AND BSD-2-Clause.
 

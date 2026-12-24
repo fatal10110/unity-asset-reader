@@ -5,69 +5,57 @@ bundled web app. Pick the section that matches your project.
 
 - [Node.js](#for-nodejs-projects): install and call a decode function.
 - [Browser from a CDN](#quick-browser-demo-cdn---no-install): no install, no build tools.
-- [Browser with build tools](#for-browser-projects-with-build-tools): copy the WASM files, then initialize.
+- [Browser with build tools](#for-browser-projects-with-build-tools): copy the WASM files, then
+  initialize.
+
+Every decode function takes raw block data (without a `.dds`, `.ktx` or `.astc` file header), the
+width and the height. It returns BGRA pixels, 4 bytes each, or `null` when the data does not decode.
 
 ## For Node.js Projects
 
 ```bash
-# 1. Install
 npm install texture2ddecoder-wasm
-
-# 2. Use it
 ```
 
 ```javascript
-// app.js
+// app.mjs
+import { readFileSync } from "node:fs";
 import { decode_bc1 } from "texture2ddecoder-wasm";
-import fs from "fs";
 
-const textureData = fs.readFileSync("texture.bin");
-const decoded = await decode_bc1(textureData, 512, 512);
-console.log("Decoded!", decoded);
+const pixels = await decode_bc1(readFileSync("texture.bin"), 512, 512);
+console.log(pixels); // Uint8Array of 512 * 512 * 4 bytes, or null
 ```
 
-That is all. Node.js needs no configuration.
-
----
+That is all: Node.js needs no `initialize()`. You need Node.js 20.19+ or 22.12+.
 
 ## Quick Browser Demo (CDN - No Install)
 
-To try it with no setup, load the library from the jsDelivr CDN:
+Load the library and its WASM files from the jsDelivr CDN:
 
 ```html
 <!DOCTYPE html>
 <html>
   <body>
     <script type="module">
-      // Import from CDN
       import {
         initialize,
         decode_bc1,
-      } from "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/dist/index.mjs";
+      } from "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.3.0/dist/index.mjs";
 
-      // Initialize with CDN path
       await initialize({
-        wasmPath:
-          "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.2.6/wasm",
+        wasmPath: "https://cdn.jsdelivr.net/npm/texture2ddecoder-wasm@1.3.0/wasm",
       });
 
-      console.log("Ready to decode!");
-      // Use decode functions here
+      // One BC1 block: a solid red 4 x 4 texture.
+      const pixels = await decode_bc1(new Uint8Array([0, 248, 0, 0, 0, 0, 0, 0]), 4, 4);
+      console.log(pixels); // 0, 0, 255, 255, ... (BGRA)
     </script>
   </body>
 </html>
 ```
 
-For a complete working demo, see [examples/cdn-example.html](examples/cdn-example.html).
-
-Good for:
-
-- Quick prototypes
-- Demos and testing
-- Learning and exploration
-- Projects with no build tools
-
----
+[examples/cdn-example.html](examples/cdn-example.html) is a page that decodes a real texture and
+draws it.
 
 ## For Browser Projects (with Build Tools)
 
@@ -79,298 +67,74 @@ npm install texture2ddecoder-wasm
 
 ### Step 2: Copy WASM Files
 
-Copy the WASM files into your public directory:
+The browser fetches two files at run time, `texture2ddecoder.js` and `texture2ddecoder.wasm`. Copy
+them into the folder your site serves as is:
 
 ```bash
 npx texture2ddecoder-copy-wasm public/wasm
 ```
 
-See [BUNDLER_GUIDE.md](BUNDLER_GUIDE.md) for more bundler configurations.
+That folder is `public` in Vite, Next.js, Create React App, Astro, Nuxt and Remix, and `static` in
+SvelteKit. For webpack, Rollup, Parcel, esbuild and Angular, see the
+[Bundler Guide](BUNDLER_GUIDE.md).
+
+Copy them again after every update of the package. A script does it for you, and puts them into every
+production build:
+
+```json
+{
+  "scripts": {
+    "prebuild": "texture2ddecoder-copy-wasm public/wasm",
+    "build": "vite build"
+  }
+}
+```
 
 ### Step 3: Initialize and Use
 
 ```javascript
 import { initialize, decode_bc1 } from "texture2ddecoder-wasm";
 
-// Initialize with path to WASM files
 await initialize({ wasmPath: "/wasm" });
 
-// Now decode textures
-const decoded = await decode_bc1(textureData, 512, 512);
+const pixels = await decode_bc1(textureData, 512, 512);
 ```
 
----
+You can call `initialize` before every decode: once the module is loaded, it returns at once. In a
+framework, call it in code that runs in the browser, such as `useEffect` in React, `onMounted` in Vue
+or `onMount` in Svelte. The [Bundler Guide](BUNDLER_GUIDE.md) has the code for each.
 
-## Framework-Specific Quick Start
+To draw the pixels on a canvas, swap BGRA to RGBA first: see
+[Draw the result](README.md#draw-the-result).
 
-### Vite + React
+## Load it only when needed
 
-```bash
-npm install texture2ddecoder-wasm
-npx texture2ddecoder-copy-wasm public/wasm
-```
-
-```jsx
-// App.jsx
-import { useEffect, useState } from "react";
-import { initialize } from "texture2ddecoder-wasm";
-
-function App() {
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    initialize({ wasmPath: "/wasm" }).then(() => setReady(true));
-  }, []);
-
-  return ready ? <YourApp /> : <Loading />;
-}
-```
-
-See: [examples/vite-react-example/](examples/vite-react-example/)
-
-### Next.js
-
-```bash
-npm install texture2ddecoder-wasm
-npx texture2ddecoder-copy-wasm public/wasm
-```
-
-```tsx
-// app/page.tsx
-"use client";
-import { useEffect } from "react";
-import { initialize } from "texture2ddecoder-wasm";
-
-export default function Page() {
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      initialize({ wasmPath: "/wasm" });
-    }
-  }, []);
-
-  return <div>Your app</div>;
-}
-```
-
-See: [examples/nextjs-example/](examples/nextjs-example/)
-
-### Create React App
-
-```bash
-npm install texture2ddecoder-wasm
-npx texture2ddecoder-copy-wasm public/wasm
-```
-
-```jsx
-// src/App.js
-import { useEffect, useState } from "react";
-import { initialize } from "texture2ddecoder-wasm";
-
-function App() {
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    initialize({ wasmPath: "/wasm" }).then(() => setReady(true));
-  }, []);
-
-  if (!ready) return <div>Loading...</div>;
-  return <div>Ready!</div>;
-}
-```
-
-### SvelteKit
-
-```bash
-npm install texture2ddecoder-wasm
-npx texture2ddecoder-copy-wasm static/wasm
-```
-
-```svelte
-<!-- src/routes/+page.svelte -->
-<script>
-  import { onMount } from 'svelte';
-  import { initialize } from 'texture2ddecoder-wasm';
-
-  let ready = false;
-
-  onMount(async () => {
-    await initialize({ wasmPath: '/wasm' });
-    ready = true;
-  });
-</script>
-
-{#if ready}
-  <div>Ready!</div>
-{:else}
-  <div>Loading...</div>
-{/if}
-```
-
----
-
-## Common Patterns
-
-### Pattern 1: Initialize Once
+In a large app, import the decoder at the first use:
 
 ```javascript
-// utils/decoder.js
-import { initialize } from "texture2ddecoder-wasm";
-
-let initialized = false;
-
-export async function ensureDecoder() {
-  if (!initialized) {
-    await initialize({ wasmPath: "/wasm" });
-    initialized = true;
-  }
-}
-```
-
-```javascript
-// anywhere in your app
-import { ensureDecoder } from "./utils/decoder";
-import { decode_bc1 } from "texture2ddecoder-wasm";
-
-async function decodeTexture(data) {
-  await ensureDecoder();
-  return await decode_bc1(data, 512, 512);
-}
-```
-
-### Pattern 2: Lazy Loading
-
-```javascript
-// Load decoder only when needed
 button.onclick = async () => {
-  const decoder = await import("texture2ddecoder-wasm");
-  await decoder.initialize({ wasmPath: "/wasm" });
-  const result = await decoder.decode_bc1(data, width, height);
+  const { initialize, decode_bc1 } = await import("texture2ddecoder-wasm");
+  await initialize({ wasmPath: "/wasm" });
+  const pixels = await decode_bc1(data, width, height);
 };
 ```
 
-### Pattern 3: Service/Singleton
-
-```typescript
-// TextureDecoderService.ts
-import { initialize, decode_bc1 } from "texture2ddecoder-wasm";
-
-class TextureDecoderService {
-  private static instance: TextureDecoderService;
-  private initialized = false;
-
-  private constructor() {}
-
-  static getInstance(): TextureDecoderService {
-    if (!TextureDecoderService.instance) {
-      TextureDecoderService.instance = new TextureDecoderService();
-    }
-    return TextureDecoderService.instance;
-  }
-
-  async init() {
-    if (!this.initialized) {
-      await initialize({ wasmPath: "/wasm" });
-      this.initialized = true;
-    }
-  }
-
-  async decode(data: Uint8Array, width: number, height: number) {
-    await this.init();
-    return await decode_bc1(data, width, height);
-  }
-}
-
-export const decoderService = TextureDecoderService.getInstance();
-```
-
----
+When you have finished decoding, `dispose()` releases the memory. See
+[the API reference](README.md#dispose-void).
 
 ## Troubleshooting
 
-### "Cannot find WASM files"
+| Message | Fix |
+|---|---|
+| `Browser environment requires wasmPath parameter` | Call `await initialize({ wasmPath: "/wasm" })` before the first decode. |
+| `Failed to load WASM module from ...` | The files are not at that URL. Check that it opens in the browser, and copy the files again (step 2). |
 
-**Solution:** Make sure the WASM files are copied and reachable.
-
-```bash
-# Check if files exist
-ls public/wasm/
-# Should show: texture2ddecoder.js, texture2ddecoder.wasm
-
-# Copy if missing
-npx texture2ddecoder-copy-wasm public/wasm
-```
-
-### "MIME type mismatch"
-
-**Solution:** Configure your dev server.
-
-```javascript
-// vite.config.js
-export default {
-  server: {
-    headers: {
-      "Content-Type": "application/wasm",
-    },
-  },
-};
-```
-
-### "Module not found in Node.js"
-
-**Solution:** Call `initialize` without parameters.
-
-```javascript
-// Node.js - don't specify path
-await initialize(); // ✅ Correct
-
-// Browser - specify path
-await initialize({ wasmPath: "/wasm" }); // ✅ Correct
-```
-
-### "Works in dev but not in production"
-
-**Solution:** Make sure the WASM files are part of your build.
-
-```json
-// package.json
-{
-  "scripts": {
-    "prebuild": "npx texture2ddecoder-copy-wasm public/wasm",
-    "build": "vite build"
-  }
-}
-```
-
----
+For more, see [Troubleshooting](BUNDLER_GUIDE.md#troubleshooting) in the Bundler Guide.
 
 ## Next Steps
 
-- **Detailed configurations:** [BUNDLER_GUIDE.md](BUNDLER_GUIDE.md)
-- **API reference:** [README.md#api-reference](README.md#api-reference)
-- **Working examples:** [examples/](examples/)
-- **Report issues:** [GitHub Issues](https://github.com/fatal10110/unity-asset-reader/issues)
-
----
-
-## Tips
-
-1. **Initialize early.** Call `initialize()` at app startup, not right before a decode.
-2. **Initialize once.** One call per application lifecycle is enough.
-3. **Lazy load.** In a large app, import the decoder only when it is needed.
-4. **Check the environment.** Use different paths for development and production if needed.
-5. **Preload the WASM.** A preload hint speeds up loading:
-   ```html
-   <link
-     rel="preload"
-     href="/wasm/texture2ddecoder.wasm"
-     as="fetch"
-     crossorigin
-   />
-   ```
-
----
-
-## Done
-
-The decoder now handles BC1-7, ETC, PVRTC, ASTC and the other supported formats. See the
-[README](README.md#supported-formats) for the full list.
+- [Bundler Guide](BUNDLER_GUIDE.md): the setup for each bundler and framework.
+- [API reference](README.md#api-reference) and
+  [supported formats](README.md#supported-formats).
+- [examples/](examples/): complete projects.
+- [GitHub Issues](https://github.com/fatal10110/unity-asset-reader/issues): report a problem.

@@ -1,11 +1,16 @@
 # Quick Start
 
-Read a Unity AssetBundle in five minutes, in Node.js or in a browser. You will unpack a bundle,
-dump every asset as JSON, and get its textures and sprites as pixels.
+Read a Unity AssetBundle (the file format Unity games ship their assets in) from JavaScript, in
+Node.js or in a browser. You will unpack a bundle, dump every asset as JSON, and get its textures
+and sprites as pixels.
+
+To only look inside a bundle or save its assets as files, you need no code:
+`npx unity-asset-reader-cli extract ui.bundle -o out/`
+([command line tool](packages/cli/README.md)).
 
 ## 1. Pick the packages
 
-Most projects need one to three packages:
+This guide uses three packages:
 
 | You want to | Install |
 |---|---|
@@ -13,11 +18,12 @@ Most projects need one to three packages:
 | Also get textures and sprites as RGBA pixels | `unity-asset-reader-texture` |
 | Load files and folders from disk in Node.js | `unity-asset-reader-node` |
 
-For this guide, install all three:
-
 ```bash
 npm install unity-asset-reader unity-asset-reader-texture unity-asset-reader-node
 ```
+
+There are more for meshes, audio, Spine, shaders and animation: see
+[Choose your packages](README.md#choose-your-packages).
 
 ## 2. Node.js: extract a bundle
 
@@ -27,11 +33,11 @@ Save this as `extract.mjs` and run `node extract.mjs path/to/bundle-or-folder`:
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { loadPath } from "unity-asset-reader-node";
-import { isImage, decodeImage } from "unity-asset-reader-texture";
+import { decodeImage, encodePng, isImage } from "unity-asset-reader-texture";
 
 /** Write `data` to `out/<path>`, creating folders. */
 function save(path, data) {
-  const file = join("out", path);
+  const file = join("out", path.replaceAll("..", "_")); // names in a bundle must not leave out/
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, data);
 }
@@ -50,21 +56,20 @@ for (const { path, data } of env.files) save(join("files", path), data);
 
 // 2. Every asset, as JSON.
 for (const asset of env.assets()) {
-  const name = `${asset.typeName}-${asset.pathId}`;
-  console.log(name, asset.name, asset.path ?? ""); // "Texture2D-1234" "icon" "assets/ui/icon.png"
+  // A path id is unique within its file only, so each file gets a folder.
+  const name = `${asset.file}/${asset.typeName}-${asset.pathId}`;
+  console.log(name, asset.name, asset.path ?? ""); // CAB-…/Texture2D-1234 icon assets/ui/icon.png
   try {
     save(join("objects", `${name}.json`), JSON.stringify(asset.data, replacer, 2));
   } catch (error) {
     console.warn(`${name}: ${error.message}`); // e.g. a Camera in a bundle without type trees
   }
 
-  // 3. Textures and sprites as raw RGBA, top row first. The first call loads the WASM
-  //    texture decoder; Node.js needs no options.
+  // 3. Textures and sprites as PNG files.
   if (isImage(asset)) {
-    const { rgba, width, height } = await decodeImage(asset);
-    save(join("images", `${name}-${width}x${height}.rgba`), rgba);
-    // To get a PNG, hand the pixels to an image library, e.g. sharp:
-    // await sharp(rgba, { raw: { width, height, channels: 4 } }).png().toFile(`${name}.png`);
+    const { rgba, width, height } = await decodeImage(asset); // RGBA, top row first
+    if (width === 0 || height === 0) continue; // e.g. the texture of a dynamic font
+    save(join("images", `${name}.png`), encodePng({ data: rgba, width, height }));
   }
 }
 console.log(`${env.files.length} files, ${env.objects.length} objects -> out/`);
@@ -72,26 +77,27 @@ console.log(`${env.files.length} files, ${env.objects.length} objects -> out/`);
 
 What happens here:
 
-- **Loading.** `loadPath()` reads the file together with its `.resS` / `.resource` sidecars (or
-  the whole folder), and calls `load()` from `unity-asset-reader`.
-- **Files.** `env.files` holds every unpacked file.
-- **Assets.** `env.assets()` yields every object of every SerializedFile among them. A
-  SerializedFile is the file inside a bundle that holds the objects. Each asset has its `type`,
-  its `name` and its container `path`: the path the asset had in the Unity project.
-- **Asset data.** `asset.data` is read when you first use it.
-  - For the common classes it comes from a hand-written reader, which also works without type
-    trees (the field layout Unity can store next to the objects).
-  - `asset.type` is then the class name, and checking it gives `data` its TypeScript type.
-  - Its fields have TypeScript-style names (`width`, `format`, `text`). Each one's JSDoc names
-    its Unity field (`m_Width`, ...). The low-level `asset.reader.read()` keeps Unity's names.
-  - Any other class (`asset.type === "Other"`, `asset.typeName === "Camera"`) is read through
-    its type tree. That includes your own scripts' fields when the bundle was built with type
-    trees (the Unity default).
-- **Images.** `isImage(asset)` is true for a Texture2D or a Sprite. `decodeImage(asset)` gives
-  its pixels (a Sprite is cut out of its texture or atlas), together with `imageInfo(asset)`:
-  size, format, mip count, color space and the rest. `imageInfo` also gives these on its own,
-  without decoding.
-- **64-bit integers**, such as path ids, are always `bigint`, so JSON needs the replacer.
+- **Loading.** `loadPath()` reads the bundle and unpacks it. It also finds the `.resS` and
+  `.resource` files Unity can write next to a file to hold its pixels and audio.
+- **Files.** `env.files` holds every file inside the bundles.
+- **Assets.** `env.assets()` yields every asset in those files. Each has a `type`, a `name`, a
+  `pathId` (its number within its file) and often a `path`: where it was in the Unity project.
+- **Asset data.** `asset.data` holds the asset's fields, read when you first use it.
+  - Common classes have fields with TypeScript names and types (`width`, `format`, `text`). Check
+    `asset.type` to get the right type: `if (asset.type === "TextAsset") asset.data.text`.
+  - Any other class has `asset.type === "Other"`, and its name in `asset.typeName`, such as
+    `"Camera"`. Its fields keep Unity's names (`m_Enabled`). Reading them needs a *type tree*, the
+    description of the fields that Unity stores in the file unless the build turns it off.
+- **Images.** `isImage(asset)` is true for a texture (`Texture2D`) or a sprite. `decodeImage()`
+  gives its pixels, and cuts a sprite out of its texture or atlas. `imageInfo(asset)` gives the
+  size, format and mip count without decoding.
+- **64-bit integers**, such as path ids, are always `bigint`. `JSON.stringify` refuses those, so it
+  needs the replacer.
+
+One file that cannot be read, or one damaged texture, ends this script. Pass `{ onError: "skip" }`
+to `loadPath()` to leave such files out, and put `decodeImage()` in a `try` too. For files you do
+not trust, also
+[limit what they may unpack to](packages/core/README.md#limit-what-a-file-may-unpack-to).
 
 Without Node.js file access (a server that received an upload, say), call `load()` directly,
 or `open()` to fetch the file first:
@@ -118,13 +124,13 @@ The core of it, in a module Worker:
 import { load } from "unity-asset-reader";
 import { images } from "unity-asset-reader-texture";
 
-// The WASM files, copied with `npx texture2ddecoder-copy-wasm public/wasm`, or from a CDN.
-// images() loads them on first use.
+// The folder with the texture decoder's WASM files. Copy them there with
+// `npx texture2ddecoder-copy-wasm public/wasm`, or use a CDN.
 const wasmPath = new URL("/wasm/", self.location.href).href;
 
 self.onmessage = async ({ data: { file, bytes } }) => {
   const env = load({ name: file, data: bytes }); // bytes: the ArrayBuffer the page transferred
-  // Every Texture2D and Sprite; one that fails to decode is left out.
+  // Every texture and sprite; one that fails to decode is left out.
   for await (const { name, rgba, width, height } of images(env, { wasmPath, onError: "skip" })) {
     self.postMessage({ name, width, height, rgba: rgba.buffer }, [rgba.buffer]);
   }
@@ -136,8 +142,8 @@ draw it onto a canvas with `putImageData()`.
 
 ## Next steps
 
-- [`unity-asset-reader`](packages/core/README.md): the API, the supported containers,
-  compression and classes, error types, and 64-bit values.
+- [`unity-asset-reader`](packages/core/README.md): common tasks, the API, the supported files and
+  classes, and errors.
 - [`unity-asset-reader-texture`](packages/texture/README.md): texture formats, sprites, WASM setup.
 - [`unity-asset-reader-node`](packages/node/README.md): what `loadPath()` reads.
 - [Bundler Guide](BUNDLER_GUIDE.md): Vite, Next.js, CDN, Node.js ESM and CommonJS.

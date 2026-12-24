@@ -8,7 +8,7 @@ Read Unity animations as plain data, and export animated characters to glTF. It 
 - `sceneToGltf()` writes a GameObject's scene (its hierarchy, skinned meshes, blend shapes and
   those curves) as a binary glTF 2.0 file.
 
-Synchronous, no dependencies, and it runs anywhere `unity-asset-reader` does: browsers, Workers,
+It is synchronous, and it runs anywhere `unity-asset-reader` does: browsers, Workers,
 Node.js.
 
 ## Terms used here
@@ -18,14 +18,16 @@ Node.js.
 - **Keyframe** (key): one point of a curve, with a time, a value and two slopes (tangents). Unity
   draws a cubic (Hermite) curve between two keys, shaped by the out slope of the first and the in
   slope of the second.
+- **Transform**: the component that gives a GameObject (an object of a Unity scene) its position,
+  rotation, scale and parent.
 - **Path**: where the animated object sits below the GameObject that plays the clip, as Transform
   names joined by `/` (`""` for that GameObject itself).
 - **Mecanim clip**: a clip for an `Animator`. It stores its curves packed in `m_MuscleClip`. A
   **legacy** clip, listed by the older `Animation` component, keeps plain curve arrays.
 - **Humanoid clip and muscles**: a clip made for Unity's humanoid rig. It does not store bone
-  rotations. It stores "muscle" values instead, one number per way a body part can turn (such as
-  `Spine Front-Back`), scaled to that rig's joint limits, so the clip plays on any humanoid
-  character. The rig's `Avatar` holds the bones and limits that turn muscles into rotations.
+  rotations. It stores "muscle" values instead: one number per way a body part can turn, such as
+  `Spine Front-Back`, relative to the joint's limits. So the clip plays on any humanoid character.
+  The rig's `Avatar` holds the bones and limits that turn muscles into rotations.
 - **glTF 2.0**: an open 3D file format. A `.glb` file is its binary, single-file form.
 
 ## Install
@@ -34,8 +36,8 @@ Node.js.
 npm install unity-asset-reader unity-asset-reader-animation
 ```
 
-`unity-asset-reader` is a peer dependency (`^2`: this version uses core 2.0.0's `crc32`; 1.x of this
-package goes with core `^1.3.0`), so your app has exactly one copy of the parser.
+`unity-asset-reader` is a peer dependency, so your app has exactly one copy of the parser. This
+package needs version `^2.1.0` of it.
 
 ## Usage
 
@@ -77,7 +79,8 @@ import { writeFileSync } from "node:fs";
 writeFileSync("scene.glb", glb);
 ```
 
-See [glTF scene export](#gltf-scene-export) for what the file holds.
+See [glTF scene export](#gltf-scene-export) for what the file holds, and
+[Easing between keys](#easing-between-keys) for a known limitation of the exported animations.
 
 ### Read a clip's events
 
@@ -113,7 +116,7 @@ name for a muscle binding's attribute number. To get bone rotations instead, exp
 | `CurveKey` | A keyframe: `time`, `value`, `inSlope` and `outSlope`. |
 | `PPtrKey` | A key of a `PPtrCurve`: `time` and `value` (a `PPtr`). |
 
-Full JSDoc is in the bundled `index.d.ts`.
+Full JSDoc is in the package's type declarations, so your editor shows it on hover.
 
 ### Errors
 
@@ -131,153 +134,170 @@ Full JSDoc is in the bundled `index.d.ts`.
   not loaded;
 - what reading the objects throws.
 
-`sceneToGltf()` throws what `clipCurves()` throws, except for a binding it does not write: a custom
-property AssetStudio does not know, for example, is skipped. It also throws:
+`sceneToGltf()` throws what `clipCurves()` throws, except for properties it does not write: one
+AssetStudio does not know, for example, is skipped. It also throws:
 
-- `UnsupportedError` for:
-  - an optimized hierarchy: the Animator's `m_HasTransformHierarchy` false, or a skinned renderer
-    with bind poses but no `m_Bones` (AssetStudio rebuilds those from the Avatar and
-    `m_BoneNameHashes`);
+- a `TypeError` for a root that is neither a GameObject nor an Animator;
+- an `UnsupportedError` for:
+  - an optimized hierarchy, from which Unity removed the bones' GameObjects: the Animator's
+    `m_HasTransformHierarchy` is false, or a skinned renderer has bind poses but no `m_Bones`.
+    AssetStudio rebuilds these, this package does not;
   - a skin glTF cannot hold: bones not one per bind pose, a bone outside the hierarchy, or a bone
     listed twice with different bind poses (the error names its index);
   - a mesh without positions or triangles;
+  - a statically batched mesh whose batch root is outside the exported hierarchy;
   - a humanoid clip of more than 65,536 samples (18 minutes at 60 per second);
-- `CorruptError` for indices past the data, a damaged compressed rotation curve, or a cycle in the
+- a `CorruptError` for indices past the data, a damaged compressed rotation curve, or a cycle in the
   hierarchy or above the root.
 
 ## What it returns
 
-The lists of AssetStudio's `.anim` (`AnimationClipExtensions.Convert`), in its order:
+`clipCurves()` returns the lists of AssetStudio's `.anim` file, in the same order:
 
-- `rotation` (quaternions), `euler`, `position` and `scale` (vectors): per curve the Transform's
-  `path` below the animated GameObject (`""` for the GameObject itself) and its `keyframes`.
-- `float`: per curve `path`, `attribute` and `classId` (the animated component's class), and its
-  `keyframes`.
-  - Humanoid curves are named muscle attributes (`RootT.y`, `Spine Front-Back`,
-    `LeftHand.Index.Spread`) on path `""` and class 95 (`Animator`), as the clip stores them.
-    `sceneToGltf()` turns them into bone rotations.
+- `rotation` (quaternions), `euler`, `position` and `scale` (vectors): each curve has the
+  Transform's `path` and its `keyframes`.
+- `float`: each curve has a `path`, an `attribute` (the animated property), a `classId` (the class
+  of the component that holds it) and its `keyframes`.
+  - Humanoid curves are named after their muscle, on path `""` and class 95 (`Animator`).
   - Blend shape weights are `blendShape.<name>`.
-- `pptr`: object reference curves (a sprite swap), per key a time and a `PPtr`.
+- `pptr`: curves of object references, such as a sprite swap. Each key has a time and a `PPtr`,
+  Unity's pointer to an object.
 - `events`: the clip's `m_Events`.
 
-Each keyframe holds `time`, `value`, `inSlope` and `outSlope`, every number a float32 value
-computed as AssetStudio computes it.
+Each keyframe of the other curves holds `time`, `value`, `inSlope` and `outSlope`. Every number is a
+float32 value, computed as AssetStudio computes it.
 
 ### Mecanim clips
 
-A Mecanim clip stores its curves in `m_MuscleClip` in three forms: streamed keys, dense samples
-(one value per frame) and constants. They are bound to paths and properties by CRC-32 hashes.
-They are decoded as AssetStudio's `AnimationClipConverter` does:
+A Mecanim clip stores its curves in three forms, which are decoded as AssetStudio decodes them:
 
-- Streamed keys keep their out slopes. Their in slopes are computed from the key before (a
-  stepped segment gives `Infinity`). Float curves get no slopes, as in AssetStudio.
-- Dense samples become a key per frame, without slopes. Frame `i` is at `i / m_SampleRate`, as in
-  AssetStudio's `.anim`. The clip's `m_DenseClip.m_BeginTime` is not added: AssetStudio's FBX export
-  adds it, its `.anim` export does not, and which one Unity follows is not checked yet
-  (#412).
-- Constants become a key at time 0 and one at the clip's last frame, without slopes.
-- A path hash is named from:
-  - the loaded `Avatar`s' path tables;
-  - the hierarchy of each `Animator` that plays the clip;
-  - the hierarchy of each legacy `Animation` component that lists it.
+- **Streamed keys** keep their out slopes. Their in slopes are computed from the key before (a
+  stepped segment, which holds its value until the next key, gives `Infinity`). In float curves both
+  slopes are 0.
+- **Dense samples**, one value per frame, become a key per frame, with slopes of 0. Frame `i` is at
+  `i / m_SampleRate`. The clip's `m_DenseClip.m_BeginTime` is not added: AssetStudio's `.anim`
+  export does not add it, its FBX export does, and which one Unity follows is
+  [not checked yet](https://github.com/fatal10110/unity-asset-reader/issues/412).
+- **Constants** become a key at time 0 and one at the clip's last frame, with slopes of 0.
 
-  A UI hierarchy's `RectTransform`s count as `Transform`s, as in AssetStudio. Load the bundle that
-  holds them with the clip; a hash nothing names stays `path_<hash>`.
-- Blend shape and material property hashes are named from the renderer at the curve's path, and
-  stay numbers without it.
+The clip does not store names. It stores a CRC-32 hash of each path and property, and the names are
+looked up in the loaded files:
+
+- A path is named from the loaded `Avatar`s, and from the hierarchy of each `Animator` or legacy
+  `Animation` component that plays the clip. Load the bundle that holds them with the clip. A path
+  that nothing names is `path_<hash>`.
+- Blend shapes and material properties are named from the renderer at the curve's path. Without it
+  they stay numbers.
 - Engine properties AssetStudio does not name are `typetree_<hash>`, script fields
   `script_<hash>`.
 
-A legacy clip's curve arrays are merged after the decoded curves, as AssetStudio merges them.
+A legacy clip's curves are added after the decoded ones, as AssetStudio does.
 
 ## glTF scene export
 
-`sceneToGltf()` converts what AssetStudio's FBX export (`ModelConverter`) converts, into a
-validator-clean glTF 2.0 `.glb`.
+`sceneToGltf()` writes what AssetStudio's FBX export writes, as a binary glTF 2.0 file. The Khronos
+glTF validator finds no error in the files the tests export.
 
-Unity's space is left-handed and glTF's is right-handed. The conversion is the one AssetStudio and
-`meshToGltf` (unity-asset-reader-mesh) apply:
+### Nodes and meshes
+
+- **Nodes**: the root, everything below it, and its ancestors, each with its GameObject's local
+  position, rotation and scale. Inactive GameObjects are written too.
+- **Meshes**: the mesh of each SkinnedMeshRenderer and MeshRenderer from the root down, with
+  `POSITION`, `NORMAL` and `TEXCOORD_0`. The ancestors' meshes are left out, as in AssetStudio.
+  Materials, tangents, colours and other UV channels are not written, nor are the normals of a mesh
+  when one is not unit length.
+- **Skins**: the joints are the renderer's `m_Bones`, in order. The inverse bind matrices are the
+  mesh's bind poses, and `JOINTS_0` and `WEIGHTS_0` its bone weights.
+  - Weights that do not sum to 1, as glTF requires, are scaled. A vertex whose weights are all 0 is
+    on its first bone.
+  - A bone listed twice with equal bind poses is one joint, and a vertex weighted to both gets the
+    sum of the weights.
+  - A renderer without bones writes its mesh unskinned, if the mesh has no bind poses.
+- **Blend shapes**: a morph target per blend shape. A Unity blend shape can have several frames;
+  glTF has no in-between frames, so only the last one (full weight) is written. A weight of 1 is the
+  full shape.
+
+**Statically batched meshes.** Static batching is a Unity build option that combines the meshes of
+many objects into one, with the vertices already in place.
+
+- Each object gets only the submeshes its renderer draws. The vertices are written once and shared.
+- The mesh is on a node of its own with the object's name, below the static batch root's node, or at
+  the root of the glTF scene when there is no batch root. The object's own node keeps its transform
+  and has no mesh.
+- AssetStudio instead resets the position and rotation of the object and all its parents, which
+  moves their other children.
+- Not checked against Unity: that the vertices are relative to the batch root, or in world space
+  without one.
+
+### Animations
+
+Each clip becomes a glTF animation with `translation`, `rotation`, `scale` and blend shape `weights`
+channels.
+
+- Paths and blend shapes are named from the root's own hierarchy first, then as `clipCurves()` names
+  them. So the clips of an `AnimatorOverrideController` are written in full, although `clipCurves()`
+  may not find their names.
+- Channels are cubic splines (`CUBICSPLINE`) with the keys' slopes as tangents, which is how Unity
+  draws its curves too. Where the slopes are 0, see [Easing between keys](#easing-between-keys).
+- A stepped key (an infinite slope) holds its value and jumps just before the next key. A channel
+  with only stepped keys is `STEP`.
+- Unity's weighted tangents are written as plain ones: their weights are ignored.
+- Euler curves become rotations, converted as Unity's `Quaternion.Euler` does. They are exact at the
+  keys, and approximate between them.
+- A legacy clip's `m_CompressedRotationCurves` become `LINEAR` rotation channels from their times
+  and quaternions, as in AssetStudio's FBX export. Their packed slopes are not used. If a path also
+  has a plain rotation curve, that one is written.
+- Humanoid clips become rotations of the bones, when the root's Animator has a humanoid Avatar. They
+  replace any other curve on those bones. Without such an Avatar the muscle curves are skipped. See
+  [Humanoid clips](#humanoid-clips).
+
+Skipped, since glTF has no channel for them:
+
+- `m_IsActive`, and every other float or object reference curve;
+- curves whose path names no node;
+- some curves of a humanoid clip, listed under [Humanoid clips](#humanoid-clips).
+
+### Easing between keys
+
+Some exported animations slow down into every key and speed up out of it. This is a known
+limitation: AssetStudio's decoding gives these curves slopes of 0, and `sceneToGltf()` uses them as
+they are:
+
+- the blend shape weights, humanoid muscles and body rotation (`RootQ`) of a Mecanim clip;
+- any curve a Mecanim clip stores as dense samples, one key per frame.
+
+The values at the keys are not affected. How Unity itself moves between these keys has not been
+checked yet: see [issue 379](https://github.com/fatal10110/unity-asset-reader/issues/379).
+
+### Coordinate conversion
+
+Unity's space is left-handed and glTF's is right-handed. The scene is converted as AssetStudio and
+`meshToGltf()` of `unity-asset-reader-mesh` do it:
 
 - positions, translations and blend shape deltas get x negated;
 - rotations get y and z negated;
 - bind poses are mirrored on both sides;
-- triangles reverse winding.
-
-What the file holds:
-
-- **Nodes**: the root's ancestors and its hierarchy, each GameObject's local position, rotation
-  and scale. Inactive GameObjects are written too.
-- **Meshes**: each SkinnedMeshRenderer's mesh, and each MeshRenderer's MeshFilter mesh, from the
-  root down (the ancestors' renderers are left out, as AssetStudio does), with `POSITION`, `NORMAL`
-  and `TEXCOORD_0`. No materials, tangents, colours or other UV channels.
-- **Statically batched meshes**: static batching combines many objects' meshes into one, whose
-  vertices are placed already.
-  - Each object gets only the submeshes its renderer draws. The vertices are written once: the
-    objects' meshes use the same accessors, each with its own indices. The same goes for any
-    renderers of one mesh whose vertices, bone joints and weights included, are equal.
-  - They are on a node of their own with the object's name: a child of the static batch root's node,
-    or, without a batch root, another root node of the glTF scene. The object's own node keeps its
-    transform and has no mesh.
-  - This differs from AssetStudio, which resets the position and rotation of the object and of all
-    its parents, and so moves their other children.
-  - A batch root outside the exported hierarchy throws `UnsupportedError`.
-  - Not checked against Unity: that the vertices are relative to the batch root, or in world space
-    without one.
-- **Skins**: joints from the renderer's `m_Bones`, in order, inverse bind matrices from the mesh's
-  bind poses, `JOINTS_0` and `WEIGHTS_0` from its bone weights. A bone listed twice with equal bind
-  poses is one joint; a vertex weighted to both gets the sum of the weights. Weights whose sum the
-  validator would refuse are scaled to 1, and a vertex whose weights are all 0 is on its first bone;
-  all others are the mesh's own. A renderer without bones writes its mesh unskinned when the mesh has
-  no bind poses, and throws when it has some.
-- **Blend shapes**: a morph target per channel, from its last (full weight) frame; glTF has no
-  in-between frames. Weights are Unity's over that full weight, so 1 is the full shape.
-- **Animations**: `translation`, `rotation`, `scale` and blend shape `weights` channels.
-  - Their path and blend shape hashes are named from the root's own hierarchy first, then as
-    `clipCurves()` names them. So the clips of an `AnimatorOverrideController`, which `clipCurves()`
-    names only from the loaded `Avatar`s, are written in full.
-  - Each is a `CUBICSPLINE` sampler built from Unity's Hermite keys: samples at the union of the
-    components' key times, tangents Unity's slopes (exact at the keys, and between them the same
-    cubic Unity evaluates).
-  - A stepped key (an infinite slope) holds its value and jumps one float32 step before the next
-    key, or the channel is `STEP` when every key is stepped.
-  - Weighted tangents fall back to plain Hermite.
-  - Euler curves are converted as `Quaternion.Euler` does. Between keys glTF's spline only
-    approximates them. AssetStudio converts euler angles with the native FBX SDK, so that
-    conversion has no oracle.
-  - A legacy clip's `m_CompressedRotationCurves` are unpacked as AssetStudio's FBX export unpacks
-    them, into `LINEAR` rotation channels: only the key times and quaternions are read, not the
-    packed slopes. A path that also has a plain rotation curve keeps the plain one.
-- **Humanoid clips**: when the root's Animator has a humanoid Avatar, a clip's muscle curves and
-  `RootQ` become `rotation` channels on the human bones (see [Humanoid clips](#humanoid-clips)).
-  They replace any Transform curve on those bones. Without a humanoid Avatar the muscle curves are
-  skipped.
-
-Skipped, since glTF has no channel for them:
-
-- `m_IsActive` and every other float or object reference curve;
-- curves whose path names no node;
-- of a humanoid clip: the body position (`RootT`, see [Humanoid clips](#humanoid-clips)), the
-  motion curves (`MotionT`, `MotionQ`), the IK goals (`LeftFootT`, ...) and the translation
-  DoFs.
+- triangles reverse their winding (the order of their corners).
 
 ## Humanoid clips
 
 In short:
 
 - **What is converted**: the muscle curves of a humanoid clip, and its body rotation (`RootQ`),
-  become rotations of the human bones in the glTF file.
-- **How accurate**: on the three fixture rigs, in Unity 2019.4, 2020.3, 6000.3 and 6000.6, every
-  bone's rotation is within 8e-7 rad of Unity's, fingers included, the Hips' within 7.1e-5 rad
-  (the accepted tolerance is 1e-3 rad).
-- **What is not converted**: the body position (`RootT`), the motion curves, the IK goals and the
-  translation DoFs (see [glTF scene export](#gltf-scene-export)).
+  become rotations of the human bones in the glTF file, fingers included.
+- **How accurate**: for the same muscle values, every bone's rotation is within 8e-7 rad of Unity's,
+  the Hips' within 7.1e-5 rad. This was measured on three test rigs, in Unity 2019.4, 2020.3, 6000.3
+  and 6000.6.
+- **What is not converted**: the body position (`RootT`), the motion curves (`MotionT`, `MotionQ`),
+  the IK goals (`LeftFootT`, ...) and the translation DoFs. The Hips keep the position they have in
+  the skeleton, so movement of the whole body, such as a jump, is not in the file.
 
-The rest of this section explains how the conversion works and which fixture rigs check it.
+The rest of this section explains how the conversion works.
 
 ### Where the conversion comes from
 
-AssetStudio has no muscle-to-bone conversion and no permissively licensed one exists. So this one
-is derived from the Avatar's own data (`m_Avatar.m_Human`) and Unity's public documentation:
+AssetStudio does not convert muscles to bone rotations. This conversion is derived from the Avatar's
+own data (`m_Avatar.m_Human`) and Unity's public documentation:
 
 - [Muscle definitions](https://docs.unity3d.com/Manual/MuscleDefinitions.html)
 - [HumanPose](https://docs.unity3d.com/ScriptReference/HumanPose.html)
@@ -285,49 +305,27 @@ is derived from the Avatar's own data (`m_Avatar.m_Human`) and Unity's public do
 - [HumanLimit](https://docs.unity3d.com/ScriptReference/HumanLimit.html)
 - [HumanDescription](https://docs.unity3d.com/ScriptReference/HumanDescription.html)
 
-It is checked against the bone poses the Unity editor makes from the same muscles (recorded in
-the repository's `fixtures/humanoid-unity-goldens.json` and `fixtures/humanoid2-unity-goldens.json`).
-
 ### The steps
 
-1. Each muscle is an angle on one axis of one bone (`HumanTrait.MuscleFromBone`): 0 is the
-   limit's centre, a positive value scales the axis' `m_Limit.m_Max`, a negative one its `m_Min`.
-2. A bone's rotation in its human parent's space is `m_PreQ * swingTwist(m_Sgn * angles) *
-   conj(m_PostQ)`: the X angle twists the bone about its own axis, then Y and Z swing it about an
-   axis of the YZ plane, each entering as the tangent of its half angle.
-3. Twist split: an upper arm, forearm, upper leg and lower leg keep the Avatar's share
-   (`m_ArmTwist`, `m_ForeArmTwist`, `m_UpperLegTwist`, `m_LegTwist`) of their twist and pass the
-   rest to the child bone.
+1. Each muscle is an angle on one axis of one bone. A value of 0 is the centre of the joint's limit,
+   1 is its maximum (`m_Limit.m_Max`) and -1 its minimum (`m_Limit.m_Min`).
+2. A bone's rotation in its human parent's space is
+   `m_PreQ * swingTwist(m_Sgn * angles) * conj(m_PostQ)`. The X angle twists the bone about its own
+   axis. Then Y and Z swing it about an axis of the YZ plane, each entering as the tangent of its
+   half angle.
+3. Upper arms, forearms, upper legs and lower legs keep only a share of their twist and pass the
+   rest to the child bone. The Avatar sets the shares (`m_ArmTwist`, `m_ForeArmTwist`,
+   `m_UpperLegTwist`, `m_LegTwist`).
 4. The fingers turn the same way, without twist: a proximal bone by its `Spread` (Y) and
    `1 Stretched` (Z) muscles, the intermediate and distal ones by `2 Stretched` and `3 Stretched`
-   (Z). The hands' `m_HandBoneIndex` names the bones.
-5. An avatar without an UpperChest turns the Chest by the UpperChest muscles too, each over half
-   the Chest's own limit on that side: such an Avatar holds no limits for the UpperChest.
-6. The Hips turn so that the body has the clip's `RootQ`: the body frame's up runs from the middle
-   of the upper legs to the middle of the upper arms, its right from the left upper leg and arm to
-   the right ones (by it the T-pose body frame `m_RootX` is the identity).
+   (Z).
+5. If the Avatar has no UpperChest bone, the UpperChest muscles turn the Chest too, each over half
+   the Chest's own limit on that side.
+6. The Hips turn so that the body has the clip's `RootQ`. The body's up direction runs from the
+   middle of the upper legs to the middle of the upper arms, and its right from the left upper leg
+   and arm to the right ones.
 7. The clip is sampled at its `m_SampleRate` and at every key, and written as `LINEAR` rotation
-   channels (the conversion is not linear, so the curves' tangents do not carry over), each
-   sample in the hemisphere of the one before, then mirrored as every rotation is.
-
-### The body position
-
-The body position (`RootT`, the body's centre of mass) is not converted: the Hips keep their
-skeleton position. No centre of mass definition met the tolerance of 1e-4 × the human scale. The
-closest (the bones' joints, each half its length along the bone, weighted by `m_HumanBoneMass`)
-was off by 4.7e-3 × the human scale (about 5 mm on the first fixture rig).
-
-### The fixture rigs
-
-Three rigs, each built from code in our own Unity projects (`fixtures/BUILDING.md` sections 28
-and 31), cover the conversion's branches:
-
-- the first: a T-pose with unrotated bones, twist shares of 0.5 and Unity's default limits;
-- the second: a bind pose with rotated bones under a rotated, Blender-style `Armature`, a
-  non-human bone between the Spine and the Chest, an UpperChest, eyes, jaw and fingers, a
-  different twist share per pair (0.3, 0.7, 0.2, 0.6) and custom limits with off-centre centres;
-- the third: the first without an UpperChest, but with asymmetric Chest limits, posed by the
-  UpperChest muscles alone.
+   channels.
 
 ## Not included
 
@@ -335,15 +333,19 @@ and 31), cover the conversion's branches:
 - A humanoid clip's body position and root motion (see
   [Humanoid clips](#humanoid-clips)).
 - `m_CompressedRotationCurves` in `clipCurves()`: AssetStudio's `.anim` leaves them compressed too.
-  `sceneToGltf()` writes them, as AssetStudio's FBX export does.
+  `sceneToGltf()` writes them.
 
 ## How it is tested
 
 - `clipCurves()` is tested against the curves of AssetStudio's own `.anim` export, from clips
   built by Unity 2019.4, 2020.3 and 6000.3.
-- Humanoid clips are checked against the bone poses the Unity editor makes from the same muscles:
-  see [Humanoid clips](#humanoid-clips) for the editor versions and tolerances.
-- Euler curves in glTF have no oracle: AssetStudio converts them with the native FBX SDK.
+- Humanoid clips are checked against the bone poses the Unity editor makes from the same muscles.
+  The three rigs differ in bind pose, joint limits, twist shares, and in having an UpperChest and
+  fingers (see
+  [`fixtures/BUILDING.md`](https://github.com/fatal10110/unity-asset-reader/blob/main/fixtures/BUILDING.md),
+  sections 28 and 31).
+- Euler curves in glTF have nothing to be checked against: AssetStudio converts them with the native
+  FBX SDK.
 
 ## Requirements
 

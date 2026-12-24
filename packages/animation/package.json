@@ -1,6 +1,6 @@
 {
   "name": "unity-asset-reader-animation",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "AnimationClip curves and animated glTF scenes for unity-asset-reader: clips decoded as AssetStudio's .anim export holds them, and scenes with skins, blend shapes and clips (humanoid included) exported to glTF 2.0.",
   "license": "MIT",
   "main": "dist/index.cjs",
@@ -43,7 +43,7 @@
     "browser"
   ],
   "peerDependencies": {
-    "unity-asset-reader": "^2"
+    "unity-asset-reader": "^2.1.0"
   },
   "devDependencies": {
     "gltf-validator": "2.0.0-dev.3.10",

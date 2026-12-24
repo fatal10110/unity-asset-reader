@@ -1,6 +1,6 @@
 {
   "name": "unity-asset-reader-cli",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "Command line tool for Unity AssetBundles and asset files: list, inspect, dump and extract their assets.",
   "license": "MIT",
   "bin": {
@@ -28,14 +28,14 @@
     "nodejs"
   ],
   "dependencies": {
-    "unity-asset-reader": "^2.0.0",
-    "unity-asset-reader-animation": "^2.0.0",
-    "unity-asset-reader-audio": "^2.0.0",
-    "unity-asset-reader-mesh": "^2.0.0",
-    "unity-asset-reader-node": "^2.0.0",
-    "unity-asset-reader-shader": "^2.0.0",
-    "unity-asset-reader-spine": "^2.0.0",
-    "unity-asset-reader-texture": "^2.0.0"
+    "unity-asset-reader": "^2.1.0",
+    "unity-asset-reader-animation": "^2.0.1",
+    "unity-asset-reader-audio": "^2.0.1",
+    "unity-asset-reader-mesh": "^2.1.0",
+    "unity-asset-reader-node": "^2.1.0",
+    "unity-asset-reader-shader": "^2.1.0",
+    "unity-asset-reader-spine": "^2.1.0",
+    "unity-asset-reader-texture": "^2.1.0"
   },
   "devDependencies": {
     "gltf-validator": "2.0.0-dev.3.10"
