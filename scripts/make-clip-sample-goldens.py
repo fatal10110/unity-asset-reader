@@ -2,7 +2,7 @@
 """Record what Unity plays between a Mecanim clip's keys as goldens (#379).
 
 For the values of a Mecanim clip between its keys only, the oracle is the Unity
-editor (plan section 5, revision 2026-12-26a): AssetStudio's exports keep the
+editor (plan section 5, revision 2026-12-26b): AssetStudio's exports keep the
 keys, not the curve between them. In each editor this script opens a scratch
 project outside the repository, loads the COMMITTED typed bundles with
 `AssetBundle.LoadFromFile`, and samples each clip of CLIPS with

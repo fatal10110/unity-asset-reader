@@ -52,6 +52,8 @@ versioning policy below explains when they ship in a minor version.
 - **Documentation: the paths in `env.files` come from the file** (#529). A crafted one can hold
   `../` and lead outside the folder you write to. The JSDoc and the README now say so, with an
   example that writes the files safely.
+- **The error for a brotli-compressed file says what to do** (#332): read it with
+  `unity-asset-reader-node`, or decompress it first.
 
 ### 2.1.0 - 2026-12-24
 
@@ -699,6 +701,9 @@ First release. Peer: `unity-asset-reader@^1`; depends on `texture2ddecoder-wasm@
 - **`loadPath()` takes `unityVersion`** (#528), as `load()` does: the Unity version of files that do
   not record one, such as bundles built with `AssetBundleStripUnityVersion`. A version a file or its
   bundle records still wins.
+- **`loadPath()` and `readPath()` unwrap brotli** (#332), so a WebGL build's `.data.br` loads as it
+  is on disk. Unity's marker at the start of the file tells it, not the `.br` name.
+  `maxDecompressedBytes` and `onError` work as for gzip. `load()` and `open()` still refuse brotli.
 
 ### 2.1.0 - 2026-12-24
 
@@ -1128,7 +1133,8 @@ scene readers.
 
 ### 2.1.0 - Unreleased
 
-Needs `unity-asset-reader-node` 2.2.0 or later: an older one ignores `--unity-version`.
+Needs `unity-asset-reader-node` 2.2.0 or later: an older one ignores `--unity-version` and refuses
+brotli.
 
 - **`--unity-version <version>` for files that do not record theirs** (#528), such as bundles built
   with `AssetBundleStripUnityVersion`. Every command takes it. Without it, `extract` reports the
@@ -1137,6 +1143,7 @@ Needs `unity-asset-reader-node` 2.2.0 or later: an older one ignores `--unity-ve
 - **Control characters in the `error:` lines are escaped** (#517), as in the reports, so a name in a
   file cannot break the line or send a sequence to your terminal. The list of files `extract` wrote
   still has the paths as they are, for scripts to read.
+- **Brotli-compressed files are unwrapped** (#332), such as a WebGL build's `.data.br`.
 
 ### 2.0.0 - 2026-12-24
 
