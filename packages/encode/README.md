@@ -8,7 +8,7 @@ which decodes them. It runs in browsers and Node.js.
 
 The uncompressed formats are TypeScript. The ETC and BC (DXT) formats use
 [etcpak](https://github.com/wolfpld/etcpak), compiled to an 89 KB WASM file. The ASTC formats use
-[astc-encoder](https://github.com/ARM-software/astc-encoder), compiled to a second one of 182 KB,
+[astc-encoder](https://github.com/ARM-software/astc-encoder), compiled to a second one of 174 KB,
 which is loaded only for ASTC.
 
 **Not checked: that a Unity player loads the encoded bytes.** The tests read them back with

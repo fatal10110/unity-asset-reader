@@ -31,7 +31,8 @@ mkdir -p "$PACKAGE_ROOT/wasm"
 
 # The encoder sources only, none of the two applications: astcenc_*.cpp is the library that
 # astc-encoder's Source/cmake_core.cmake lists, astcenccli_*.cpp the tool. No -msimd128: this is the
-# scalar code of both, which runs wherever WASM does. No pthreads (plan D6).
+# scalar code of both, which runs wherever WASM does. No pthreads (plan D6). NDEBUG leaves out the
+# debug checks of astc-encoder.
 # patch-glue.mjs runs in the container, because the files the container wrote belong to its user.
 docker run --rm -v "$PACKAGE_ROOT:/project" -w /project "$EMSDK_IMAGE" bash -c '
     set -e
@@ -66,6 +67,7 @@ docker run --rm -v "$PACKAGE_ROOT:/project" -w /project "$EMSDK_IMAGE" bash -c '
         astcenc_bindings.cpp \
         -Iastc-encoder/Source \
         -std=c++14 \
+        -DNDEBUG \
         "${FLAGS[@]}" \
         -o wasm/astcenc.js
     node scripts/patch-glue.mjs wasm/astcenc.js

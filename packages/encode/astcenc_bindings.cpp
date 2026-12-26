@@ -34,10 +34,7 @@ EMSCRIPTEN_KEEPALIVE int astc_encode(astcenc_context* context, uint8_t* rgba, ui
     void* slice = rgba;
     astcenc_image image = {width, height, 1, ASTCENC_TYPE_U8, &slice};
     const astcenc_swizzle swizzle = {ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B, ASTCENC_SWZ_A};
-    const astcenc_error error =
-        astcenc_compress_image(context, &image, &swizzle, out, out_bytes, 0);
-    astcenc_compress_reset(context);  // Needed before the context takes another image.
-    return error;
+    return astcenc_compress_image(context, &image, &swizzle, out, out_bytes, 0);
 }
 
 EMSCRIPTEN_KEEPALIVE void astc_close(astcenc_context* context) {
