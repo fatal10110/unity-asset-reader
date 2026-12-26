@@ -12,8 +12,8 @@ versioning policy below explains when they ship in a minor version.
 - **Every package versions on its own.** `unity-asset-reader`, `unity-asset-reader-texture`,
   `unity-asset-reader-node`, `unity-asset-reader-mesh`, `unity-asset-reader-audio`,
   `unity-asset-reader-spine`, `unity-asset-reader-shader`, `unity-asset-reader-animation`,
-  `unity-asset-reader-write`, `unity-asset-reader-cli` and `texture2ddecoder-wasm` each have their
-  own version.
+  `unity-asset-reader-write`, `unity-asset-reader-encode`, `unity-asset-reader-cli` and
+  `texture2ddecoder-wasm` each have their own version.
   - A package is published only when its version changes.
   - Changing the `version` in a package's `package.json` on `main` is the release.
 - **Each package follows [semver](https://semver.org/).** For the reader packages, the public API
@@ -56,6 +56,8 @@ versioning policy below explains when they ship in a minor version.
 - **`ObjectInfo` has a new member, `byteStartPosition`** (#539): where the object table stores the
   object's `byteStart` and `byteSize`, for `unity-asset-reader-write`. `readSerializedFile()` sets it.
   Code that builds an `ObjectInfo` itself needs it too.
+- **`sourceFileOf(env, object)`** (#542), an internal export for `unity-asset-reader-write`: the file an
+  object is in, and where `load()` found it.
 - **The error for a brotli-compressed file says what to do** (#332): read it with
   `unity-asset-reader-node`, or decompress it first.
 
@@ -1004,6 +1006,14 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 
 ## unity-asset-reader-animation
 
+### 2.0.2 - Unreleased
+
+- **Exported animations no longer slow down at every key** (#379). `sceneToGltf()` gave the blend
+  shape weights and humanoid muscles of a Mecanim clip, and every curve stored as one value per
+  frame, slopes of 0. They now move between the keys as Unity plays them. The values at the keys do
+  not change, and neither does `clipCurves()`. Humanoid bones are still sampled at the clip's frame
+  rate, so they are approximate between two frames.
+
 ### 2.0.1 - 2026-12-24
 
 Fixes for `sceneToGltf()`, and typed errors for damaged clips. Needs `unity-asset-reader` 2.1.0 or
@@ -1132,11 +1142,33 @@ scene readers.
 
 Needs `unity-asset-reader` 2.2.0 or later.
 
+- **`edit(env)`** (#542) changes objects of what `load()` returned, and `save()` gives back every input
+  file that changed. `setTextAsset()` sets the text or bytes of a `TextAsset`, also without a type tree.
+  `setTexture2D()` sets the size, format, mip count and encoded data of a `Texture2D`. `setValue()` and
+  `setBytes()` replace any object.
 - **`writeSerializedFile(data, changes)`** (#539) writes a SerializedFile back with the bytes of some
   objects replaced. Everything else stays as it was: the other objects, the types, the path ids, the
   script types and the external files.
 - **`writeBundle(header, files)`** (#540) writes an uncompressed UnityFS bundle, formats 6 to 8, from
   the header and files that `readBundle()` returns. The output is larger than a compressed bundle.
+- **`writeTypeTree(nodes, value, file)`** (#541) turns what `readTypeTree()` returns back into the
+  object's bytes, so an object can be changed by field name. It covers `[SerializeReference]` data. A
+  value that does not fit its field throws an error with the field's path.
+
+## unity-asset-reader-encode
+
+### 1.0.0 - Unreleased
+
+- **`encodeTexture(image, format)`** (#543) encodes RGBA pixels as the image data of a Texture2D, which
+  `decodeTexture2D()` of `unity-asset-reader-texture` reads back:
+  - the uncompressed formats with 8 bits a channel or fewer: `RGBA32`, `ARGB32`, `BGRA32`, `RGB24`,
+    `BGR24`, `RG16`, `R8`, `Alpha8`, `RGB565`, `ARGB4444`, `RGBA4444` and `YUY2`;
+  - `ETC_RGB4`, `ETC2_RGB` and `ETC2_RGBA8`, with etcpak 2.1 compiled to WASM.
+- **`DXT1`, `DXT5` and `BC7`** (#544) in `encodeTexture()`, through the same WASM. `DXT1` drops alpha:
+  every pixel becomes opaque. BC7 is slower than the others, and has a third argument for that:
+  `{ quality: "fast" | "normal" | "best" }`.
+- **`initEncoder({ wasmPath })`** (#543) loads that WASM. Browsers need it before the first ETC or BC
+  picture.
 
 ## unity-asset-reader-cli
 

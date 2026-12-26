@@ -2,7 +2,7 @@
 // `arethetypeswrong` on the tarball, so `import` and `require()` consumers each get
 // declarations of their own module kind.
 //
-//   node scripts/check-types.mjs [decoder|core|texture|node|mesh|audio|spine|shader|animation|write|cli]...
+//   node scripts/check-types.mjs [decoder|core|texture|node|mesh|audio|spine|shader|animation|write|encode|cli]...
 //
 // With no arguments every package is checked. Needs a built `dist/`. Exits 1 when a
 // package has a problem, after checking them all.

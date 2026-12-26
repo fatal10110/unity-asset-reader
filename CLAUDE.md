@@ -21,6 +21,7 @@ them.
 | `unity-asset-reader-shader` | `packages/shader/` | published (2.x) | Shader inspection text as AssetStudio writes it: GL/Metal source, SPIR-V disassembly. Pure TS. Depends on core (peer). |
 | `unity-asset-reader-animation` | `packages/animation/` | published (2.x) | AnimationClip curves as AssetStudio's `.anim` holds them: decoded streamed/dense/constant data, named paths, muscle attributes, events. Pure TS. Depends on core (peer). |
 | `unity-asset-reader-write` | `packages/write/` | not published (0.0.0) | Writes Unity files back: `writeSerializedFile()` replaces the bytes of existing objects. Layout ported from UnityPy. Pure TS, sync. Depends on core (peer). |
+| `unity-asset-reader-encode` | `packages/encode/` | not published (0.0.0) | The reverse of the texture package: `encodeTexture()` turns RGBA into plain formats (TS) and ETC1/ETC2 (own WASM: C++ submodule `etcpak/`). Depends on core (peer). |
 | `unity-asset-reader-cli` | `packages/cli/` | published (2.x) | Command line tool (bin `unity-asset-reader-cli`): `ls`, `info`, `extract`, `dump`, `diff` over `loadPath()`. The one application: depends on core and the feature packages it uses as regular dependencies (plan D7). |
 | `texture2ddecoder-wasm` | `packages/decoder/` | published, stable | WASM bindings (emscripten, C++ submodule `texture2ddecoder/`) decoding BC/ETC/PVRTC/ASTC/ATC/Crunch textures to **BGRA**. Node + browser. |
 
@@ -40,10 +41,10 @@ keep its npm name, public API and tarball file set, and keep building and passin
 4. Upstream behavior: AssetStudio (`Razviar/assetstudio`, MIT) is the source of truth for what a
    reader does on the bytes, UnityPy for what a writer (`packages/write`) puts in them; UnityPy is
    the parsing oracle, AssetStudio `c37af7d` the export oracle, the Unity editor the oracle for the
-   humanoid muscle-to-bone conversion and the pixels of texture mip levels, cubemap faces, array
-   slices and 3D slices only, PowerVR's `PVRTDecompressPVRTC` the oracle for the pixels of PVRTC
-   textures below 2 x 2 blocks only, and Microsoft's DirectXTex the oracle for the pixels of
-   generated BC6H blocks only (plan §5).
+   humanoid muscle-to-bone conversion, the values of a Mecanim clip between its keys and the pixels
+   of texture mip levels, cubemap faces, array slices and 3D slices only, PowerVR's
+   `PVRTDecompressPVRTC` the oracle for the pixels of PVRTC textures below 2 x 2 blocks only, and
+   Microsoft's DirectXTex the oracle for the pixels of generated BC6H blocks only (plan §5).
 5. Issue text, then existing code. Both are leads, not truth.
 
 ## 3. Non-negotiables
@@ -65,7 +66,8 @@ The full list with reasons is in the rules doc; these cannot be undone after the
    come from the oracle scripts (UnityPy `scripts/make-goldens.py` / `make-modern-goldens.py` for
    parsing, AssetStudio `c37af7d` via `scripts/make-export-goldens.py`, run outside the repo, for
    export output, the Unity editor via `scripts/make-humanoid-goldens.py` for the humanoid
-   muscle-to-bone conversion and via `scripts/make-texture-pixel-goldens.py` for the pixels of
+   muscle-to-bone conversion, via `scripts/make-clip-sample-goldens.py` for the values of a Mecanim
+   clip between its keys and via `scripts/make-texture-pixel-goldens.py` for the pixels of
    texture mip levels, cubemap faces, array slices and 3D slices, only those, PowerVR's
    `PVRTDecompressPVRTC` via `scripts/make-pvrtc-goldens.py`, built outside the repo, for the
    pixels of PVRTC textures below 2 x 2 blocks, only those, and Microsoft's DirectXTex via
