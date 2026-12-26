@@ -56,6 +56,8 @@ versioning policy below explains when they ship in a minor version.
 - **`ObjectInfo` has a new member, `byteStartPosition`** (#539): where the object table stores the
   object's `byteStart` and `byteSize`, for `unity-asset-reader-write`. `readSerializedFile()` sets it.
   Code that builds an `ObjectInfo` itself needs it too.
+- **`sourceFileOf(env, object)`** (#542), an internal export for `unity-asset-reader-write`: the file an
+  object is in, and where `load()` found it.
 - **The error for a brotli-compressed file says what to do** (#332): read it with
   `unity-asset-reader-node`, or decompress it first.
 
@@ -1132,6 +1134,10 @@ scene readers.
 
 Needs `unity-asset-reader` 2.2.0 or later.
 
+- **`edit(env)`** (#542) changes objects of what `load()` returned, and `save()` gives back every input
+  file that changed. `setTextAsset()` sets the text or bytes of a `TextAsset`, also without a type tree.
+  `setTexture2D()` sets the size, format, mip count and encoded data of a `Texture2D`. `setValue()` and
+  `setBytes()` replace any object.
 - **`writeSerializedFile(data, changes)`** (#539) writes a SerializedFile back with the bytes of some
   objects replaced. Everything else stays as it was: the other objects, the types, the path ids, the
   script types and the external files.

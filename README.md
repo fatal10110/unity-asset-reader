@@ -127,7 +127,7 @@ Parsing is synchronous, so a big bundle blocks the page while it loads. Run it i
 | Export Spine skeletons (2D animation) with their atlases and page textures | Add `unity-asset-reader-spine` |
 | Write shaders as readable text | Add `unity-asset-reader-shader` |
 | Read animation curves, or export an animated scene as glTF | Add `unity-asset-reader-animation` |
-| Write changed objects back into a SerializedFile, or files into an uncompressed bundle | Add `unity-asset-reader-write` (not on npm yet) |
+| Change assets, such as texts and textures, and save the files | Add `unity-asset-reader-write` (not on npm yet) |
 | Encode pictures as texture data | Add `unity-asset-reader-encode` (not on npm yet) |
 | List, inspect, extract or compare bundles without writing code | `npx unity-asset-reader-cli` |
 | Decode raw texture blocks without reading Unity files | `texture2ddecoder-wasm` |
@@ -170,9 +170,11 @@ What each package does, and what it leaves out:
   meshes, blend shapes and clips as `.glb`; humanoid clips become bone rotations.
   It does not write `.anim` files, or export root motion and the body position of humanoid clips.
 - **[Writing](packages/write/README.md)** (`unity-asset-reader-write`, not on npm yet):
-  `writeTypeTree()` turns the values `readTypeTree()` returned back into an object's bytes,
-  `writeSerializedFile()` writes a SerializedFile back with the bytes of some objects replaced, and
-  `writeBundle()` puts files into an uncompressed UnityFS bundle.
+  `edit()` changes assets of loaded files, such as the text of a `TextAsset` or the image of a
+  `Texture2D`, and returns the changed files. Below it, `writeTypeTree()` turns the values
+  `readTypeTree()` returned back into an object's bytes, `writeSerializedFile()` writes a
+  SerializedFile back with the bytes of some objects replaced, and `writeBundle()` puts files into an
+  uncompressed UnityFS bundle.
   It does not compress bundles, or add and remove objects.
 - **[Texture encoding](packages/encode/README.md)** (`unity-asset-reader-encode`, not on npm yet):
   `encodeTexture()` turns RGBA pixels into the data of a texture, in ETC1, ETC2 or an uncompressed

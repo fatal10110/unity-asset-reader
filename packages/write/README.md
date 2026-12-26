@@ -4,6 +4,11 @@ Change objects in a Unity file and write the file back. It is an add-on for
 [`unity-asset-reader`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md),
 written in TypeScript. It runs synchronously, in browsers and Node.js, with no WASM.
 
+- `edit()` changes assets of what `load()` returned, such as the text of a `TextAsset` or the image of a
+  `Texture2D`, and gives you back the files that changed.
+
+The other functions are the steps it is made of, for when you work with the files yourself:
+
 - `writeSerializedFile()` takes a SerializedFile, the file inside a bundle that holds the assets, and
   new bytes for some of its objects. It returns a new file with those bytes in place. Everything else
   stays as it was: the other objects, the types, the path ids, the script types and the external
@@ -26,7 +31,76 @@ package needs version `^2.2.0` of it.
 
 ## Usage
 
-Replace the text of a `TextAsset` in a loose SerializedFile (`.assets`, `level0`, ...):
+Load your files, change assets, and save. This replaces the text of a `TextAsset`:
+
+```js
+import { readFileSync, writeFileSync } from "node:fs";
+import { load } from "unity-asset-reader";
+import { edit } from "unity-asset-reader-write";
+
+const env = load({ name: "game.bundle", data: new Uint8Array(readFileSync("game.bundle")) });
+const edits = edit(env);
+
+const config = [...env.assets("TextAsset")].find((asset) => asset.name === "config");
+edits.setTextAsset(config.reader, '{"lives": 99}'); // or a Uint8Array
+
+const [saved] = edits.save(); // one input, so one file: { name: "game.bundle", data }
+writeFileSync("game-changed.bundle", saved.data);
+```
+
+- **`save()` returns only the files that changed**, in the order you loaded them, and an empty list
+  when nothing did. Each has the `name` you passed to `load()`. A bundle comes back as a bundle, a
+  loose SerializedFile (`.assets`, `level0`, ...) as one.
+- **Bundles come back uncompressed**, so they are larger. A file that `open()` or `loadPath()`
+  unwrapped from gzip or brotli comes back without that layer, under the same name.
+- **`env` is not changed.** To read your changes, `load()` the saved files.
+- **Each edit replaces the whole object**, starting from the object as it was loaded. When you edit
+  one object twice, the last edit wins.
+
+### Replace a texture
+
+```js
+import { TextureFormat } from "unity-asset-reader";
+
+const icon = [...env.assets("Texture2D")].find((asset) => asset.name === "icon");
+edits.setTexture2D(icon.reader, {
+  width: 256,
+  height: 256,
+  format: TextureFormat.RGBA32,
+  mipCount: 1,
+  data: pixels, // a Uint8Array of 256 * 256 * 4 bytes, bottom row first
+});
+```
+
+- **`data` must already be encoded in `format`**, with every mip level in a row, largest first. This
+  package does not encode, and does not check that `data` fits the other fields.
+  [`unity-asset-reader-encode`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/encode/README.md)
+  encodes pictures.
+- **The data goes into the texture object**, also when it was in a `.resS` file before. That file stays
+  in the bundle as it was, because other objects may use it.
+- **The other fields stay as they were**, such as the filter mode and the wrap modes.
+- **The file needs type trees.** Bundles have them by default, and most player builds do not. Without
+  them `setTexture2D()` throws an `UnsupportedError`. `setTextAsset()` works without them.
+
+### Change any other object
+
+With a type tree, read the object's fields, change them, and pass all of them to `setValue()`:
+
+```js
+for (const asset of env.assets()) {
+  if (asset.typeName !== "Material") continue;
+  const value = asset.reader.readTypeTree();
+  value.m_CustomRenderQueue = 3000;
+  edits.setValue(asset.reader, value);
+}
+```
+
+`setBytes(asset.reader, bytes)` takes the object's new bytes as they are, and needs no type tree.
+
+### Write one SerializedFile
+
+`edit()` is the shorter way for all of the following. This replaces the text of a `TextAsset` in a
+loose SerializedFile with `writeSerializedFile()`:
 
 ```js
 import { readFileSync, writeFileSync } from "node:fs";
@@ -138,6 +212,10 @@ a bundle with several SerializedFiles needs a `Map` for each.
 
 | Export | What |
 |---|---|
+| `edit(env)` | The `Edits` of an `env` that `load()`, `open()` or `loadPath()` returned. |
+| `Edits` | `setTextAsset(object, content)`, `setTexture2D(object, image)`, `setValue(object, value)` and `setBytes(object, bytes)` change one object: one of `env.objects`, or the `reader` of an asset. `save()` returns the changed files. |
+| `TextureImage` | What `setTexture2D()` takes: `{ width, height, format, mipCount, data }`. |
+| `SavedFile` | What `save()` returns for each file: `{ name, data }`. |
 | `writeSerializedFile(data, changes)` | The SerializedFile `data` with the objects in `changes`, a `Map` from path id to new bytes, replaced. Returns a new `Uint8Array`. |
 | `writeTypeTree(nodes, value, file)` | The bytes of an object, from the type tree `nodes` it was read with, its `value` as `readTypeTree()` returns it, and the `bigEndian` and `refTypes` of its file. Returns a new `Uint8Array`. |
 | `writeBundle(header, files)` | An uncompressed UnityFS bundle with `files`, for the format version and Unity versions in `header`. Returns a new `Uint8Array`. |
@@ -160,13 +238,32 @@ Two details matter only for unusual SerializedFiles:
 
 ## Not supported
 
-- Adding or removing objects.
+- Adding or removing objects, and adding, removing or renaming files.
+- Encoding pictures: `setTexture2D()` takes data that is already encoded.
+- `setTexture2D()` and `setValue()` in a file without type trees.
 - Turning values back into bytes for an object without a type tree: you supply the bytes.
 - Compressing bundles.
-- Writing `UnityWeb`, `UnityRaw` and `UnityWebData` files.
+- Writing `UnityWeb`, `UnityRaw` and `UnityWebData` files, or changing anything inside one.
 - SerializedFile formats 2 to 8 (before Unity 3.5), which throw `UnsupportedError`.
 
 ## Errors
+
+The methods of `edit(env)` that change an object:
+
+- `UnsupportedError`:
+  - an object in a `UnityWeb`, `UnityRaw` or `UnityWebData` file, or in a bundle inside one;
+  - `setTexture2D()` or `setValue()` for an object without a type tree.
+- `TypeError`: `setTextAsset()` or `setTexture2D()` for an object of another class.
+- `RangeError`:
+  - text with a lone surrogate;
+  - a `TextAsset` of 2 GiB or more;
+  - a negative or fractional `width` or `height`, or a `mipCount` below 1.
+- `Error`: an object that is not from this `env`.
+- What reading the object throws, and for `setValue()` and `setTexture2D()` what `writeTypeTree()`
+  throws.
+
+`save()` throws what `writeSerializedFile()` and `writeBundle()` throw, with the names of the files in
+front of the message.
 
 `writeSerializedFile()`:
 
@@ -216,7 +313,11 @@ Two details matter only for unusual SerializedFiles:
 - Every UnityFS bundle of this repository, formats 6 to 8: written and read back, the paths, flags
   and bytes are the same. For the bundles the Unity editor built uncompressed, the data section
   equals the editor's byte for byte.
-- UnityPy read outputs once, outside this repository's tests: changed SerializedFiles, with the same
+- `edit()`, on uncompressed, LZ4 and LZMA bundles of Unity 2019.4 and 6000.3: a changed `TextAsset` and
+  a changed `Texture2D` are read back with the new content, and every other object and file has the
+  bytes it had. The fixtures have no texture from before Unity 5.2, so that layout is hand-built.
+- UnityPy read outputs once, outside this repository's tests: bundles saved with a changed `TextAsset`
+  or `Texture2D`, with the new content and the other objects unchanged; changed SerializedFiles, with the same
   objects; objects written from changed values, with the same values; and every written bundle, with
   the same files.
 
@@ -228,7 +329,8 @@ both `import` and `require`. Browsers and Web Workers: ES2020.
 ## Acknowledgements
 
 - [UnityPy](https://github.com/K0lb3/UnityPy) (MIT, © K0lb3): the layout of the header and the
-  object table, of UnityFS bundles, and of objects with a type tree, is ported from it.
+  object table, of UnityFS bundles, and of objects with a type tree, is ported from it, and so is which
+  fields of a `Texture2D` change together.
 
 The full list is in the [repository README](https://github.com/fatal10110/unity-asset-reader/blob/main/README.md#acknowledgements).
 
