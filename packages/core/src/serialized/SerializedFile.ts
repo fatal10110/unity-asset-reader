@@ -10,7 +10,7 @@ import { BinaryReader, toSize } from "../io/BinaryReader.js";
 import { BuildTarget, toBuildTarget } from "./BuildTarget.js";
 import { SerializedFileFormatVersion as V } from "./FormatVersion.js";
 import { readCount, readSerializedType, type SerializedType } from "./TypeTree.js";
-import { limitUnpaidValues } from "./TypeTreeReader.js";
+import { limitFileValues } from "./TypeTreeReader.js";
 
 /** Size of an external's GUID. */
 const GUID_SIZE = 16;
@@ -284,7 +284,7 @@ export function readSerializedFile(data: Uint8Array): SerializedFile {
     }
   }
 
-  limitUnpaidValues(refTypes, data.length);
+  limitFileValues(refTypes, data.length);
 
   const userInformation = format >= V.Unknown_5 ? reader.readStringToNull() : "";
 

@@ -52,8 +52,15 @@ const FIXTURE = readSerializedFile(
   load(loadFixture("editor/2019.4.41f2/uncompressed/main")).files[0]!.data,
 );
 
-/** An object of a 2019.4 file (format 21) holding `bytes`, with the type tree `rows`. */
-function objectOver(rows: Row[], bytes: Uint8Array, refTypes = FIXTURE.refTypes): ObjectReader {
+/**
+ * An object of a 2019.4 file (format 21) holding `bytes`, with the type tree `rows`. The copy of
+ * `refTypes` keeps out the limits of the fixture's file, which `bytes` may be larger than.
+ */
+function objectOver(
+  rows: Row[],
+  bytes: Uint8Array,
+  refTypes = [...FIXTURE.refTypes],
+): ObjectReader {
   const info = FIXTURE.objects[0]!;
   const serializedType = { ...info.serializedType!, nodes: tree(rows) };
   return new ObjectReader(

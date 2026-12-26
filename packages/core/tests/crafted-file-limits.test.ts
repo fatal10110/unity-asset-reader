@@ -1,7 +1,9 @@
 // Small files whose entries share bytes do not grow past their size (#486).
 // Hand-built negative inputs, so no goldens.
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { readBundle } from "../src/bundle/BundleFile.js";
 import { readWebFile } from "../src/bundle/WebFile.js";
@@ -397,4 +399,64 @@ test("values that the bytes of an object pay for do not count towards the limit 
   for (const asset of load({ name: "level0", data }).assets()) {
     assert.equal(Object.keys(asset.data as object).length, 1_000);
   }
+});
+
+const OVER_FILE_TOTAL =
+  /^level0: .*the objects of a \d+-byte file hold more than \d+ values, at object \d+, "f/;
+
+/** Reads the file on stdin, holding the data of every asset; prints how many it could read. */
+const READ_ALL = `
+import { readFileSync } from "node:fs";
+import { load } from ${JSON.stringify(new URL("../src/env.ts", import.meta.url).href)};
+const env = load({ name: "level0", data: new Uint8Array(readFileSync(0)) });
+let read = 0;
+const errors = [];
+for (const asset of env.assets()) {
+  try {
+    asset.data;
+    read++;
+  } catch (error) {
+    errors.push(error);
+  }
+}
+const names = [...new Set(errors.map((error) => error.name))];
+console.log(JSON.stringify({ read, refused: errors.length, names, message: errors[0]?.message }));
+`;
+
+test("980 objects on the same 3,000 bytes are corrupt, read with a heap of 1 GB (#519)", () => {
+  // Each holds 12,000 values, 4 per byte of its own: 11.8 million, which ended the process.
+  const data = emptyObjects(12_000, 980, 3_000);
+  assert.equal(data.length, 369_389);
+  const child = spawnSync(
+    process.execPath,
+    ["--max-old-space-size=1024", "--import=tsx", "--input-type=module", "--eval", READ_ALL],
+    // The working directory is where `tsx` is looked up.
+    { input: data, encoding: "utf8", cwd: fileURLToPath(new URL(".", import.meta.url)) },
+  );
+  assert.equal(child.status, 0, child.stderr);
+  const { read, refused, names, message } = JSON.parse(child.stdout);
+  assert.equal(read, Math.floor((data.length * 8) / 12_000));
+  assert.equal(refused, 980 - read);
+  assert.deepEqual(names, ["CorruptError"]);
+  assert.match(message, OVER_FILE_TOTAL);
+});
+
+test("an object whose bytes are shared counts once, however often it is read", () => {
+  const data = emptyObjects(1_000, 400, 250);
+  const assets = [...load({ name: "level0", data }).assets()];
+  const readable = Math.floor((data.length * 8) / 1_000);
+  assert.ok(readable < assets.length);
+  for (let i = 0; i < 2 * readable; i++) {
+    assert.equal(Object.keys(assets[0]!.data as object).length, 1_000);
+    assets[0]!.release();
+  }
+  for (const asset of assets.slice(0, readable)) assert.ok(asset.data);
+  assert.throws(
+    () => assets[readable]!.data,
+    (e: unknown) => e instanceof CorruptError && OVER_FILE_TOTAL.test(e.message),
+  );
+  // What was read stays readable, and another load of the file starts anew.
+  assets[1]!.release();
+  assert.ok(assets[1]!.data);
+  assert.ok([...load({ name: "level0", data }).assets()][readable]!.data);
 });

@@ -46,32 +46,49 @@ const SPARE_VALUES = 1024;
  */
 const UNPAID_VALUES_PER_FILE_BYTE = 4;
 
-/** The values the objects of one file hold beyond what their bytes pay for. */
-interface UnpaidValues {
+/**
+ * How many values the objects of one file may hold together, per byte of the
+ * file (#519). Upstream has no limit.
+ *
+ * Objects may share bytes, up to 8 times the file, and shared bytes pay for
+ * values again in every object. The sum of the two limits above, so objects
+ * that share no bytes never reach it before those refuse them. The most the
+ * objects of any fixture file hold is 0.17 per byte.
+ */
+const VALUES_PER_FILE_BYTE = VALUES_PER_BYTE + UNPAID_VALUES_PER_FILE_BYTE;
+
+/** The values the objects of one file hold together, and how many more they may. */
+interface FileValues {
   /** Size of the file in bytes. */
   fileSize: number;
   /** How many more its objects may hold. */
   left: number;
+  /** How many more they may hold beyond what their own bytes pay for. */
+  unpaidLeft: number;
   /**
    * How many each object read so far holds, by path id, which `load()` refuses
-   * twice in a file; objects without any are not in it.
+   * twice in a file.
    */
   held: Map<bigint, number>;
 }
 
 /**
- * The {@link UnpaidValues} of each file, by its `SerializedFile.refTypes`: the
+ * The {@link FileValues} of each file, by its `SerializedFile.refTypes`: the
  * one object that every reader of a file has and no other file shares.
  */
-const unpaidValues = new WeakMap<SerializedType[], UnpaidValues>();
+const fileValues = new WeakMap<SerializedType[], FileValues>();
 
 /**
  * Limit what the objects of a file hold together to what `fileSize` allows.
  * Internal: `readSerializedFile` calls it with the `refTypes` it returns.
  */
-export function limitUnpaidValues(refTypes: SerializedType[], fileSize: number): void {
-  const left = fileSize * UNPAID_VALUES_PER_FILE_BYTE;
-  unpaidValues.set(refTypes, { fileSize, left, held: new Map() });
+export function limitFileValues(refTypes: SerializedType[], fileSize: number): void {
+  fileValues.set(refTypes, {
+    fileSize,
+    left: fileSize * VALUES_PER_FILE_BYTE,
+    unpaidLeft: fileSize * UNPAID_VALUES_PER_FILE_BYTE,
+    held: new Map(),
+  });
 }
 
 /**
@@ -118,8 +135,11 @@ interface Walk {
   depth: number;
   /** How many more values may be read before the data is refused, see {@link spend}. */
   valuesLeft: number;
-  /** Set when what its file may still hold, not the object's own size, is what limits the walk. */
-  file: UnpaidValues | undefined;
+  /**
+   * The limit of its file, as {@link spend} reports it: set when what the file may
+   * still hold, not the object's own size, is what limits the walk.
+   */
+  fileLimit: string | undefined;
 }
 
 /** A walk over `reader` from its start, with the limits its size and tree allow. */
@@ -130,7 +150,7 @@ function startWalk(reader: ObjectReader, nodes: TypeTreeNode[], script?: string)
     script,
     depth: 0,
     valuesLeft: reader.byteSize * VALUES_PER_BYTE + nodes.length + SPARE_VALUES,
-    file: undefined,
+    fileLimit: undefined,
   };
 }
 
@@ -143,22 +163,33 @@ function startWalk(reader: ObjectReader, nodes: TypeTreeNode[], script?: string)
  */
 function limitByFile(walk: Walk): () => void {
   const { reader } = walk;
-  const file = unpaidValues.get(reader.refTypes);
+  const file = fileValues.get(reader.refTypes);
   // A `SerializedFile` built by hand has no entry.
   if (file === undefined) return () => {};
+  const { fileSize } = file;
   const paid = reader.byteSize * VALUES_PER_BYTE;
   const held = file.held.get(reader.pathId) ?? 0;
-  const allowed = paid + held + file.left;
+  const unpaidAllowed = Math.max(paid, held) + file.unpaidLeft;
+  if (unpaidAllowed < walk.valuesLeft) {
+    walk.valuesLeft = unpaidAllowed;
+    walk.fileLimit =
+      `the objects of a ${fileSize}-byte file hold more than ` +
+      `${fileSize * UNPAID_VALUES_PER_FILE_BYTE} values beyond what their own bytes allow`;
+  }
+  const allowed = held + file.left;
   if (allowed < walk.valuesLeft) {
     walk.valuesLeft = allowed;
-    walk.file = file;
+    walk.fileLimit =
+      `the objects of a ${fileSize}-byte file hold more than ` +
+      `${fileSize * VALUES_PER_FILE_BYTE} values`;
   }
   const start = walk.valuesLeft;
   return () => {
-    const unpaid = start - walk.valuesLeft - paid;
-    if (unpaid <= held) return;
-    file.left -= unpaid - held;
-    file.held.set(reader.pathId, unpaid);
+    const values = start - walk.valuesLeft;
+    if (values <= held) return;
+    file.left -= values - held;
+    file.unpaidLeft -= Math.max(values, paid) - Math.max(held, paid);
+    file.held.set(reader.pathId, values);
   };
 }
 
@@ -170,12 +201,10 @@ function limitByFile(walk: Walk): () => void {
  */
 function spend(walk: Walk, node: TypeTreeNode): void {
   if (walk.valuesLeft-- > 0) return;
-  const { reader, file } = walk;
-  if (file !== undefined) {
+  const { reader, fileLimit } = walk;
+  if (fileLimit !== undefined) {
     throw new CorruptError(
-      `the objects of a ${file.fileSize}-byte file hold more than ` +
-        `${file.fileSize * UNPAID_VALUES_PER_FILE_BYTE} values beyond what their own bytes allow, ` +
-        `at object ${reader.pathId}, "${node.name}", offset ${reader.position}`,
+      `${fileLimit}, at object ${reader.pathId}, "${node.name}", offset ${reader.position}`,
     );
   }
   throw new CorruptError(
@@ -262,7 +291,8 @@ export function typeTreeOf(
  *   object holds far more values than its size allows (4 per byte, plus one per
  *   type tree node, plus 1024), or when the objects of its file read so far
  *   hold more than 4 values per byte of the file on top of the 4 per byte of
- *   their own. For a supplied tree, the message names its script
+ *   their own, or more than 8 per byte of the file in all. For a supplied
+ *   tree, the message names its script
  */
 export function readTypeTree(reader: ObjectReader): TypeTreeObject {
   const found = typeTreeOf(reader);

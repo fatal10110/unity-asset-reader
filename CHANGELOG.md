@@ -43,6 +43,13 @@ versioning policy below explains when they ship in a minor version.
 
 ## unity-asset-reader
 
+### 2.2.0 - Unreleased
+
+- **Crafted files whose objects share bytes no longer fill the memory** (#519). `asset.data`,
+  `readTypeTree()` and `obj.readTypeTree()` throw a `CorruptError` for an object that would bring
+  the values the objects of its file hold, read by their type trees, to more than 8 per byte of the
+  file. Objects that share no bytes cannot reach that; Unity does not write objects that do.
+
 ### 2.1.0 - 2026-12-24
 
 Load only the files that can be read, limit what an untrusted file may unpack to, cancel a download,
