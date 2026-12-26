@@ -152,7 +152,8 @@ export interface LoadOptions {
    * string buffer, and objects that share bytes and together take more than 8
    * times their file. `asset.data` throws one for an object that would bring
    * the values its file's objects hold beyond 4 per byte of their own to more
-   * than 4 per byte of the file (#510).
+   * than 4 per byte of the file (#510), or all they hold to more than 8 per
+   * byte of the file (#519).
    *
    * A higher limit lets nested containers add up to more; one bundle still
    * unpacks to at most 2147483647 bytes.
