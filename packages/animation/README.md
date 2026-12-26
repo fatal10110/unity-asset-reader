@@ -178,10 +178,10 @@ A Mecanim clip stores its curves in three forms, which are decoded as AssetStudi
   slopes are 0. `sceneToGltf()` uses the slopes Unity plays instead, see
   [Easing between keys](#easing-between-keys).
 - **Dense samples**, one value per frame, become a key per frame, with slopes of 0. Frame `i` is at
-  `i / m_SampleRate`. The clip's `m_DenseClip.m_BeginTime` is not added: AssetStudio's `.anim`
-  export does not add it, its FBX export does, and which one Unity follows is
-  [not checked yet](https://github.com/fatal10110/unity-asset-reader/issues/412).
-- **Constants** become a key at time 0 and one at the clip's last frame, with slopes of 0.
+  `m_DenseClip.m_BeginTime + i / m_SampleRate`, where Unity plays it. AssetStudio's `.anim` export
+  leaves `m_BeginTime` out, so its times differ for a clip whose first key is not at 0.
+- **Constants** become a key at time 0 and one at the clip's last frame, with slopes of 0. A clip
+  that ends before 0 gets the last one only.
 
 The clip does not store names. It stores a CRC-32 hash of each path and property, and the names are
 looked up in the loaded files:
@@ -244,6 +244,9 @@ channels.
   draws its curves too. See [Easing between keys](#easing-between-keys).
 - A stepped key (an infinite slope) holds its value and jumps just before the next key. A channel
   with only stepped keys is `STEP`.
+- glTF has no times below 0. A clip whose start time (`m_StartTime`) is below 0 is moved to start at
+  0, as an `Animator` plays it. What a clip has before its start is left out. Legacy clips are not
+  moved, since an `Animator` does not play them.
 - Unity's weighted tangents are written as plain ones: their weights are ignored.
 - Euler curves become rotations, converted as Unity's `Quaternion.Euler` does. They are exact at the
   keys, and approximate between them.

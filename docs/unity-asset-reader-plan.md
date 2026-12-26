@@ -1237,6 +1237,21 @@ samples, which made `sceneToGltf()` ease in and out at every one of them.
 - 6000.3.26f1 is the only editor recorded.
 - §5 and R12 name it.
 
+**Revision 2026-12-26c** (#412): the dense frames of a Mecanim clip are at
+`m_DenseClip.m_BeginTime + i / m_SampleRate`, in `clipCurves()` too. This is a deviation from
+AssetStudio's `.anim` export, which leaves `m_BeginTime` out; its FBX export adds it.
+
+- The Unity editor (6000.3.26f1) plays them there, for clips keyed from 0.5 s and from -0.5 s. It
+  is the oracle of 2026-12-26b.
+- The AssetStudio goldens of those two clips stay as they are; the test compares them after taking
+  `m_BeginTime` off.
+- `sceneToGltf()` starts a clip where an `Animator` does, at `m_StartTime` when that is below 0, and
+  leaves out what is before: glTF has no times below 0. A legacy clip is not moved.
+- A clip that ends before 0 gets one key per constant curve, at its last frame, in `clipCurves()`
+  too. AssetStudio writes two, at 0 and at the last frame.
+- Not followed: in the one frame before the first dense sample the editor extrapolates the first
+  segment backwards, to values the clip does not hold. The export holds the first sample there
+  (`fixtures/BUILDING.md` section 35).
 **Revision 2026-12-26d** (#334): the two Unity editor oracles (2026-11-08e, 2026-11-10a) can record
 some of their editors, and 2022.3.62f3 is one of them.
 
