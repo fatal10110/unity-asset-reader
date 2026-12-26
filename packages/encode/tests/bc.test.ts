@@ -6,7 +6,7 @@ import { initTexture } from "unity-asset-reader-texture";
 import { type EncodeOptions, encodeTexture } from "../src/index.js";
 import { decode, GRADIENT, isOpaque, picture, psnr, skip, spriteAtlas } from "./pictures.js";
 
-const { BC7, DXT1 } = TextureFormat;
+const { BC7, DXT1, DXT5 } = TextureFormat;
 
 before(async () => {
   if (!skip) await initTexture();
@@ -55,7 +55,7 @@ test("BC7 quality: each step is closer to the picture, and normal is the default
 });
 
 test("quality changes nothing for the other formats", { skip }, async () => {
-  for (const format of [DXT1, TextureFormat.DXT5, TextureFormat.ETC2_RGBA8, TextureFormat.RGB24]) {
+  for (const format of [DXT1, DXT5, TextureFormat.ETC2_RGBA8, TextureFormat.RGB24]) {
     const best = await encodeTexture(GRADIENT, format, { quality: "best" });
     assert.deepEqual(best, await encodeTexture(GRADIENT, format), `format ${format}`);
   }
@@ -70,4 +70,21 @@ test("BC7 keeps an opaque picture within 1 of opaque", { skip }, async () => {
       quality,
     );
   }
+});
+
+test("alpha where opaque and transparent pixels share a block: BC7 loses some, DXT5 none", {
+  skip,
+}, async () => {
+  const source = await spriteAtlas();
+  const { width, height } = source;
+  const worst = async (format: number) => {
+    const { data } = await decode(await encodeTexture(source, format), width, height, format);
+    return data.reduce(
+      (w, v, i) => (i % 4 === 3 ? Math.max(w, Math.abs(v - source.data[i]!)) : w),
+      0,
+    );
+  };
+  assert.equal(await worst(DXT5), 0);
+  const bc7 = await worst(BC7);
+  assert.ok(bc7 <= 84, `BC7: off by ${bc7}`); // The README's number.
 });

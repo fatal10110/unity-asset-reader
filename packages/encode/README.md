@@ -74,11 +74,16 @@ Node.js finds the files by itself.
 | `ETC2_RGBA8` | The colour and alpha, compressed |
 | `DXT1` | The colour, compressed (BC1). Alpha is dropped |
 | `DXT5` | The colour and alpha, compressed (BC3) |
-| `BC7` | The colour and alpha, compressed, with the least loss. Opaque pixels can come back with alpha 254 |
+| `BC7` | The colour and alpha, compressed. Alpha can be off, see below |
 
 `DXT1` could store pixels that are fully transparent, but this package does not write them: every
 pixel comes back opaque, with the colour it has under its alpha. Use `DXT5` or `BC7` for a picture
 with transparency.
+
+`BC7` stores alpha less exactly than `DXT5`. A block of 4 x 4 opaque pixels comes back with alpha 254 or
+255. Where opaque and transparent pixels share a block, alpha can be off by more: by up to 84 of 255 on
+the sprite atlas measured below, whose alpha `DXT5` keeps exactly. So `DXT5` is the safer choice where
+the edges of a cut-out matter more than its colours.
 
 ETC and BC store blocks of 4 x 4 pixels. Any size works: a picture that does not fill its last blocks is
 padded by repeating its edge pixels.
