@@ -129,6 +129,7 @@ function repo({
   shader = UNRELEASED,
   animation = UNRELEASED,
   write = UNRELEASED,
+  encode = UNRELEASED,
   cli = UNRELEASED,
 } = {}) {
   return [
@@ -182,6 +183,12 @@ function repo({
       version: write,
       peerDependencies: { "unity-asset-reader": "^1.3.0" },
       devDependencies: { "unity-asset-reader": "*" },
+    },
+    {
+      name: "unity-asset-reader-encode",
+      version: encode,
+      peerDependencies: { "unity-asset-reader": "^1.3.0" },
+      devDependencies: { "unity-asset-reader": "*", "unity-asset-reader-texture": "*" },
     },
     {
       name: "unity-asset-reader-cli",
@@ -314,7 +321,11 @@ test("release plan: a package at 0.0.0 is scaffolded, never published", () => {
   const view = registry(...RELEASED);
   // New since the base commit, by push or by dispatch: still not a candidate.
   assert.deepEqual(
-    planRelease(repo(), [...repo().slice(0, 4), null, null, null, null, null, null, null], view),
+    planRelease(
+      repo(),
+      [...repo().slice(0, 4), null, null, null, null, null, null, null, null],
+      view,
+    ),
     [],
   );
   assert.deepEqual(planRelease(repo(), undefined, view), []);
@@ -389,6 +400,7 @@ test("release plan: publish order puts every package after what it depends on", 
       "unity-asset-reader-shader",
       "unity-asset-reader-animation",
       "unity-asset-reader-write",
+      "unity-asset-reader-encode",
       "unity-asset-reader-cli",
     ],
   );
@@ -432,7 +444,18 @@ function gitRepo() {
 
 test("release plan: base manifests come from the base commit", () => {
   const { dir, commit } = gitRepo();
-  const first = commit([...repo().slice(0, 3), null, null, null, null, null, null, null, null]);
+  const first = commit([
+    ...repo().slice(0, 3),
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+    null,
+  ]);
   const second = commit(repo({ texture: "1.0.1" }));
   const base = readManifestsAt(dir, first);
   const versions = base.map((pkg) => pkg?.version ?? null);
@@ -440,6 +463,7 @@ test("release plan: base manifests come from the base commit", () => {
     "1.2.3",
     "1.0.0",
     "1.0.0",
+    null,
     null,
     null,
     null,

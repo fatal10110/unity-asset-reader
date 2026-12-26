@@ -1,0 +1,19 @@
+unity-asset-reader-encode
+Copyright (c) 2026 fatal10110
+
+The TypeScript of this package is under the MIT License (LICENSE). The WASM
+module in wasm/ is compiled from the projects below, which keep their own
+licenses.
+
+etcpak -- https://github.com/wolfpld/etcpak
+  (BSD 3-Clause License, full text in LICENSE-ETCPAK)
+  Copyright (c) 2013-2026, Bartosz Taudul
+  The ETC1 and ETC2 encoders, version 2.1, unmodified: ProcessRGB.cpp,
+  Tables.cpp, Dither.cpp and the headers they include. That code, and only
+  that code, is under the BSD 3-Clause License, which makes this package
+  "MIT AND BSD-3-Clause".
+
+Emscripten -- https://github.com/emscripten-core/emscripten (MIT)
+  Copyright (c) 2010-2014 Emscripten authors
+  Generated wasm/etcpak.js, and its C runtime is linked into
+  wasm/etcpak.wasm. LICENSE has the text of the MIT License.
