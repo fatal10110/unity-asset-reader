@@ -152,28 +152,21 @@ const MEASURED: Record<number, { bound: number; layers: number }> = {
  * `Cubemap.GetPixels` (2019.4, 2020.3, 6000.3 and 6000.6), `Texture3D.GetPixels32` (2020.3, 6000.3
  * and 6000.6) and 2019.4's `Texture2DArray.GetPixels32` an ASTC_4x4 face or slice is within 1 of
  * the editor, already at level 0, while the same bytes as a Texture2D match exactly. 2020.3+ arrays
- * match exactly. No other format, class or editor gets this limit.
+ * match exactly. On 2026-12-26 the owner extended it to 2022.3's `Cubemap.GetPixels` and
+ * `Texture3D.GetPixels32`, at level 0 only, where they differ (#334). No other format, class or
+ * editor gets this limit. Section 32 records the likely cause.
  */
 const ASTC_EXCEPTION = [
   "2019.4.41f2 Cubemap",
   "2019.4.41f2 Texture2DArray",
   "2020.3.30f1 Cubemap",
   "2020.3.30f1 Texture3D",
+  "2022.3.62f3 Cubemap",
+  "2022.3.62f3 Texture3D",
   "6000.3.26f1 Cubemap",
   "6000.3.26f1 Texture3D",
   "6000.6.4f1 Cubemap",
   "6000.6.4f1 Texture3D",
-];
-
-/**
- * Open, not accepted: the ruling on exception 1 does not name 2022.3, whose ASTC_4x4 cubemap faces
- * and 3D slices are off by 1 at level 0 too (#334). The comparison below records those differences
- * as measured, so nothing else can change unseen, and the `todo` test after it holds them to the
- * plan's bound of 0 until the owner rules.
- */
-const OPEN = [
-  ...[0, 1, 2, 3, 4, 5].map((l) => `2022.3.62f3 android cube_48_ASTC_4x4 level 0 layer ${l}`),
-  ...[0, 1, 2, 3].map((l) => `2022.3.62f3 android volume_48_ASTC_4x4 level 0 layer ${l}`),
 ];
 
 /**
@@ -245,7 +238,6 @@ wasmTest(
     }
     const measured = new Map<number, number>();
     const astc = new Set<string>();
-    const open: Record<string, number> = {};
     for (const t of LAYERED) {
       const version = t.where.split(" ")[0]!;
       const etc2Cube =
@@ -287,14 +279,14 @@ wasmTest(
           const at = `${t.where} level ${mip} layer ${layer}`;
           assert.deepEqual([image.width, image.height], [width, height], at);
           const error = maxError(image.data, editorPixels(levels[layer]!, width, height));
-          if (OPEN.includes(at)) {
-            open[at] = error;
-            return;
-          }
           measured.set(t.editor.format, Math.max(measured.get(t.editor.format) ?? 0, error));
           let limit = t.editor.format === TextureFormat.RGBA32 ? 0 : bound.get(t.editor.format)!;
           const path = `${version} ${t.editor.class}`;
-          if (t.editor.format === TextureFormat.ASTC_RGB_4x4 && ASTC_EXCEPTION.includes(path)) {
+          if (
+            t.editor.format === TextureFormat.ASTC_RGB_4x4 &&
+            ASTC_EXCEPTION.includes(path) &&
+            (mip === 0 || version !== "2022.3.62f3")
+          ) {
             limit = 1;
             if (error > 0) astc.add(path);
           }
@@ -304,8 +296,6 @@ wasmTest(
     }
     // The exception covers exactly the paths measured off by 1.
     assert.deepEqual([...astc].sort(), ASTC_EXCEPTION);
-    // The open differences are exactly the measured ones. This does not accept them.
-    assert.deepEqual(open, Object.fromEntries(OPEN.map((at) => [at, 1])));
     // The table BUILDING.md section 32 records.
     for (const [format, { bound: b, layers }] of Object.entries(MEASURED)) {
       assert.equal(bound.get(Number(format)), b, `bound of ${format}`);
@@ -317,21 +307,6 @@ wasmTest(
     );
   },
 );
-
-test("2022.3's ASTC_4x4 cubemap faces and 3D slices = the editor's at level 0", {
-  skip,
-  todo: "off by 1; the owner's ruling on #331 does not name 2022.3 (#334)",
-}, async () => {
-  const errors: Record<string, number> = {};
-  for (const t of LAYERED) {
-    if (!OPEN.some((at) => at.startsWith(`${t.where} `))) continue;
-    (await decode(t, 0)).forEach(({ data, width, height }, layer) => {
-      const error = maxError(data, editorPixels(t.editor.levels[0]![layer]!, width, height));
-      if (error > 0) errors[`${t.where} level 0 layer ${layer}`] = error;
-    });
-  }
-  assert.deepEqual(errors, {});
-});
 
 wasmTest(
   "level 0 of each array slice = UnityPy's Texture2DArray.images, the second check",

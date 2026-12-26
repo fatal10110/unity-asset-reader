@@ -1226,7 +1226,10 @@ some of their editors, and 2022.3.62f3 is one of them.
 - The checks between editors are made against the committed entries too: `HumanTrait.MuscleName` must
   be the same.
 - The editors are now 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1 and 6000.6.4f1.
-- What the oracles are for, how they are compared and every tolerance stay. The two exceptions of
-  2026-11-10a are not extended: 2022.3's `ASTC_4x4` cubemap and 3D texture are also 1 off, which
-  waits for the owner's ruling (`fixtures/BUILDING.md` section 32).
+- What the oracles are for and how they are compared stay.
+- Owner ruling 2026-12-26: the `ASTC_4x4` exception of 2026-11-10a (within 1 of the editor) also
+  covers 2022.3's `Cubemap.GetPixels` and `Texture3D.GetPixels32`, at level 0 only, where it was
+  measured. No other tolerance changes.
+- The likely cause: the pixels are consistent with the editor reading these textures through a half
+  float before it rounds to 8 bits (`fixtures/BUILDING.md` section 32). The decoder does not change.
 - §5 updated.
