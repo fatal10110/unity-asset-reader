@@ -3,7 +3,7 @@
 
 For the pixels of mip levels past the first, the oracle is the Unity editor
 (plan section 5, revision 2026-11-10a): AssetStudio c37af7d and UnityPy decode
-level 0 only. In each fixture editor this script opens a scratch project
+level 0 only. In each editor given this script opens a scratch project
 outside the repository, loads the COMMITTED `mips` and `cube-array-3d`
 bundles with `AssetBundle.LoadFromFile` (batchmode, `-buildTarget` the
 bundle's own platform, so the Android bundle loads in a Windows editor) and
@@ -22,6 +22,8 @@ lives in ORACLE_CS below and is written into each scratch project.
       --work <scratch dir on the Windows host> \\
       --settings '<project with ProjectSettings/ and Packages/, {version} in it>' \\
       --unity 2019.4.41f2=<Unity.exe> --unity 2020.3.30f1=<Unity.exe> ...
+
+It records the editors given with `--unity`; the others keep their committed entries.
 """
 
 import argparse
@@ -36,7 +38,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUNDLES = ROOT / "fixtures" / "bundles"
 GOLDEN = ROOT / "fixtures" / "texture-pixel-unity-goldens.json"
 LAYER_GOLDEN = ROOT / "fixtures" / "texture-layer-pixel-unity-goldens.json"
-EDITORS = ("2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1")
+EDITORS = ("2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1")
 # Bundle name -> the committed bundle (fixtures/BUILDING.md section 29) and the
 # -buildTarget the editor loads it under.
 SETS = {
@@ -234,6 +236,13 @@ def dump(value, indent=0):
     return json.dumps(value)
 
 
+def merged(path, recorded):
+    """The golden's editors in EDITORS order: the ones just recorded, else as committed."""
+    committed = json.loads(path.read_text())["editors"] if path.exists() else {}
+    both = {**committed, **recorded}
+    return {v: both[v] for v in EDITORS if v in both}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--work", required=True, type=pathlib.Path,
@@ -241,14 +250,14 @@ def main():
     ap.add_argument("--settings", required=True,
                     help="a project whose ProjectSettings/ and Packages/ are copied; {version}")
     ap.add_argument("--unity", action="append", default=[], metavar="VERSION=EXE",
-                    help="one per fixture editor")
+                    help="an editor to record; the others keep their committed entries")
     a = ap.parse_args()
     exes = dict(u.split("=", 1) for u in a.unity)
-    if sorted(exes) != sorted(EDITORS):
-        raise SystemExit(f"--unity wants exactly {', '.join(EDITORS)}")
+    if not exes or not set(exes) <= set(EDITORS):
+        raise SystemExit(f"--unity wants one or more of {', '.join(EDITORS)}")
     editors = {}
     layered = {}
-    for version in EDITORS:
+    for version in [v for v in EDITORS if v in exes]:
         editors[version] = {name: run_editor(version, exes[version], a.work, a.settings, name)
                             for name in SETS}
         layered[version] = {name: run_editor(version, exes[version], a.work, a.settings, name,
@@ -266,7 +275,7 @@ def main():
                     "the editor returns the whole block; the level is its first rows and "
                     "columns"),
         "_comparison": COMPARISON,
-        "editors": editors,
+        "editors": merged(GOLDEN, editors),
     }
     GOLDEN.write_text(dump(golden) + "\n")
     print(f"wrote {GOLDEN.relative_to(ROOT)}")
@@ -281,7 +290,7 @@ def main():
                     "base64, every level at its own size (also a DXT, BC or ETC level smaller "
                     "than a 4x4 block)"),
         "_comparison": COMPARISON,
-        "editors": layered,
+        "editors": merged(LAYER_GOLDEN, layered),
     }
     LAYER_GOLDEN.write_text(dump(layer_golden) + "\n")
     print(f"wrote {LAYER_GOLDEN.relative_to(ROOT)}")

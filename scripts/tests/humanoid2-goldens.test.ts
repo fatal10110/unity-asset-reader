@@ -39,7 +39,7 @@ const read = (file: string) =>
 const golden = read("humanoid2-unity-goldens.json");
 const first = read("humanoid-unity-goldens.json");
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"];
 const fingers = (side: string) =>
   ["Thumb", "Index", "Middle", "Ring", "Little"].flatMap((f) =>
     ["Proximal", "Intermediate", "Distal"].map((p) => `${side}${f}${p}`),

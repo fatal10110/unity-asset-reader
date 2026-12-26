@@ -35,7 +35,7 @@ const golden = JSON.parse(
   editors: Record<string, { clips: Record<string, Clip> }>;
 };
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"];
 const BONES = [
   "humanoid",
   "Hips",

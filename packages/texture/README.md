@@ -576,7 +576,7 @@ Known differences from AssetStudio:
 - **Formats:** every format in the [Texture formats](#texture-formats) table is checked against
   pixels from UnityPy or AssetStudio.
 - **Mip levels:** checked against the Unity editor's own pixels of every level, in Unity 2019.4,
-  2020.3, 6000.3 and 6000.6, for `RGBA32`, `DXT1`, `DXT5`, `BC7`, `ETC2_RGB`, `ETC2_RGBA8`, `ASTC_4x4`
+  2020.3, 2022.3, 6000.3 and 6000.6, for `RGBA32`, `DXT1`, `DXT5`, `BC7`, `ETC2_RGB`, `ETC2_RGBA8`, `ASTC_4x4`
   and `ASTC_6x6`. Crunch levels are checked against uncrunched copies, and those of `DXT3` and
   `BGR24` against UnityPy on generated data. For the other block formats, only the size of the levels
   is checked against Unity.

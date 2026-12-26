@@ -83,11 +83,9 @@ test("the scene, animator, legacy-animation, ui-animation and humanoid bundles a
       ["lz4", "lz4-notypetree"].map((kind) => `editor/${e}/${set}/${kind}/${set}`),
     ),
   );
-  // The humanoid oracle has no 2022.3 bundles (fixtures/BUILDING.md section 36).
-  const HUMANOID = EDITORS.filter((e) => e !== "2022.3.62f3");
   const humanoid = [
-    ...HUMANOID.filter((e) => e !== "6000.6.4f1").map((e) => `editor/${e}/humanoid/lz4/humanoid`),
-    ...HUMANOID.map((e) => `editor/${e}/humanoid2/lz4/humanoid2`),
+    ...EDITORS.filter((e) => e !== "6000.6.4f1").map((e) => `editor/${e}/humanoid/lz4/humanoid`),
+    ...EDITORS.map((e) => `editor/${e}/humanoid2/lz4/humanoid2`),
   ];
   assert.deepEqual(others, [...animator, ...humanoid].sort());
 });
