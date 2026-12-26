@@ -18,11 +18,14 @@ At a glance:
   `texture2ddecoder-wasm`, is one of the packages (D7, D8).
 - Every package versions on its own and is released when its version changes (2026-09-28c).
 - License: MIT, except `unity-asset-reader-texture`, which is `MIT AND Apache-2.0` (see the
-  2026-09-27b and 2026-10-06 revisions), and `unity-asset-reader-shader`, which is
-  `MIT AND BSD-2-Clause` (see the 2026-10-16g revision).
+  2026-09-27b and 2026-10-06 revisions), `unity-asset-reader-shader`, which is
+  `MIT AND BSD-2-Clause` (see the 2026-10-16g revision), and the planned
+  `unity-asset-reader-encode`, which is `MIT AND BSD-3-Clause AND Apache-2.0` once it has both
+  encoders (2026-12-26a).
 - Source of truth for behavior: Razviar/assetstudio (MIT). It is also the golden oracle for export
   output, executed outside the repo (§5).
-- Secondary reference and golden oracle for parsing: UnityPy (MIT).
+- Secondary reference and golden oracle for parsing: UnityPy (MIT). It is also the reference for
+  writing files (2026-12-26a).
 - The Unity editor is the golden oracle for three things no upstream does: the humanoid
   muscle-to-bone conversion (2026-11-08e), the pixels of texture mip levels past the first,
   cubemap faces, texture array slices and 3D texture depth slices (2026-11-10a), and the values of a
@@ -35,17 +38,17 @@ At a glance:
 
 | # | Decision | Reason |
 |---|---|---|
-| D1 | **Port from AssetStudio (MIT). Do not fork, copy from, or import `@arkntools/unity-js` anywhere — including tests.** | unity-js is **AGPL-3.0**. A fork forces AGPL on the package and on every web app that ships it. AssetStudio, UnityPy and all chosen deps are MIT. This is a derivative port, not clean-room: keep Perfare / RazTools / Razviar (and UnityPy, where consulted) copyright notices in `LICENSE`/`NOTICE`. Two exceptions to MIT-only sources, both in the texture package and shipped with attribution and `LICENSE-APACHE`: the sprite tight-mesh fill is derived from ImageSharp.Drawing (Apache-2.0, #34), and the variant-atlas bicubic resize from ImageSharp 2.1.3 (Apache-2.0, #153). |
-| D2 | TS parser, WASM only for leaf **C/C++** codecs. **No C# is ever compiled to WASM** (no Blazor / .NET-wasm / NativeAOT-LLVM / IL2CPP output). AssetStudio C# is a read-only behavior reference, hand-ported to TS. | Parsing is byte shuffling; WASM boundary = copies, no gain. A .NET runtime in WASM = multi-MB download + own GC, kills CDN drop-in. WASM inputs allowed: `texture2ddecoder` (C++), fallback `LzmaDec.c` (C), M6 `acl` (C++), `libvorbis` (C), `spirv-cross` (C++). |
+| D1 | **Port from AssetStudio (MIT). Do not fork, copy from, or import `@arkntools/unity-js` anywhere — including tests.** | unity-js is **AGPL-3.0**. A fork forces AGPL on the package and on every web app that ships it. AssetStudio, UnityPy and all chosen deps are MIT, apart from the exceptions named here. This is a derivative port, not clean-room: keep Perfare / RazTools / Razviar (and UnityPy, where consulted) copyright notices in `LICENSE`/`NOTICE`. Exceptions to MIT-only sources, each shipped with attribution and its license text. In the texture package: the sprite tight-mesh fill is derived from ImageSharp.Drawing (Apache-2.0, #34), and the variant-atlas bicubic resize from ImageSharp 2.1.3 (Apache-2.0, #153). In the shader package: the CSspv port (BSD-2-Clause, 2026-10-16g). In the encode package, compiled to WASM: etcpak (BSD-3-Clause) and astc-encoder (Apache-2.0) (2026-12-26a). |
+| D2 | TS parser, WASM only for leaf **C/C++** codecs. **No C# is ever compiled to WASM** (no Blazor / .NET-wasm / NativeAOT-LLVM / IL2CPP output). AssetStudio C# is a read-only behavior reference, hand-ported to TS. | Parsing is byte shuffling; WASM boundary = copies, no gain. A .NET runtime in WASM = multi-MB download + own GC, kills CDN drop-in. WASM inputs allowed: `texture2ddecoder` (C++), fallback `LzmaDec.c` (C), M6 `acl` (C++), `libvorbis` (C), `spirv-cross` (C++), and for the encode package `etcpak` (C++) and `astc-encoder` (C++) (2026-12-26a). |
 | D3 | Core is isomorphic: zero `node:*`, zero DOM. Input = `Uint8Array`; `open()` gets it from a URL, `Request`, `Response` or `Blob` with the WHATWG `fetch` / `Response` / `Blob` / `URL` globals only, which Node has too (2026-09-28b). | "Works in browser same as the texture decoder". |
-| D4 | Core **parsing is sync; `open()` (loading input) and texture decoding are async.** Async is `open()` (fetching / reading the bytes, unwrapping gzip, then a sync `load()`), `gunzip()` / `unzlib()` (the platform's `DecompressionStream`), `initialize()` / `initTexture()` and texture decode; nothing that parses returns a promise, and `load()` refuses a gzip-wrapped file instead of unwrapping it (2026-09-28b, 2026-11-26a). | Matches existing lib; avoids async colouring the whole reader. Consequence: big bundles block the calling thread — docs and `examples/cdn.html` run the reader in a **Worker**. |
-| D5 | No image encoding in core. Output `{ data: Uint8Array /*RGBA*/, width, height }`. | Kills Jimp/ImageSharp class of deps. Browser → `ImageData`; Node → caller's choice. |
+| D4 | Core **parsing is sync; `open()` (loading input) and texture decoding are async.** Async is `open()` (fetching / reading the bytes, unwrapping gzip, then a sync `load()`), `gunzip()` / `unzlib()` (the platform's `DecompressionStream`), `initialize()` / `initTexture()` and texture decode; nothing that parses returns a promise, and `load()` refuses a gzip-wrapped file instead of unwrapping it (2026-09-28b, 2026-11-26a). Outside core, texture encoding may be async too, as it loads WASM; writing files is sync (2026-12-26a). | Matches existing lib; avoids async colouring the whole reader. Consequence: big bundles block the calling thread — docs and `examples/cdn.html` run the reader in a **Worker**. |
+| D5 | No image encoding in core. Output `{ data: Uint8Array /*RGBA*/, width, height }`. Encoders to GPU texture formats are a package of their own, `unity-asset-reader-encode` (2026-12-26a). | Kills Jimp/ImageSharp class of deps. Browser → `ImageData`; Node → caller's choice. |
 | D6 | Single-threaded WASM only. No pthreads/SharedArrayBuffer. | pthreads force COOP/COEP headers → breaks drop-in CDN use. |
 | D7 | **Several npm packages around one shared core.** `unity-asset-reader` (dir `packages/core`) is the isomorphic parser and the only place parsing lives; it also holds the glTF 2.0 `.glb` writer's building blocks, which more than one export package needs (2026-11-08d). Feature packages depend on it and never on each other's internals: `unity-asset-reader-texture` (`packages/texture`), `unity-asset-reader-node` (`packages/node`), M6 items each get their own (`-mesh`, `-audio`, ...). `texture2ddecoder-wasm` (`packages/decoder`) is a standalone leaf: it depends on nothing in the repo and keeps its npm name, API and 1.x version line (see the 2026-09-28a revision). **Every package versions independently** (2026-09-28c): `unity-asset-reader`, `-texture`, `-node` and `texture2ddecoder-wasm` each have their own version, starting at 1.0.0 for the readers, and each is released only when its own version changes. The ranges between packages say which versions go together: a feature package's peer `^<major>` on core, or `^<major>.<minor>.<patch>` naming the oldest core it works with (2026-10-16d), the texture package's `^` on the decoder. **One application** (2026-11-10b): the command line tool `unity-asset-reader-cli` (`packages/cli`) is run on its own through `npx`, so it takes core and the feature packages it uses as regular `dependencies` with `^` ranges; every library keeps core as a peer. | A user who only unpacks bundles does not install WASM; a user who only decodes textures keeps using `texture2ddecoder-wasm` alone. Heavy M6 codecs (ACL, vorbis, spirv-cross) never bloat the core. Separate packages also make the decoder a normal `dependency` of the texture package instead of an optional-peer workaround. The decoder has nothing Unity-specific in it (it is Texture2DDecoder built to WASM), and its published name is what people search for; the texture package's `^` range on it says which decoder goes with which reader. Names are final at first publish (#45); if an npm org is available, `@unity-asset-reader/{core,texture,node}` is the alternative. |
 | D8 | **One git repo, npm workspaces, everything under `packages/`; repo is `unity-asset-reader`.** Root `package.json` is `private`, `"workspaces": ["packages/*"]`, and holds only shared dev tooling and scripts. The existing decoder package **moved** from repo root to `packages/` together with its submodule, `wasm_bindings.cpp`, `scripts/`, `examples/`, tests and README (#55); its folder is `packages/decoder` since #174 and publishes as `texture2ddecoder-wasm` (folder names are internal; `packages/core` publishes as `unity-asset-reader`). Plain npm workspaces only: no lerna / nx / turbo / changesets. **A release is a merged version bump** (2026-09-28c): `.github/workflows/release.yml` publishes each package whose `package.json` `version` changed on `main` and is not on npm yet, in dependency order; a pull request gets the same plan as a dry run. | Issues, CI and scaffolding already here. Workspaces link the packages in dev (no `file:..`), give one lockfile and one `npm ci`. The move is mechanical but touches the submodule path, `build-wasm.sh` paths and the npm publish dir, so it is its own M0 issue with a hard check: `npm pack --dry-run` file list of the decoder identical before and after (the #174 rename and its #182 revert kept that check). `docs/` stays at repo root (GitHub Pages serves from it). GitHub redirects old repo URLs after rename; update `repository.url` (and add `repository.directory`) in every `package.json` then. |
 | D9 | 64-bit integers: **always `bigint`** for SInt64/UInt64 typetree fields and pathIDs. File offsets/sizes stay `number` with a `> 2^53` guard throw. | Typetrees carry int64 everywhere (every PPtr). "number when safe" gives a value whose type depends on its magnitude. Ship a documented JSON replacer (`bigint → string`). |
 
-## 1. Dependencies (all MIT, all browser-safe, all sync)
+## 1. Dependencies (MIT, browser-safe and sync, unless a row says otherwise)
 
 These are runtime deps of `packages/core` unless the note names another package.
 
@@ -62,7 +65,10 @@ third-party one (`node:util`'s `parseArgs` reads its command line).
 | LZMA | `lzma1` (pure TS) — **decided**, see M1 spike #13 | Two stream shapes, see M1. Correct on both; ~10 MB/s, under the original 20 MB/s bar. Kept anyway: it is sync, zero-dep and browser-safe, so core stays WASM-free. WASM fallback deferred to M6 (#69), to be built only if real bundles make this hurt. |
 | gzip/zlib | none — the platform's `DecompressionStream` | async, so only `open()` uses it: it unwraps a gzip-wrapped input before the sync `load()`, which refuses gzip (D4). The stream checks the CRC32 / Adler-32 trailer itself. `unity-asset-reader-node` unwraps with `node:zlib`, sync. `fflate` until 2026-11-26a. |
 | PNG compression | none — the platform's `CompressionStream` | async, so only `unity-asset-reader-texture`'s `encodePngCompressed()` uses it; `encodePng()` stays sync and writes stored blocks (2026-11-26b). |
-| LZHAM, brotli | — | skipped; throw `UnsupportedError` |
+| brotli | none — Node's own `node:zlib` | `unity-asset-reader-node` only: it unwraps with `brotliDecompressSync` before `load()`. Core, and so browsers, throw `UnsupportedError` (2026-12-26a). |
+| LZHAM | — | skipped; throw `UnsupportedError` |
+| ETC and BC encoding | `etcpak` 2.1 (**BSD-3-Clause**, C++) | not an npm dependency: a pinned submodule compiled into the WASM of `unity-asset-reader-encode` (2026-12-26a). Its BC7 encoder is the bc7enc copy it contains (MIT or public domain). The package ships the licenses of all sources it builds. |
+| ASTC encoding | `astc-encoder` (**Apache-2.0**, C++) | the same, as a second WASM file loaded only for ASTC; LDR profile only (2026-12-26a). |
 | zstd (M6 only) | `fzstd` | **not stock Unity** — only game-specific forks emit it. Lands with game variants (#50). |
 | AES (M6 only) | `aes-js` | WebCrypto is async + no ECB |
 
@@ -114,6 +120,12 @@ packages/
   animation/            npm: unity-asset-reader-animation  isomorphic, sync; deps: core (peer)   (M6, #304)
     src/         converter.ts (AnimationClipConverter) streamed.ts tos.ts custom.ts muscle.ts crc.ts index.ts
     tests/
+  write/                npm: unity-asset-reader-write    isomorphic, sync; deps: core (peer)   (M6, #340; planned)
+    src/         SerializedFile, UnityFS and type tree writers ← UnityPy; index.ts
+    tests/
+  encode/               npm: unity-asset-reader-encode   isomorphic; deps: core (peer), own WASM   (M6, #341; planned)
+    src/         plain formats in TS, ETC / BC / ASTC through the WASM; index.ts
+    tests/ scripts/ etcpak/ astc-encoder/ (submodules) C++ bindings
   cli/                  npm: unity-asset-reader-cli      Node only, bin; deps: core and every feature package (regular, D7)   (#338, #401)
     src/         cli.ts (bin) main.ts (ls, info, dump) extract.ts scene.ts util.ts
     tests/
@@ -127,13 +139,16 @@ What belongs in core, and what does not:
 - In core: anything two packages need, and anything that reads Unity bytes into fields. So
   `classes/Texture2D.ts` and `classes/Sprite.ts` live in core; turning their bytes into pixels lives
   in `texture`.
-- Not in core: WASM, pixel conversion, `fs`, anything with a heavy or optional dependency.
-- The decoder shares no code with core today. If a second WASM package appears (LZMA fallback, M6 —
-  #69), its emscripten loader is extracted then, not before.
+- Not in core: WASM, pixel conversion, `fs`, writing Unity files, anything with a heavy or optional
+  dependency.
+- WASM packages share no code. `packages/encode` is the second one (2026-12-26a), but the decoder's
+  emscripten loader is not extracted for it: `texture2ddecoder-wasm` may import no workspace package
+  (R14) and does not change (R13). They share the build recipe only: the same pinned emscripten
+  image, single-threaded (D6). Each has its own bindings, glue and loader.
 
 Every reader package builds ESM + CJS + types through `rollup.reader.mjs`. `core`, `texture`,
-`mesh`, `audio`, `shader` and `animation` use `resolve({ browser: true })` with **no** node builtins
-in `external`; only `node` may externalize them.
+`mesh`, `audio`, `shader`, `animation`, `write` and `encode` use `resolve({ browser: true })` with
+**no** node builtins in `external`; only `node` may externalize them.
 
 **Externalization rule (#71, decided):** *everything a package declares in `dependencies`,
 `peerDependencies` or `optionalDependencies` is `external`; everything else is bundled, except the
@@ -142,6 +157,11 @@ node builtins `packages/node` passes through `external` itself.*
 It is one rule for workspace siblings and npm deps alike. `rollup.reader.mjs` reads the package's
 own manifest, so adding a dep to `package.json` is the only step. `dist/` keeps the bare `import`;
 npm resolves it at install time.
+
+One exception (2026-12-26a): the generated WASM glue of `packages/encode`, in the package's own
+`wasm/` folder, is `external` too and ships next to `dist/`, as the decoder's does. The glue runs in
+Node and in browsers, so it names node builtins itself and cannot be bundled here. Node builtins stay
+out of the package's `external`.
 
 Consequences, accepted:
 
@@ -471,6 +491,8 @@ class field readers it needs are added to core.
 | Blob-backed reads for big `.resS` | introduce `ByteSource` seam (`read(offset,len)`, `size`) here; `FileReaderSync` in a Worker keeps it **sync** — no async variant | OOM on big `.resS` |
 | Shader | `unity-asset-reader-shader`: `shaderToText()`, AssetStudio's `ShaderConverter` text in TS: GL / Metal source, SMOL-V decoded and SPIR-V disassembled by a port of CSspv (BSD-2-Clause), no WASM. Direct3D programs (D3DCompiler) throw `UnsupportedError` (2026-10-16g); Unity 2021.3.10+ / 2022.2+ variant lists (`m_PlayerSubPrograms`) are written as the composite oracle writes them (2026-11-08a) | #242 |
 | Spine export | `unity-asset-reader-spine`: per spine-unity `SkeletonDataAsset`, the skeleton data TextAsset (`skeletonJSON`), and per `SpineAtlasAsset` the atlas text (`atlasFile`) and page Texture2Ds (`materials[]._MainTex`), found by field names through type trees (3.8 to 4.2). No pixel or text conversion: pages go through the texture package. Type-tree-stripped builds are not readable (DLL reflection, §7). AssetStudio has no Spine export, so only the parts are checked against #233's goldens | #238 |
+| Writing bundles | `unity-asset-reader-write`, ported from UnityPy: SerializedFiles with existing objects changed (none added or removed), **uncompressed** UnityFS bundles, the inverse of `readTypeTree()`, and saving the changed files of a loaded `env`. `UnityWeb`, `UnityRaw` and `UnityWebData` are not written | #340, owner's decision (2026-12-26a) |
+| Texture encoders | `unity-asset-reader-encode`: RGBA to the plain formats in TS, to ETC and BC through etcpak and to ASTC (LDR) through astc-encoder, as WASM. No third encoder library | #341, owner's decision (2026-12-26a) |
 
 ## 5. Testing
 
@@ -549,6 +571,21 @@ class field readers it needs are added to core.
     floats of generated blocks of all 14 modes in `fixtures/bc6h-block-goldens.json`
     (`fixtures/BUILDING.md` section 34). None of its C++ is committed.
   - Compared exactly, each half float rounded to the nearest 8-bit value.
+- **Written files, encoded textures and brotli have no golden files** (2026-12-26a). The expected
+  value is the test's own input, never this library's output:
+  - Written files: with nothing changed, a SerializedFile equals its input byte for byte, and an
+    object written through its type tree equals its own bytes (exceptions are listed with their
+    reason). Changed files and bundles are read back with core and compared with the original and
+    the change. UnityPy also reads such outputs once, outside the package; the PR records the
+    result.
+  - Encoded textures: encoded, then decoded with `unity-asset-reader-texture`, whose decoders have
+    their own oracles, and compared with the **source picture**. Plain formats match it rounded to
+    the format's bits. Compressed formats reach a PSNR per format, which the PR measures and the
+    test fixes as a lower limit.
+  - Brotli: the test compresses a fixture with `node:zlib`; the node package reads it as it reads
+    the fixture itself.
+  - Not checked: that a Unity player loads a written file or an encoded texture. The README of
+    `packages/write` says so.
 - Goldens generated **once**, committed. The oracle is not a dependency of the package or CI.
 - Typetree comparison normalization (both sides): int64 → decimal string; floats compared by float32
   bit pattern (NaN/-0 safe), not by printed text; byte arrays → hex or hash.
@@ -569,12 +606,13 @@ class field readers it needs are added to core.
 | Main-thread jank | D4: Worker usage in docs + example |
 | Moving a published package breaks its build or tarball | own M0 issue, no source changes in the same PR, `npm pack --dry-run` diff must be empty, Docker `build:wasm` rerun once after the move |
 | Two copies of core in one app (feature package pulls its own) | core is a `peerDependency` of feature packages, never a `dependency`; the CLI is no library, so nothing imports it next to an app's own core (D7, 2026-11-10b) |
-| Scope creep toward full AssetStudio | M6 items need a named consumer before starting |
+| Scope creep toward full AssetStudio | M6 items need a named consumer, or the owner's decision (2026-12-26a), before starting |
 
 ## 7. Explicitly not doing
 
-- C#→WASM, FBX, Mono.Cecil DLL reflection, YAML export, LZMA/LZ4 *compression*, repacking/writing
-  bundles, brotli, LZHAM, UnityArchive, GUI, multi-threading, JPEG encoding.
+- C#→WASM, FBX, Mono.Cecil DLL reflection, YAML export, LZMA/LZ4 *compression*, brotli in core and
+  browsers, LZHAM, UnityArchive, GUI, multi-threading, JPEG encoding.
+- Writing bundles (uncompressed) and brotli in Node left this list with the 2026-12-26a revision.
 - PNG encoding left this list with #234, see the 2026-10-16c revision.
 - "GUI" means a graphical application; the command line tool (`packages/cli`, 2026-11-10b) is not
   one.
@@ -1168,6 +1206,23 @@ generated BC6H blocks of 2026-12-23e.
   themselves, and the comparison is exact.
 - The blocks and the decoder do not change. The other uses of Pillow, inside UnityPy, stay.
 - §5, R12 and `CLAUDE.md` updated.
+
+**Revision 2026-12-26a** (#538, owner's decision): three features that this plan ruled out or did not
+mention are in scope.
+
+- **Brotli in Node** (#332): `unity-asset-reader-node` unwraps it with Node's own `zlib`. No new
+  dependency. Core and browsers still refuse it.
+- **Writing bundles** (#340): a new package, `unity-asset-reader-write`, changes existing objects and
+  writes SerializedFiles and uncompressed UnityFS bundles. LZMA and LZ4 compression stay out. The
+  reference is UnityPy.
+- **Texture encoders** (#341): a new package, `unity-asset-reader-encode`, encodes RGBA to ETC and BC
+  with etcpak 2.1 (BSD-3-Clause) and to ASTC with astc-encoder (Apache-2.0), in its own WASM. Both
+  licenses are exceptions in D1, as ImageSharp's is.
+- `packages/decoder` does not change, and nothing is extracted from it (§2).
+- The externalization rule (§2) has one exception: the WASM glue of `packages/encode`.
+- D1, D2, D4, D5, §1, §2, the M6+ table, §5, §6 and §7 updated. So are R3, R4, R5, R12 and R14, and
+  the upstream and attribution lines of `CLAUDE.md`. R8 points to §1 and keeps its text. The package
+  tables of `CLAUDE.md` and the README change when the packages exist.
 
 **Revision 2026-12-26b** (#379): for the values of a Mecanim clip between its keys, the oracle is the
 Unity editor. AssetStudio's exports hold the keys, and slopes of 0 for float curves and dense

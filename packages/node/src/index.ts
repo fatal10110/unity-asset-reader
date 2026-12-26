@@ -6,7 +6,7 @@ import { constants } from "node:buffer";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { types } from "node:util";
-import { gunzipSync } from "node:zlib";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import {
   CorruptError,
   detectFileType,
@@ -26,8 +26,8 @@ import {
  */
 const SPLIT_PART = /^(.+)\.split(0|[1-9]\d*)$/;
 
-/** How many gzip wrappers one file may have, as core's `open()` and `load()` limit nesting. */
-const MAX_GZIP_DEPTH = 16;
+/** How many gzip and brotli wrappers one file may have, as core limits nesting. */
+const MAX_WRAPPERS = 16;
 
 /** The most bytes one file may have: what Node's `readFileSync` reads, one below 2 GiB. */
 const MAX_FILE_SIZE = 2 ** 31 - 1;
@@ -42,13 +42,13 @@ export interface PathInput {
    * `/` between components; for a split file, the name its parts merge to.
    */
   name: string;
-  /** Its bytes: split parts merged, gzip unwrapped. */
+  /** Its bytes: split parts merged, gzip and brotli unwrapped. */
   data: Uint8Array;
   /** How many `.splitN` parts it was merged from; 0 for a file that is not split. */
   parts: number;
   /**
-   * The size of all its gzip layers inflated, 0 for a file that is not
-   * gzip-wrapped. `load()` counts it against `maxDecompressedBytes`.
+   * The size of all its gzip and brotli layers inflated, 0 for a file that is
+   * wrapped in neither. `load()` counts it against `maxDecompressedBytes`.
    */
   unpackedBytes: number;
 }
@@ -106,6 +106,12 @@ type Report = (failure: Failure) => void;
  * Each layer counts against `options.maxDecompressedBytes`, together with what
  * `load()` unpacks from the same file, as in `open()`.
  *
+ * **brotli.** A brotli-compressed file (a WebGL build's `.data.br`) is inflated
+ * the same way, mixed with gzip or not; `open()` and `load()` refuse it (#332).
+ * A brotli stream has no signature, so it is told by the marker Unity puts in
+ * front (`UnityWeb Compressed Content (brotli)`), as upstream does, and never by
+ * its name: a `.br` file without the marker is loaded as the bytes it has.
+ *
  * Sync on purpose: `load()` is sync (D4, parsing blocks either way), so an
  * async read would only make this the one promise outside texture decoding.
  *
@@ -150,9 +156,10 @@ type Report = (failure: Failure) => void;
  * @throws {UnsupportedError} when a file, or one part of a split file, is 2 GiB
  *   or larger (`kind` `"file size"`), naming it
  * @throws {CorruptError} when the parts of a split file do not run 0..N without
- *   a gap, naming the file and the first missing part; or when a gzip-wrapped
- *   file does not inflate (truncated, damaged, a bad CRC32 or length), naming it
- * @throws {UnsupportedError} when a file is wrapped in gzip more than 16 times,
+ *   a gap, naming the file and the first missing part; or when a gzip- or
+ *   brotli-wrapped file does not inflate (truncated, damaged, for gzip a bad
+ *   CRC32 or length; brotli has no checksum), naming it
+ * @throws {UnsupportedError} when a file is wrapped more than 16 times,
  *   or unpacks to more than `options.maxDecompressedBytes` (`kind`
  *   `"decompressed size"`), naming it; inflating stops there
  * @throws {UnsupportedError} / {CorruptError} as `load()` does
@@ -243,11 +250,12 @@ function readLimit(maxDecompressedBytes: number | undefined): number {
  *     neither a file nor a directory, or is a directory that cannot be listed;
  *     so does a file's own directory.
  *
- *   `maxDecompressedBytes`: the most bytes the gzip layers of one file may
- *   inflate to, as {@link loadPath} takes it. Pass it to `load()` too, which
- *   counts them together with what it unpacks.
+ *   `maxDecompressedBytes`: the most bytes the gzip and brotli layers of one
+ *   file may inflate to, as {@link loadPath} takes it. Pass it to `load()` too,
+ *   which counts them together with what it unpacks.
  * @returns the files in the order `loadPath()` passes them to `load()`:
- *   sidecars and externals included, split parts merged, gzip unwrapped
+ *   sidecars and externals included, split parts merged, gzip and brotli
+ *   unwrapped
  * @throws as {@link loadPath} does with the same options, except for what `load()` throws
  */
 export function readPath(
@@ -261,7 +269,7 @@ export function readPath(
 /**
  * {@link readPath}, and the directory the names are relative to.
  *
- * @param limit the most bytes the gzip layers of one file may inflate to
+ * @param limit the most bytes the wrappers of one file may inflate to
  * @param report called with each file or subdirectory that cannot be read,
  *   which is then left out; without it the first one throws
  */
@@ -387,7 +395,7 @@ function readInputs(
   const inputs: PathInput[] = [];
   const add = (name: string, count: number, read: () => Uint8Array): void => {
     const path = fromRoot(root, name);
-    const unwrapped = attempt(path, report, () => unwrapGzip(path, read(), limit));
+    const unwrapped = attempt(path, report, () => unwrap(path, read(), limit));
     if (unwrapped) inputs.push({ name, parts: count, ...unwrapped });
   };
   for (const name of whole) add(name, 0, () => readFile(fromRoot(root, name)));
@@ -460,26 +468,29 @@ function readFile(path: string): Uint8Array {
 }
 
 /**
- * Inflate `data` for as long as it is gzip-wrapped: what core's `open()` does
- * before its `load()`, which refuses gzip, but sync (`node:zlib`). That ignores
- * zero padding after the stream, which `open()` refuses on most platforms. A
- * resource file's bytes are its own, whatever they start with.
+ * Inflate `data` for as long as it is wrapped in gzip, which core's `open()` does
+ * too, or in brotli, which core refuses; sync, with `node:zlib`. Zero padding
+ * after a gzip stream is ignored, which `open()` refuses on most platforms, and
+ * anything after a brotli stream. A resource file's bytes are its own, whatever
+ * they start with.
  *
  * @param path the file, whose name tells a resource file; the caller adds it to the errors
  * @param limit the most bytes all the wrappers together may inflate to
  * @throws {CorruptError} when it does not inflate
- * @throws {UnsupportedError} past {@link MAX_GZIP_DEPTH} wrappers, or past `limit`
+ * @throws {UnsupportedError} past {@link MAX_WRAPPERS} wrappers, or past `limit`
  */
-function unwrapGzip(
+function unwrap(
   path: string,
   data: Uint8Array,
   limit: number,
 ): Pick<PathInput, "data" | "unpackedBytes"> {
   let unpackedBytes = 0;
   if (isResourceFileName(path)) return { data, unpackedBytes };
-  for (let depth = 1; detectFileType(data) === "gzip"; depth++) {
-    if (depth > MAX_GZIP_DEPTH) {
-      const hint = `above the ${MAX_GZIP_DEPTH} level limit`;
+  for (let depth = 1; ; depth++) {
+    const type = detectFileType(data);
+    if (type !== "gzip" && type !== "brotli") return { data, unpackedBytes };
+    if (depth > MAX_WRAPPERS) {
+      const hint = `above the ${MAX_WRAPPERS} level limit`;
       throw new UnsupportedError("container nesting", depth, hint);
     }
     const left = limit - unpackedBytes;
@@ -487,13 +498,16 @@ function unwrapGzip(
     try {
       // Stops at the first chunk past it. Node takes 1 to MAX_LENGTH, no 0.
       const maxOutputLength = Math.min(Math.max(left, 1), constants.MAX_LENGTH);
-      inflated = view(gunzipSync(data, { maxOutputLength }));
+      const inflate = type === "gzip" ? gunzipSync : brotliDecompressSync;
+      inflated = view(inflate(data, { maxOutputLength }));
     } catch (cause) {
       const code = (cause as NodeJS.ErrnoException).code;
       // Past MAX_LENGTH under a higher limit, it is Node that cannot hold it.
       if (code !== "ERR_BUFFER_TOO_LARGE" || left > constants.MAX_LENGTH) {
         const reason = isError(cause) ? cause.message : String(cause);
-        throw new CorruptError(`gzip stream of ${data.length} bytes failed to inflate: ${reason}`);
+        throw new CorruptError(
+          `${type} stream of ${data.length} bytes failed to inflate: ${reason}`,
+        );
       }
     }
     if (!inflated || inflated.length > left) {
@@ -506,7 +520,6 @@ function unwrapGzip(
     data = inflated;
     unpackedBytes += data.length;
   }
-  return { data, unpackedBytes };
 }
 
 /**

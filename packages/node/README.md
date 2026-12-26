@@ -107,6 +107,18 @@ too; its `load()` refuses gzip.
 - Zero bytes after the end of the gzip data are ignored. `open()` refuses such a file in browsers
   and in current Node.js versions.
 
+### Brotli-compressed files
+
+A WebGL build's `.br` files (`Build/<name>.data.br`) are unwrapped too, so `loadPath()` reads such a
+build as it is on disk. `load()` and `open()` of `unity-asset-reader` refuse brotli.
+
+- The file keeps its name, and a `.resS` or `.resource` file is never unwrapped, as with gzip.
+- Unity's marker at the start of the file, `UnityWeb Compressed Content (brotli)`, decides, not the
+  name: brotli data has no signature of its own. A `.br` file without the marker is not unwrapped.
+  Decompress it with `brotliDecompressSync()` of `node:zlib` and pass the result to `load()`.
+- Brotli has no checksum, so a damaged file can unwrap to wrong bytes without an error. A file cut
+  short is a `CorruptError`. Bytes after the end of the brotli data are ignored.
+
 ### Synchronous, like `load()`
 
 `loadPath()` blocks until everything is read and unpacked. In a server, run it in a worker thread.
@@ -182,8 +194,8 @@ files you do not trust, pass a limit that fits the files you expect:
 const env = loadPath("uploads", { maxDecompressedBytes: 256 * 1024 * 1024 });
 ```
 
-- The limit is per file, over everything unpacked from it: each gzip layer, and each bundle, nested
-  ones included. The default is 2147483647 bytes (just under 2 GiB), as for `load()`.
+- The limit is per file, over everything unpacked from it: each gzip or brotli layer, and each
+  bundle, nested ones included. The default is 2147483647 bytes (just under 2 GiB), as for `load()`.
 - A file over it throws an `UnsupportedError` with `kind` `"decompressed size"` that names it, or is
   left out with `onError`.
 - There is no limit on several files together, and none on the size of the files read: those take
@@ -203,9 +215,10 @@ Without `onError`, `loadPath()` throws:
   larger. The message names the file and the limit, 2147483647 bytes.
 - `CorruptError` when the parts of a split file have a gap. The message names the file and the
   first missing part.
-- `CorruptError` when a gzip-wrapped file is truncated or damaged, naming the file.
-- `UnsupportedError` (`kind` `"container nesting"`) when a file is wrapped in gzip more than 16
-  times.
+- `CorruptError` when a gzip-wrapped or brotli-compressed file is truncated or damaged, naming the
+  file.
+- `UnsupportedError` (`kind` `"container nesting"`) when a file is wrapped in gzip or brotli more
+  than 16 times.
 - `UnsupportedError` (`kind` `"decompressed size"`) when a file unpacks to more than
   [`maxDecompressedBytes`](#limit-what-a-file-may-unpack-to), naming the file.
 - `TypeError` or `RangeError` when an option has a wrong type or value.
@@ -221,12 +234,12 @@ not loaded.
 |---|---|
 | `loadPath(fileOrDir, options?)` | Read a file with its externals and sidecars, or every file below a folder, and `load()` them. `options.onError` says what to do with a file that cannot be read, `options.maxDecompressedBytes` how much one file may unpack to, `options.unityVersion` the version of files that [do not record one](#files-that-do-not-record-their-unity-version). Returns the `Env`. |
 | `readPath(fileOrDir, options?)` | Read the same files without loading them, for when you need the input files themselves or [other options of `load()`](#pass-other-options-to-load). Takes `onError` and `maxDecompressedBytes`. Returns `PathInput[]`. |
-| `PathInput` | One file read: `name`; `data`, its bytes, with split parts merged and gzip unwrapped; `parts`, how many split parts it was merged from (0 when it is not split); `unpackedBytes`, the size of its gzip layers unpacked. |
+| `PathInput` | One file read: `name`; `data`, its bytes, with split parts merged, gzip and brotli unwrapped; `parts`, how many split parts it was merged from (0 when it is not split); `unpackedBytes`, the size of its gzip and brotli layers unpacked. |
 
 `loadPath(path)` is `load(readPath(path))`. When you call the two yourself, pass `onError` and
-`maxDecompressedBytes` to both: `readPath()` applies them to reading and gzip, `load()` to unpacking
-and parsing. What `readPath()` leaves out is not in `env.errors`; only an `onError` function hears
-of it.
+`maxDecompressedBytes` to both: `readPath()` applies them to reading, gzip and brotli, `load()` to
+unpacking and parsing. What `readPath()` leaves out is not in `env.errors`; only an `onError`
+function hears of it.
 
 Full JSDoc is in the package's type declarations, so your editor shows it on hover.
 
