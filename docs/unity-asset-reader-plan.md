@@ -158,6 +158,11 @@ It is one rule for workspace siblings and npm deps alike. `rollup.reader.mjs` re
 own manifest, so adding a dep to `package.json` is the only step. `dist/` keeps the bare `import`;
 npm resolves it at install time.
 
+One exception (2026-12-26a): the generated WASM glue of `packages/encode`, in the package's own
+`wasm/` folder, is `external` too and ships next to `dist/`, as the decoder's does. The glue runs in
+Node and in browsers, so it names node builtins itself and cannot be bundled here. Node builtins stay
+out of the package's `external`.
+
 Consequences, accepted:
 
 - A dep is never both inlined in `dist/` and installed beside it. No second copy, and a security fix
@@ -1205,6 +1210,7 @@ mention are in scope.
   with etcpak 2.1 (BSD-3-Clause) and to ASTC with astc-encoder (Apache-2.0), in its own WASM. Both
   licenses are exceptions in D1, as ImageSharp's is.
 - `packages/decoder` does not change, and nothing is extracted from it (§2).
+- The externalization rule (§2) has one exception: the WASM glue of `packages/encode`.
 - D1, D2, D4, D5, §1, §2, the M6+ table, §5, §6 and §7 updated. So are R3, R4, R5, R12 and R14, and
   the upstream and attribution lines of `CLAUDE.md`. R8 points to §1 and keeps its text. The package
   tables of `CLAUDE.md` and the README change when the packages exist.
