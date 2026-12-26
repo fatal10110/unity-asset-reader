@@ -541,7 +541,7 @@ class field readers it needs are added to core.
     bundle's own `-buildTarget`, and records `Texture2D.GetPixels32(mip)` of every level of every
     readable Texture2D in `fixtures/texture-pixel-unity-goldens.json` (`fixtures/BUILDING.md`
     section 29), and `Cubemap.GetPixels(face, mip)`, `Texture2DArray.GetPixels32(slice, mip)`,
-    `Texture3D.GetPixels32(mip)` and `CubemapArray.GetPixels(face, arrayElement, mip)` (#357) of
+    `Texture3D.GetPixels32(mip)` and `CubemapArray.GetPixels(face, arrayElement, mip)` (2026-12-26f) of
     every level of every face and slice of the readable Cubemap, Texture2DArray, Texture3D and
     CubemapArray objects in `fixtures/texture-layer-pixel-unity-goldens.json`
     (`fixtures/BUILDING.md` sections 32 and 38). The editor decodes compressed levels on the CPU, with no GPU (`-nographics`).
@@ -1226,7 +1226,26 @@ some of their editors, and 2022.3.62f3 is one of them.
 - The checks between editors are made against the committed entries too: `HumanTrait.MuscleName` must
   be the same.
 - The editors are now 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1 and 6000.6.4f1.
-- What the oracles are for, how they are compared and every tolerance stay. The two exceptions of
-  2026-11-10a are not extended: 2022.3's `ASTC_4x4` cubemap and 3D texture are also 1 off, which
-  waits for the owner's ruling (`fixtures/BUILDING.md` section 32).
+- What the oracles are for and how they are compared stay.
+- Owner ruling 2026-12-26: the `ASTC_4x4` exception of 2026-11-10a (within 1 of the editor) also
+  covers 2022.3's `Cubemap.GetPixels` and `Texture3D.GetPixels32`, at level 0 only, where it was
+  measured. No other tolerance changes.
+- The likely cause: the pixels are consistent with the editor reading these textures through a half
+  float before it rounds to 8 bits (`fixtures/BUILDING.md` section 32). The decoder does not change.
 - §5 updated.
+
+**Revision 2026-12-26f** (#357): `CubemapArray` faces join the Unity editor's pixel oracle of
+2026-11-10a.
+
+- `make-texture-pixel-goldens.py` also records `CubemapArray.GetPixels(face, arrayElement, mip)` of
+  every level of every face, in `fixtures/texture-layer-pixel-unity-goldens.json`. They are compared
+  as the other faces and slices are.
+- Two editors only, by the owner's decision: 2022.3.62f3 and 6000.3.26f1. They cover both layouts
+  Unity has written since 2020.2. The layouts of 2019.1 to 2020.1 are checked against Unity's own type
+  trees, not against real files.
+- Owner ruling 2026-12-26: the `ASTC_4x4` exception of 2026-11-10a (within 1 of the editor) also
+  covers `CubemapArray.GetPixels` in those two editors, at level 0 only, where it was measured. No
+  other tolerance changes.
+- The likely cause is that of 2026-12-26d, the half float (`fixtures/BUILDING.md` sections 32 and
+  38). The decoder does not change.
+- §5 and R12 updated.

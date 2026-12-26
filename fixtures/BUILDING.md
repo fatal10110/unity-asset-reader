@@ -7745,28 +7745,39 @@ owner on 2026-11-11, exactly as listed, with no other tolerance change
 (https://github.com/fatal10110/unity-asset-reader/issues/331#issuecomment-6788141425; plan §5,
 revision 2026-11-10a):
 
-1. **ASTC_4x4 within 1.** Against `Cubemap.GetPixels` (every editor), `Texture3D.GetPixels32`
-   (2020.3, 6000.3, 6000.6) and 2019.4's `Texture2DArray.GetPixels32`, an `ASTC_4x4` face or slice
+1. **ASTC_4x4 within 1.** Against `Cubemap.GetPixels` (2019.4, 2020.3, 6000.3, 6000.6),
+   `Texture3D.GetPixels32` (2020.3, 6000.3, 6000.6) and 2019.4's `Texture2DArray.GetPixels32`, an `ASTC_4x4` face or slice
    is off by 1, already at level 0, while 2020.3+ arrays match exactly. Each face or slice is a
-   view of the image data through the same block decoder as a `Texture2D`, so the difference is
-   the editor's own decode path for those classes. The test allows 1 for exactly these paths.
+   view of the image data through the same block decoder as a `Texture2D`. The test allows 1 for
+   exactly these paths, for those of 2022.3 below, and for the `CubemapArray`s of section 38.
 2. **2019.4's ETC2 cube level 3.** For the 2x2 level 3 of `cube_47_ETC2_RGBA8`, 2019.4's
    `Cubemap.GetPixels` returns the bottom row twice, on every face. The bytes of that level are
    the same in the 2019.4 and 2020.3 bundles, and 2020.3 and later return the pixels we decode,
    so the test compares that level with the 2020.3 editor's pixels and asserts the defect.
 
-**Open: `ASTC_4x4` in 2022.3 (measured 2026-12-26, #334).** Exception 1 names its editors, and 2022.3
-is not one of them. It behaves the same: arrays match exactly, and a cubemap face or 3D slice is off
-by 1, at level 0 only. The numbers are the channel values that differ at level 0:
+**2022.3 (#334).** The owner extended exception 1 to 2022.3.62f3 on 2026-12-26: `Cubemap.GetPixels`
+and `Texture3D.GetPixels32`, within 1, at level 0 only, where the difference was measured. Its arrays
+match exactly. The channel values that differ, all at level 0 and all by 1:
 
 | Texture | 2019.4 | 2020.3 | 2022.3 | 6000.3 and 6000.6 |
 | --- | --- | --- | --- | --- |
 | `cube_48_ASTC_4x4`, of 6144 | 163 | 156 | 177 | 140 |
 | `volume_48_ASTC_4x4`, of 4096 | not built | 98 | 124 | 93 |
 
-No tolerance was added for it. Until the owner rules on it, a `todo` test holds these two textures to
-the bound of 0 and shows the difference. Every other face, slice and level of 2022.3 is within the
-bounds above.
+**The likely cause of exception 1 (measured 2026-12-26)** is a rounding step:
+
+- An ASTC block gives each channel as a 16-bit value `c`. Our decoder, like AssetStudio's, rounds it
+  straight to 8 bits: `(c * 255 + 32768) / 65536`.
+- Take `c / 65536` instead (65535 counts as 1.0), cut it down to a half float (truncated, not
+  rounded), and round that to 8 bits. Then every channel of every level of every `ASTC_4x4` cubemap,
+  array and 3D texture here equals the editor's, in all five editors. Without that step about 2% of
+  the cubemap and 3D channel values are 1 off.
+- So the pixels are consistent with the editor reading these textures through a half float. Unity's
+  source was not seen.
+- The 2020.3+ arrays, and the `Texture2D`s of section 29, hold no value that the two ways round
+  differently. They match either way, so they do not show which way the editor reads them.
+
+The decoder keeps its rounding, which is AssetStudio's.
 
 ## 33. The small PVRTC oracle (#441)
 
@@ -8003,7 +8014,7 @@ copied: no other editor has it, and `ios` covers Metal.
   within the owner's tolerance of #319.
 - **`mips`** (section 29): every level is within its format's bound, all 0 but `ASTC_6x6`'s 1.
 - **`cube-array-3d`** (section 32): exact, but for the `ASTC_4x4` cubemap and 3D texture, which are 1
-  off at level 0. That is open, see "Open" in section 32.
+  off at level 0, as the owner accepted (section 32).
 
 ### Left out
 
@@ -8203,9 +8214,13 @@ The bound of a compressed format is its largest error at level 0 of the section 
 | `DXT1`, `BC7`, `ETC2_RGBA8` | 0 | 0 |
 | `ASTC_4x4` | 0 | 1, at level 0 only |
 
-**`ASTC_4x4` is over its bound.** It is section 32's exception 1 again. The first cube of
-`cubes_48_ASTC_4x4` holds the same bytes as section 32's `cube_48_ASTC_4x4`, and the editor returns
-the same pixels for both, so the difference is the editor's own decode path for cubemaps.
-`CubemapArray.GetPixels32` returns the same pixels as `GetPixels`. The owner's ruling on that
-exception does not name `CubemapArray`, so the comparison stays strict, in a `todo` test of
-`packages/texture/tests/layers.test.ts`.
+**`ASTC_4x4` within 1, at level 0 only.** On 2026-12-26 the owner extended section 32's exception 1 to
+`CubemapArray.GetPixels` in 2022.3.62f3 and 6000.3.26f1, where it was measured. Every other level and
+format stays exact, and `packages/texture/tests/layers.test.ts` checks both. The channel values that
+differ, all by 1, of the 12288 at level 0 of each `cubes_48_ASTC_4x4` and `cubes_48_ASTC_4x4_sRGB`:
+401 in 2022.3 and 331 in 6000.3.
+
+The likely cause is the one section 32 describes. Rounded through a truncated half float, every
+channel of every level equals the editor's in both editors. The first cube of `cubes_48_ASTC_4x4`
+also holds the same bytes as section 32's `cube_48_ASTC_4x4`, and the editor returns the same pixels
+for both. `CubemapArray.GetPixels32` returns the same pixels as `GetPixels`.

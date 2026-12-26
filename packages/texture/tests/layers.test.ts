@@ -160,30 +160,29 @@ const MEASURED: Record<number, { bound: number; layers: number }> = {
 
 /**
  * Exception 1, accepted by the owner on #331 (comment 6788141425, plan §5
- * revision 2026-11-10a) and recorded in fixtures/BUILDING.md section 32: against `Cubemap.GetPixels` (every
- * editor), `Texture3D.GetPixels32` and 2019.4's `Texture2DArray.GetPixels32`
- * an ASTC_4x4 face or slice is within 1 of the editor, already at level 0,
- * while the same bytes as a Texture2D match exactly. 2020.3+ arrays match
- * exactly. No other format or class gets this limit.
+ * revision 2026-11-10a) and recorded in fixtures/BUILDING.md section 32: against
+ * `Cubemap.GetPixels` (2019.4, 2020.3, 6000.3 and 6000.6), `Texture3D.GetPixels32` (2020.3, 6000.3
+ * and 6000.6) and 2019.4's `Texture2DArray.GetPixels32` an ASTC_4x4 face or slice is within 1 of
+ * the editor, already at level 0, while the same bytes as a Texture2D match exactly. 2020.3+ arrays
+ * match exactly. On 2026-12-26 the owner extended it to 2022.3's `Cubemap.GetPixels` and
+ * `Texture3D.GetPixels32`, at level 0 only, where they differ (#334), and to
+ * `CubemapArray.GetPixels` of 2022.3 and 6000.3, also at level 0 only (#357). No other format,
+ * class or editor gets this limit. Section 32 records the likely cause.
  */
-function astcException(t: Layered, version: string): boolean {
-  return (
-    t.editor.format === TextureFormat.ASTC_RGB_4x4 &&
-    (t.editor.class !== "Texture2DArray" || version === "2019.4.41f2")
-  );
-}
-
-/**
- * Not covered by exception 1, whose ruling names four editors and three classes: 2022.3 (#334)
- * shows the same difference of 1 for ASTC_4x4 cubemap faces and 3D slices, and `CubemapArray`
- * (#357) in both its editors. Until the owner rules on it, these textures are left out of the
- * comparison and held to the plan's bound in a `todo` test below.
- */
-function awaitsRuling(t: Layered): boolean {
-  if (t.editor.format !== TextureFormat.ASTC_RGB_4x4) return false;
-  if (t.editor.class === "CubemapArray") return true;
-  return t.where.startsWith("2022.3.62f3 ") && t.editor.class !== "Texture2DArray";
-}
+const ASTC_EXCEPTION = [
+  "2019.4.41f2 Cubemap",
+  "2019.4.41f2 Texture2DArray",
+  "2020.3.30f1 Cubemap",
+  "2020.3.30f1 Texture3D",
+  "2022.3.62f3 Cubemap",
+  "2022.3.62f3 CubemapArray",
+  "2022.3.62f3 Texture3D",
+  "6000.3.26f1 Cubemap",
+  "6000.3.26f1 CubemapArray",
+  "6000.3.26f1 Texture3D",
+  "6000.6.4f1 Cubemap",
+  "6000.6.4f1 Texture3D",
+];
 
 /**
  * Exception 2, accepted in the same ruling: 2019.4's `Cubemap.GetPixels` returns the 2x2 level 3 of the
@@ -265,7 +264,6 @@ wasmTest(
     const measured = new Map<number, number>();
     const astc = new Set<string>();
     for (const t of LAYERED) {
-      if (awaitsRuling(t)) continue;
       const version = t.where.split(" ")[0]!;
       const etc2Cube =
         version === ETC2_CUBE.version && t.editor.class === "Cubemap" && t.editor.format === 47;
@@ -308,25 +306,21 @@ wasmTest(
           const error = maxError(image.data, editorPixels(levels[layer]!, width, height));
           measured.set(t.editor.format, Math.max(measured.get(t.editor.format) ?? 0, error));
           let limit = t.editor.format === TextureFormat.RGBA32 ? 0 : bound.get(t.editor.format)!;
-          if (astcException(t, version)) {
+          const path = `${version} ${t.editor.class}`;
+          if (
+            t.editor.format === TextureFormat.ASTC_RGB_4x4 &&
+            ASTC_EXCEPTION.includes(path) &&
+            (mip === 0 || (version !== "2022.3.62f3" && t.editor.class !== "CubemapArray"))
+          ) {
             limit = 1;
-            if (error > 0) astc.add(`${version} ${t.editor.class}`);
+            if (error > 0) astc.add(path);
           }
           assert.ok(error <= limit, `${at}: error ${error}, level 0 bound ${limit}`);
         });
       }
     }
     // The exception covers exactly the paths measured off by 1.
-    assert.deepEqual([...astc].sort(), [
-      "2019.4.41f2 Cubemap",
-      "2019.4.41f2 Texture2DArray",
-      "2020.3.30f1 Cubemap",
-      "2020.3.30f1 Texture3D",
-      "6000.3.26f1 Cubemap",
-      "6000.3.26f1 Texture3D",
-      "6000.6.4f1 Cubemap",
-      "6000.6.4f1 Texture3D",
-    ]);
+    assert.deepEqual([...astc].sort(), ASTC_EXCEPTION);
     // The table BUILDING.md section 32 records.
     for (const [format, { bound: b, layers }] of Object.entries(MEASURED)) {
       assert.equal(bound.get(Number(format)), b, `bound of ${format}`);
@@ -339,30 +333,10 @@ wasmTest(
   },
 );
 
-test("ASTC_4x4 of 2022.3's cubemap faces and 3D slices, and of CubemapArray = the editor's", {
-  skip,
-  todo: "off by 1; the owner's ruling on #331 names neither 2022.3 (#334) nor CubemapArray (#357)",
-}, async () => {
-  const own = LAYERED.filter(awaitsRuling);
-  // 2022.3's cubemap and 3D texture; two cubemap arrays in each of two editors.
-  assert.equal(own.length, 2 + 4);
-  const errors: Record<string, number> = {};
-  for (const t of own) {
-    for (let mip = 0; mip < t.editor.mipCount; mip++) {
-      (await decode(t, mip)).forEach(({ data, width, height }, layer) => {
-        const want = editorPixels(t.editor.levels[mip]![layer]!, width, height);
-        const error = maxError(data, want);
-        if (error > 0) errors[`${t.where} level ${mip} layer ${layer}`] = error;
-      });
-    }
-  }
-  assert.deepEqual(errors, {});
-});
-
 wasmTest(
   "an ASTC_4x4 CubemapArray's first cube is the Cubemap of the same bytes, for the editor and here",
   async () => {
-    // So the difference of 1 above is exception 1's: how the editor decodes a cubemap's ASTC.
+    // So the array's difference of 1 is the Cubemap's of exception 1.
     for (const version of ["2022.3.62f3", "6000.3.26f1"]) {
       const named = (name: string) =>
         LAYERED.find((t) => t.where === `${version} android ${name}`)!;
