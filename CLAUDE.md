@@ -20,6 +20,7 @@ them.
 | `unity-asset-reader-spine` | `packages/spine/` | published (2.x) | Spine export: groups skeleton data, atlases and page textures. Isomorphic. Depends on core (peer). |
 | `unity-asset-reader-shader` | `packages/shader/` | published (2.x) | Shader inspection text as AssetStudio writes it: GL/Metal source, SPIR-V disassembly. Pure TS. Depends on core (peer). |
 | `unity-asset-reader-animation` | `packages/animation/` | published (2.x) | AnimationClip curves as AssetStudio's `.anim` holds them: decoded streamed/dense/constant data, named paths, muscle attributes, events. Pure TS. Depends on core (peer). |
+| `unity-asset-reader-write` | `packages/write/` | not published (0.0.0) | Writes Unity files back: `writeSerializedFile()` replaces the bytes of existing objects. Layout ported from UnityPy. Pure TS, sync. Depends on core (peer). |
 | `unity-asset-reader-cli` | `packages/cli/` | published (2.x) | Command line tool (bin `unity-asset-reader-cli`): `ls`, `info`, `extract`, `dump`, `diff` over `loadPath()`. The one application: depends on core and the feature packages it uses as regular dependencies (plan D7). |
 | `texture2ddecoder-wasm` | `packages/decoder/` | published, stable | WASM bindings (emscripten, C++ submodule `texture2ddecoder/`) decoding BC/ETC/PVRTC/ASTC/ATC/Crunch textures to **BGRA**. Node + browser. |
 

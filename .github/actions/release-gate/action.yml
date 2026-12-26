@@ -100,6 +100,10 @@ runs:
       if: steps.plan.outputs.packages != ''
       shell: bash
       run: npm test -w unity-asset-reader-animation
+    - name: "write: build and test"
+      if: steps.plan.outputs.packages != ''
+      shell: bash
+      run: npm test -w unity-asset-reader-write
     - name: "cli: build and test"
       if: steps.plan.outputs.packages != ''
       shell: bash

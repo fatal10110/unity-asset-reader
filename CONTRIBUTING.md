@@ -241,7 +241,7 @@ success, so all of them can be required checks.
 | Status check | Runs when these change | What it does |
 |---|---|---|
 | `audit` | always | `npm audit --omit=dev`: no known vulnerability in the runtime dependencies |
-| `reader (node 20)`, `reader (node 22)` | `packages/{core,texture,node,mesh,audio,spine,shader,animation,cli}/**`, `fixtures/**`, `scripts/**`, `.github/**`, root config | `npm ci && npm run verify` (`check:lint`, build, test, `check:browser`, `check:types`, no-C# guard) |
+| `reader (node 20)`, `reader (node 22)` | `packages/{core,texture,node,mesh,audio,spine,shader,animation,write,cli}/**`, `fixtures/**`, `scripts/**`, `.github/**`, root config | `npm ci && npm run verify` (`check:lint`, build, test, `check:browser`, `check:types`, no-C# guard) |
 | `reader floor (node 20.19.0)`, `reader floor (node 22.12.0)` | same as `reader` | Tests the lowest versions of the packages' `engines`: `npm ci && npm run verify`, then `node scripts/check-node-floor.mjs` (`import` and `require()` of `unity-asset-reader`, `unity-asset-reader-texture` and `unity-asset-reader-node`) |
 | `decoder` | `packages/{decoder,core,texture,cli}/**`, `fixtures/**`, `examples/**`, the `docs/` demo, `scripts/check-node-floor.mjs`, `.github/**`, root config | Checks out the submodules, then `check:lint`, `build:wasm` (Docker), `build:rollup`, `npm test -w texture2ddecoder-wasm`, the texture package's and the CLI's tests with the WASM, and the Playwright tests (`npm run test:smoke`). Then `scripts/check-node-floor.mjs` with the WASM (`initTexture()` and decodes) on Node.js 20.19.0 and 22.12.0 |
 
@@ -295,6 +295,7 @@ Describe why you need it, how you see it working, and any alternatives you consi
     ├── spine/                    # unity-asset-reader-spine
     ├── shader/                   # unity-asset-reader-shader
     ├── animation/                # unity-asset-reader-animation
+    ├── write/                    # unity-asset-reader-write
     ├── cli/                      # unity-asset-reader-cli (the command line tool)
     └── decoder/                  # texture2ddecoder-wasm
         ├── src/                  # TypeScript source (index.ts)
