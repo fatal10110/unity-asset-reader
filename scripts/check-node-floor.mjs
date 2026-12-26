@@ -5,7 +5,7 @@
 // modules only, so `require()` needs `require(esm)`), loads a fixture with `loadPath()`, and
 // decodes its textures after `initTexture()` (the decoder's ES-module glue needs ESM syntax
 // detection). The decoded pixels must match the oracle goldens. unity-asset-reader-encode, the other
-// package with such glue, encodes one picture each way (#543).
+// package with such glue, encodes a picture with each of its two WASM modules (#543, #545).
 //
 // The decode needs `packages/decoder/wasm/`, and the encode `packages/encode/wasm/`, built with
 // Docker (`npm run build:wasm`). Without its WASM each is skipped, unless REQUIRE_WASM=1, which
@@ -24,7 +24,7 @@ const LZMA = "lzma.bundle";
 /** A fixture of Texture2Ds whose goldens UnityPy and AssetStudio agree on (no `oracleNote`). */
 const TEXTURES = "editor/2019.4.41f2/block/ios";
 const WASM = "packages/decoder/wasm/texture2ddecoder.wasm";
-const ENCODE_WASM = "packages/encode/wasm/etcpak.wasm";
+const ENCODE_WASM = ["packages/encode/wasm/etcpak.wasm", "packages/encode/wasm/astcenc.wasm"];
 
 const bundle = (name) => join(root, "fixtures/bundles", name);
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -86,7 +86,7 @@ function built(wasm) {
 }
 
 const decode = built(WASM);
-const encode = built(ENCODE_WASM);
+const encode = ENCODE_WASM.every(built);
 
 const imported = {
   core: await import("unity-asset-reader"),
@@ -110,8 +110,10 @@ for (const [how, packages] of [
   console.log(`node ${process.version}, ${how}: load, loadPath, ${what}: ok`);
 
   const { encodeTexture } = packages.encode;
-  const { ETC2_RGB, RGB24 } = packages.core.TextureFormat;
+  const { ASTC_RGB_4x4, ETC2_RGB, RGB24 } = packages.core.TextureFormat;
   const image = { data: new Uint8Array(64), width: 4, height: 4 };
   assert.equal((await encodeTexture(image, encode ? ETC2_RGB : RGB24)).length, encode ? 8 : 48);
-  console.log(`node ${process.version}, ${how}: ${encode ? "ETC2" : "RGB24, no WASM,"} encode: ok`);
+  if (encode) assert.equal((await encodeTexture(image, ASTC_RGB_4x4)).length, 16);
+  const formats = encode ? "ETC2 and ASTC" : "RGB24, no WASM,";
+  console.log(`node ${process.version}, ${how}: ${formats} encode: ok`);
 }

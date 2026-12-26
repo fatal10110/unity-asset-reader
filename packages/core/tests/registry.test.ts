@@ -42,6 +42,7 @@ const NO_TYPE_TREE = fixtureNames().filter((name) => name.includes("/lz4-notypet
 const HARDCODED: ReadonlySet<number> = new Set([
   ClassID.Texture2D,
   ClassID.Cubemap,
+  ClassID.CubemapArray,
   ClassID.Texture2DArray,
   ClassID.Texture3D,
   ClassID.AssetBundle,
@@ -164,10 +165,12 @@ test("the read() texture checks cover .resS and inline data, typed and not, ever
       kinds.add(`${editor} ${typed} ${where}`);
     }
   }
-  for (const editor of ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1"]) {
+  for (const editor of ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.25f1"]) {
     for (const typed of ["typed", "notypetree"]) assert.ok(kinds.has(`${editor} ${typed} resS`));
   }
-  assert.ok(kinds.has("6000.3.25f1 typed inline"));
+  for (const editor of ["2022.3.62f3", "6000.3.25f1"]) {
+    assert.ok(kinds.has(`${editor} typed inline`));
+  }
 });
 
 for (const name of TEXTURE_FIXTURES.filter((n) => n.includes("/lz4-notypetree/"))) {
@@ -204,7 +207,7 @@ for (const name of TYPED.filter(hasOthers)) {
 
 test("read() of a TextAsset equals the oracle's dump", () => {
   const names = TYPED.filter((n) => n.endsWith("/shared"));
-  assert.equal(names.length, 9);
+  assert.equal(names.length, 12);
   for (const name of names) {
     const obj = loadName(name).objects.find((o) => o.type === ClassID.TextAsset);
     assert.ok(obj, `${name}: no TextAsset`);

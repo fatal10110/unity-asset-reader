@@ -8,13 +8,14 @@ import { before, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   CorruptError,
+  type CubemapArrayData,
   type CubemapData,
   type Sprite,
   type Texture2DArrayData,
 } from "unity-asset-reader";
 import type { RgbaImage } from "../src/convert.js";
 import { initTexture } from "../src/decode.js";
-import { decodeCubemap, decodeTexture2DArray } from "../src/layers.js";
+import { decodeCubemap, decodeCubemapArray, decodeTexture2DArray } from "../src/layers.js";
 import { cutSprite, spriteSize, type SpriteRect } from "../src/sprite.js";
 
 // Without a built WASM the one test that reaches the decoder skips, as in decode.test.ts.
@@ -60,6 +61,18 @@ test("an array or cubemap of 0 pixels throws CorruptError, whatever its data", a
   }
   const cube = { m_Width: 0, m_Height: 0, m_TextureFormat: 4, imageData: new Uint8Array(0) };
   await assert.rejects(decodeCubemap(cube as CubemapData), corrupt(/its faces are empty/));
+});
+
+test("a CubemapArray of any count without image data, or of 0 pixels, throws CorruptError", async () => {
+  const cubes = (m_CubemapCount: number, bytes: number, m_Width = 4) =>
+    ({ ...array(1, bytes), m_Width, m_CubemapCount }) as unknown as CubemapArrayData;
+  for (const count of [1, 20_000_000, 2 ** 31 - 1]) {
+    await assert.rejects(decodeCubemapArray(cubes(count, 0)), corrupt(/its faces are empty/));
+  }
+  await assert.rejects(decodeCubemapArray(cubes(2, 12, 0)), corrupt(/its faces are empty/));
+  for (const count of [0, -1]) {
+    await assert.rejects(decodeCubemapArray(cubes(count, 64)), corrupt(/does not split into/));
+  }
 });
 
 test("a depth of slices shorter than a slice ends at the first", { skip }, async () => {

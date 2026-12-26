@@ -530,7 +530,8 @@ class field readers it needs are added to core.
 - **Golden oracle for the humanoid muscle-to-bone conversion: the Unity editor** (2026-11-08e), for
   that conversion only; AssetStudio `c37af7d` has none.
   - `scripts/make-humanoid-goldens.py` runs outside the package on the Windows host. It opens a
-    scratch project per fixture editor (its C# held in the script, R2).
+    scratch project per fixture editor (its C# held in the script, R2). The editors can be recorded
+    separately (2026-12-26d).
   - It loads the committed typed bundles with `AssetBundle.LoadFromFile`. It feeds each humanoid
     fixture clip's authored muscle and root values, at its keys and the midpoints between them, to
     `HumanPoseHandler.SetHumanPose` on the bundle's own prefab and Avatar, in batchmode without play
@@ -552,15 +553,16 @@ class field readers it needs are added to core.
   3D texture depth slices: the Unity editor** (2026-11-10a), for those pixels only; AssetStudio `c37af7d` and UnityPy decode level 0 only. Class fields stay
   UnityPy's.
   - `scripts/make-texture-pixel-goldens.py` runs outside the package on the Windows host, in a
-    scratch project per fixture editor (its C# held in the script, R2).
+    scratch project per fixture editor (its C# held in the script, R2). The editors can be recorded
+    separately (2026-12-26d).
   - It loads the committed bundles with `AssetBundle.LoadFromFile`, in batchmode under the
     bundle's own `-buildTarget`, and records `Texture2D.GetPixels32(mip)` of every level of every
     readable Texture2D in `fixtures/texture-pixel-unity-goldens.json` (`fixtures/BUILDING.md`
-    section 29), and `Cubemap.GetPixels(face, mip)`, `Texture2DArray.GetPixels32(slice, mip)`
-    and `Texture3D.GetPixels32(mip)` of every level of every face and slice of the readable
-    Cubemap, Texture2DArray and Texture3D objects in
-    `fixtures/texture-layer-pixel-unity-goldens.json` (`fixtures/BUILDING.md` section 32). The
-    editor decodes compressed levels on the CPU, with no GPU (`-nographics`).
+    section 29), and `Cubemap.GetPixels(face, mip)`, `Texture2DArray.GetPixels32(slice, mip)`,
+    `Texture3D.GetPixels32(mip)` and `CubemapArray.GetPixels(face, arrayElement, mip)` (2026-12-26f) of
+    every level of every face and slice of the readable Cubemap, Texture2DArray, Texture3D and
+    CubemapArray objects in `fixtures/texture-layer-pixel-unity-goldens.json`
+    (`fixtures/BUILDING.md` sections 32 and 38). The editor decodes compressed levels on the CPU, with no GPU (`-nographics`).
   - Uncompressed formats match exactly. A compressed format's levels, faces and slices match
     within the largest channel error that format has at level 0 of a plain Texture2D against the
     editor; no other tolerance.
@@ -1260,6 +1262,23 @@ AssetStudio's `.anim` export, which leaves `m_BeginTime` out; its FBX export add
   segment backwards, to values the clip does not hold. The export holds the first sample there
   (`fixtures/BUILDING.md` section 35).
 
+**Revision 2026-12-26d** (#334): the two Unity editor oracles (2026-11-08e, 2026-11-10a) can record
+some of their editors, and 2022.3.62f3 is one of them.
+
+- `make-humanoid-goldens.py` and `make-texture-pixel-goldens.py` take one or more editors with
+  `--unity`. The entries of the other editors stay byte for byte as committed. Before this, every run
+  needed all the editors on one machine.
+- The checks between editors are made against the committed entries too: `HumanTrait.MuscleName` must
+  be the same.
+- The editors are now 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1 and 6000.6.4f1.
+- What the oracles are for and how they are compared stay.
+- Owner ruling 2026-12-26: the `ASTC_4x4` exception of 2026-11-10a (within 1 of the editor) also
+  covers 2022.3's `Cubemap.GetPixels` and `Texture3D.GetPixels32`, at level 0 only, where it was
+  measured. No other tolerance changes.
+- The likely cause: the pixels are consistent with the editor reading these textures through a half
+  float before it rounds to 8 bits (`fixtures/BUILDING.md` section 32). The decoder does not change.
+- §5 updated.
+
 **Revision 2026-12-26e** (#558, owner's decision): Unity 6000.7 bundles are read, and Unity's own
 tools are the parsing oracle for them.
 
@@ -1275,3 +1294,19 @@ tools are the parsing oracle for them.
 - The fields new in 6000.7's `Shader` come from the type trees the editor writes.
 - `unity-asset-reader-write` does not write these formats.
 - §5, R12 and `CLAUDE.md` updated.
+
+**Revision 2026-12-26f** (#357): `CubemapArray` faces join the Unity editor's pixel oracle of
+2026-11-10a.
+
+- `make-texture-pixel-goldens.py` also records `CubemapArray.GetPixels(face, arrayElement, mip)` of
+  every level of every face, in `fixtures/texture-layer-pixel-unity-goldens.json`. They are compared
+  as the other faces and slices are.
+- Two editors only, by the owner's decision: 2022.3.62f3 and 6000.3.26f1. They cover both layouts
+  Unity has written since 2020.2. The layouts of 2019.1 to 2020.1 are checked against Unity's own type
+  trees, not against real files.
+- Owner ruling 2026-12-26: the `ASTC_4x4` exception of 2026-11-10a (within 1 of the editor) also
+  covers `CubemapArray.GetPixels` in those two editors, at level 0 only, where it was measured. No
+  other tolerance changes.
+- The likely cause is that of 2026-12-26d, the half float (`fixtures/BUILDING.md` sections 32 and
+  38). The decoder does not change.
+- §5 and R12 updated.

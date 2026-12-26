@@ -5,10 +5,12 @@ import { ClassID, load, type Texture2DData } from "unity-asset-reader";
 import { decodeTexture2D, type RgbaImage } from "unity-asset-reader-texture";
 import { loadFixture } from "../../../fixtures/helpers.js";
 
-/** The WASM the ETC and BC tests need, both built with Docker: this package's and the decoder's. */
-const missing = ["encode/wasm/etcpak.wasm", "decoder/wasm/texture2ddecoder.wasm"].filter(
-  (wasm) => !existsSync(fileURLToPath(new URL(`../../${wasm}`, import.meta.url))),
-);
+/** The WASM the block format tests need, built with Docker: this package's two and the decoder's. */
+const missing = [
+  "encode/wasm/etcpak.wasm",
+  "encode/wasm/astcenc.wasm",
+  "decoder/wasm/texture2ddecoder.wasm",
+].filter((wasm) => !existsSync(fileURLToPath(new URL(`../../${wasm}`, import.meta.url))));
 
 /** The `skip` option of a test that needs the WASM. With REQUIRE_WASM=1 (CI) nothing skips. */
 export const skip =

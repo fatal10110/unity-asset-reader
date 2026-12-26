@@ -32,6 +32,7 @@ import {
 import { readShader, type Shader } from "./Shader.js";
 import { readTexture2D, type Texture2D } from "./Texture2D.js";
 import { readCubemap, type Cubemap } from "./Cubemap.js";
+import { readCubemapArray, type CubemapArray } from "./CubemapArray.js";
 import {
   readTexture2DArray,
   readTexture3D,
@@ -53,6 +54,7 @@ import {
   toAnimationClipFields,
   toAnimationFields,
   toCubemapFields,
+  toCubemapArrayFields,
   toTexture2DArrayFields,
   toTexture3DFields,
   toAnimatorControllerFields,
@@ -105,6 +107,7 @@ import {
   type TextAssetFields,
   type Texture2DFields,
   type CubemapFields,
+  type CubemapArrayFields,
   type Texture2DArrayFields,
   type Texture3DFields,
   type VideoClipFields,
@@ -164,6 +167,22 @@ export interface Texture2DArrayData extends Texture2DArray {
 }
 
 /**
+ * A `CubemapArray` as `obj.read()` returns it: every field `readCubemapArray`
+ * reads, plus the image bytes of all cubes wherever they live and the
+ * platform, as {@link Texture2DData} has them.
+ */
+export interface CubemapArrayData extends CubemapArray {
+  /** The platform the object's file was built for; see {@link Texture2DData.platform}. */
+  platform: BuildTarget;
+  /**
+   * The image data of all cubes, each face
+   * `imageData.length / (6 * m_CubemapCount)` bytes with all its mip levels;
+   * resolved as {@link Texture2DData.imageData} is.
+   */
+  imageData: Uint8Array;
+}
+
+/**
  * A `Texture3D` as `obj.read()` returns it: every field `readTexture3D`
  * reads, plus the image bytes wherever they live and the platform, as
  * {@link Texture2DData} has them.
@@ -202,6 +221,7 @@ export type MonoBehaviourData = MonoBehaviour & { [field: string]: unknown };
 export interface ObjectDataMap {
   Texture2D: Texture2DData;
   Cubemap: CubemapData;
+  CubemapArray: CubemapArrayData;
   Texture2DArray: Texture2DArrayData;
   Texture3D: Texture3DData;
   AssetBundle: AssetBundle;
@@ -240,6 +260,7 @@ export interface ObjectDataMap {
 export interface AssetDataMap {
   Texture2D: Texture2DFields;
   Cubemap: CubemapFields;
+  CubemapArray: CubemapArrayFields;
   Texture2DArray: Texture2DArrayFields;
   Texture3D: Texture3DFields;
   AssetBundle: AssetBundleFields;
@@ -299,6 +320,7 @@ type ClassReader<T> = (reader: ObjectReader, resources: ResourceReader | undefin
 const CLASS_READERS: { readonly [K in keyof ObjectDataMap]: ClassReader<ObjectDataMap[K]> } = {
   Texture2D: readTexture2DData,
   Cubemap: (reader, resources) => withImageData(readCubemap(reader), reader, resources),
+  CubemapArray: (reader, resources) => withImageData(readCubemapArray(reader), reader, resources),
   Texture2DArray: (reader, resources) =>
     withImageData(readTexture2DArray(reader), reader, resources),
   Texture3D: (reader, resources) => withImageData(readTexture3D(reader), reader, resources),
@@ -389,6 +411,7 @@ type FieldMapper<K extends keyof ObjectDataMap> = (
 const FIELD_MAPPERS: { readonly [K in keyof ObjectDataMap]: FieldMapper<K> } = {
   Texture2D: toTexture2DFields,
   Cubemap: toCubemapFields,
+  CubemapArray: toCubemapArrayFields,
   Texture2DArray: toTexture2DArrayFields,
   Texture3D: toTexture3DFields,
   AssetBundle: toAssetBundleFields,
@@ -467,7 +490,8 @@ function readTexture2DData(
 function withImageData<
   T extends {
     m_Width: number;
-    m_Height: number;
+    /** A CubemapArray has none: its faces are square. */
+    m_Height?: number;
     "image data": Uint8Array;
     m_StreamData?: ResourceRef;
   },

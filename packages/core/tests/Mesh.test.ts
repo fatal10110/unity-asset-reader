@@ -58,7 +58,7 @@ function tpkTree(name: string, reader: ObjectReader): unknown {
   ).readTypeTree();
 }
 
-test("the fixtures hold 49 Meshes: 2019.4, 2020.3 and 6000.3, typed and not", () => {
+test("the fixtures hold 67 Meshes: 2019.4, 2020.3, 2022.3 and 6000.3, typed and not", () => {
   const count = FIXTURES.flatMap((name) =>
     Object.values(golden(name).objects).flatMap((objs) =>
       objs.filter((o) => o.classId === ClassID.Mesh),
@@ -69,10 +69,10 @@ test("the fixtures hold 49 Meshes: 2019.4, 2020.3 and 6000.3, typed and not", ()
   // skinned, typed and not, and skinned-compressed, typed only and not from
   // 2020.3 (#285, MeshSkinned.test.ts); the scene bundles' skinned mesh,
   // typed and not (#305, section 24); the legacy-animation bundles' blend
-  // shape quad, typed and not (#314, section 25); the clip-samples quad (#379, section 35),
-  // typed and not, in 6000.3 only.
-  assert.equal(count, 12 + 3 * 2 * 2 + 3 + 3 * 2 + 2 + 3 * 2 + 3 * 2 + 2);
-  for (const editor of ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1"]) {
+  // shape quad, typed and not (#314, section 25); the clip-samples quad (#379, section 35) and
+  // the textured-mesh crate (#402, section 37), typed and not, in 6000.3 only.
+  assert.equal(count, 16 + 4 * 2 * 2 + 4 + 4 * 2 + 3 + 4 * 2 + 4 * 2 + 2 + 2);
+  for (const editor of ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.25f1"]) {
     assert.ok(FIXTURES.includes(`editor/${editor}/lz4/main`), editor);
     assert.ok(FIXTURES.includes(`editor/${editor}/lz4-notypetree/main`), editor);
   }
@@ -139,7 +139,7 @@ for (const name of FIXTURES) {
 
 // --- the mesh bundles (#253, #257) -------------------------------------------------------
 
-const MESH_EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1"];
+const MESH_EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1"];
 const MESH_BUNDLES = FIXTURES.filter((name) => /\/mesh\/[^/]+\/mesh(-compressed)?$/.test(name));
 
 /** The fixture Mesh named `name` in a mesh bundle, decoded. */

@@ -33,7 +33,9 @@ for (const [how, entry] of [
 
   test(`${how} of the build loads the WASM by itself in Node.js`, { skip }, async () => {
     const { encodeTexture } = await entry();
-    assert.equal((await encodeTexture(pixel, TextureFormat.ETC2_RGBA8)).length, 16);
+    for (const format of [TextureFormat.ETC2_RGBA8, TextureFormat.ASTC_RGB_4x4]) {
+      assert.equal((await encodeTexture(pixel, format)).length, 16);
+    }
   });
 }
 
@@ -46,11 +48,15 @@ test("the published tarball holds dist, wasm, the licenses, NOTICE and README on
   assert.strictEqual(result.status, 0, result.stderr);
 
   const files: string[] = JSON.parse(result.stdout)[0].files.map((f: { path: string }) => f.path);
-  const built = ["wasm/etcpak.js", "wasm/etcpak.wasm"].filter((f) =>
-    existsSync(join(packageRoot, f)),
-  );
+  const built = [
+    "wasm/astcenc.js",
+    "wasm/astcenc.wasm",
+    "wasm/etcpak.js",
+    "wasm/etcpak.wasm",
+  ].filter((f) => existsSync(join(packageRoot, f)));
   assert.deepStrictEqual(files.filter((path) => !path.startsWith("dist/")).sort(), [
     "LICENSE",
+    "LICENSE-APACHE",
     "LICENSE-BC7ENC",
     "LICENSE-ETCPAK",
     "NOTICE",
@@ -64,13 +70,15 @@ test("the published tarball holds dist, wasm, the licenses, NOTICE and README on
   );
 });
 
-const upstream = join(packageRoot, "etcpak/LICENSE.txt");
-test("LICENSE-ETCPAK is the submodule's license", { skip: !existsSync(upstream) }, () => {
-  assert.equal(
-    readFileSync(join(packageRoot, "LICENSE-ETCPAK"), "utf8"),
-    readFileSync(upstream, "utf8"),
-  );
-});
+for (const [file, submodule] of [
+  ["LICENSE-ETCPAK", "etcpak"],
+  ["LICENSE-APACHE", "astc-encoder"],
+] as const) {
+  const upstream = join(packageRoot, submodule, "LICENSE.txt");
+  test(`${file} is the license of ${submodule}`, { skip: !existsSync(upstream) }, () => {
+    assert.equal(readFileSync(join(packageRoot, file), "utf8"), readFileSync(upstream, "utf8"));
+  });
+}
 
 const bc7enc = join(packageRoot, "etcpak/bc7enc.cpp");
 test("LICENSE-BC7ENC is the license at the end of bc7enc.cpp", {

@@ -32,7 +32,7 @@ const golden = JSON.parse(
   editors: Record<string, Record<string, Set>>;
 };
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"];
 const TEXTURES: Record<string, Record<string, number>> = {
   windows: { "4_RGBA32": 4, "4_RGBA32_20x12": 4, "10_DXT1": 10, "12_DXT5": 12, "25_BC7": 25 },
   android: { "45_ETC2_RGB": 45, "47_ETC2_RGBA8": 47, "48_ASTC_4x4": 48, "50_ASTC_6x6": 50 },

@@ -24,7 +24,7 @@ How to use it:
 
 ## Contents
 
-- [Editors](#editors) - the three Unity versions and their formats
+- [Editors](#editors) - the Unity versions of the base bundles and their formats
 - [1. Create the project (once per editor)](#1-create-the-project-once-per-editor) - the Unity project, test data and the two C# files
 - [2. Build (batch mode, no GUI)](#2-build-batch-mode-no-gui) - the batch-mode command
 - [3. Copy into the repo](#3-copy-into-the-repo) - which files go into `fixtures/bundles/editor/`
@@ -57,6 +57,9 @@ How to use it:
 - [31. The `humanoid2` bundles: two more humanoid rigs](#31-the-humanoid2-bundles-two-more-humanoid-rigs-325) - rotated bind pose, fingers, UpperChest, and a rig without one
 - [33. The small PVRTC oracle](#33-the-small-pvrtc-oracle-441) - Imagination's pixels of PVRTC textures below 2 x 2 blocks, no Unity build
 - [35. The `clip-samples` bundles and the clip sampling oracle](#35-the-clip-samples-bundles-and-the-clip-sampling-oracle-379-412) - what Unity plays between the keys of a Mecanim clip
+- [36. The Unity 2022.3 LTS bundles](#36-the-unity-20223-lts-bundles-334) - the bundle families from 2022.3.62f3, in one project
+- [37. The `textured-mesh` bundles](#37-the-textured-mesh-bundles-402) - a mesh with its materials and their textures
+- [38. The `cubemap-array` bundles](#38-the-cubemap-array-bundles-357) - cubemap arrays, inline and in a `.resS`
 - [39. The Unity 6000.7 bundles and Unity's own tools](#39-the-unity-60007-bundles-and-unitys-own-tools-558) - format 26 and UnityFS 9 bundles, and their goldens from WebExtract and binary2text
 
 ## Editors
@@ -65,10 +68,13 @@ How to use it:
 |---|---|---|---|
 | 2019.4.41f2 | v7 | **21** | version 1 |
 | 2020.3.30f1 | v7 | **22** | version 1 |
+| 2022.3.62f3 | v8 | **22** | version 2 |
 | 6000.3.25f1 | v8 | **22** | version 2 |
 
 Windows, build target `StandaloneWindows64`, no extra modules. Format 20 and
-older (Unity 2019.2 and earlier) have no fixture.
+older (Unity 2019.2 and earlier) have no fixture. 2022.3.62f3 builds all its bundles in one project
+([section 36](#36-the-unity-20223-lts-bundles-334)); the other sections do not repeat it in their
+editor lists.
 
 ## 1. Create the project (once per editor)
 
@@ -2841,15 +2847,15 @@ Extra fields:
 
 | Objects | Golden | Why not |
 | --- | --- | --- |
-| 55 Mesh (`main` bundles; `mesh` bundles, section 20; the `scene` skinned mesh and the `legacy-animation` quad, sections 24 and 25; the `clip-samples` quad, section 35) | 45 OBJ; the skinned ones also their decoded `m_Skin` (`skin`, #285) | 4 in the typed 6000.6 `mesh-skinned`, `scene` and `legacy-animation` bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 6 `basevertex` (section 20): `ExportMesh` writes the indices without their submesh's `baseVertex`, which unity-asset-reader adds (#257). Not a golden, so the entry holds an `exportError` and that OBJ's size and hash as `objWithoutBaseVertex` |
-| 51 AudioClip (`audio`, `adpcm` and `audiohdr` bundles, section 11) | 51 WAV | |
-| 32 TextAsset | 32 files | |
-| 9 Font (`font` bundles, section 11) | 9 `.ttf` files, each `glyphs.ttf` to the byte | |
-| 9 VideoClip (`video` bundles, section 11) | 9 `.webm` files, each `clip.webm` to the byte | |
-| 182 AnimationClip (`animation`, `animator`, `scene`, `legacy-animation` and `ui-animation` bundles, sections 22 to 26; `humanoid` and `humanoid2`, sections 28 and 31; `clip-samples`, section 35) | 141 curve dumps: every clip of 2019.4, 2020.3 and 6000.3.26f1, typed and not; 6 with a `verdict` (below); and 6000.6.4f1's `legacy` and `dense` without type trees | The other 41 of the 43 in the 6000.6 bundles: with type trees `c37af7d` cannot read format 23; without them it reads the clips without `GenericBinding.metaData` (6000.5), so the bindings come out misread and `Convert()` throws (`ArgumentException`), or the object does not load. The two it exports have no binding or one whose misreading changes nothing, and match |
-| 42 Shader (`shader` and `shader-variants` bundles, section 18) | 23 `.shader` texts: 12 by `ExportShader`, the 2019.4 and 2020.3 Android and iOS ones; 11 by the composite of step 4c, `UAR/ShaderFixtureSecond` of the 6000.3.26f1 Android and iOS and the 6000.6.4f1 Android `shader` bundles, and both shaders of the three `shader-variants` bundles (#283). The Vulkan programs of the 2020.3 and 6000.x Android ones from the hybrid of step 4b | 14 Windows ones: Direct3D 11, not exported (see step 4). 5 `UAR/ShaderFixture` of 6000.x Android and iOS: its `Int` property `_Count` makes `ConvertSerializedShader` throw `ArgumentOutOfRangeException` |
-| 127 Sprite (section 12's `sprite` and the `legacy-probe`, `rotation-probe`, `split-alpha` and `variant` bundles of section 14) | 112 PNG, every 2019.4.41f2 and 6000.3.25f1 one; 19 with a `verdict` (below) | 15 in the 6000.6 bundles: SerializedFile format 23 |
-| 148 Texture2D | 105 PNG | 29 in the 6000.6 bundles: `c37af7d` cannot read SerializedFile format 23 at all. 9 dynamic-font "Font Texture"s: 0x0, no image data (`ExportTexture2D` returns false). 5 in formats 66 to 74 (ASTC_HDR_4x4, ASTC_HDR_12x12, RG32, RGB48, RGBA64): AssetStudio's `TextureFormat` enum has an extra `R16_Alt` at 66, so from there on it names and decodes the next format (Unity's RG32, 72, as ASTC_HDR_12x12) |
+| 73 Mesh (`main` bundles; `mesh` bundles, section 20; the `scene` skinned mesh and the `legacy-animation` quad, sections 24 and 25; the `clip-samples` quad, section 35; the `textured-mesh` crate, section 37) | 61 OBJ; the skinned ones also their decoded `m_Skin` (`skin`, #285) | 4 in the typed 6000.6 `mesh-skinned`, `scene` and `legacy-animation` bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 8 `basevertex` (section 20): `ExportMesh` writes the indices without their submesh's `baseVertex`, which unity-asset-reader adds (#257). Not a golden, so the entry holds an `exportError` and that OBJ's size and hash as `objWithoutBaseVertex` |
+| 68 AudioClip (`audio`, `adpcm` and `audiohdr` bundles, section 11) | 68 WAV | |
+| 38 TextAsset | 38 files | |
+| 12 Font (`font` bundles, section 11) | 12 `.ttf` files, each `glyphs.ttf` to the byte | |
+| 12 VideoClip (`video` bundles, section 11) | 12 `.webm` files, each `clip.webm` to the byte | |
+| 225 AnimationClip (`animation`, `animator`, `scene`, `legacy-animation` and `ui-animation` bundles, sections 22 to 26; `humanoid` and `humanoid2`, sections 28 and 31; `clip-samples`, section 35) | 184 curve dumps: every clip of 2019.4, 2020.3, 2022.3 and 6000.3.26f1, typed and not; 6 with a `verdict` (below); and 6000.6.4f1's `legacy` and `dense` without type trees | The other 41 of the 43 in the 6000.6 bundles: with type trees `c37af7d` cannot read format 23; without them it reads the clips without `GenericBinding.metaData` (6000.5), so the bindings come out misread and `Convert()` throws (`ArgumentException`), or the object does not load. The two it exports have no binding or one whose misreading changes nothing, and match |
+| 58 Shader (`shader` and `shader-variants` bundles, section 18) | 31 `.shader` texts: 12 by `ExportShader`, the 2019.4 and 2020.3 Android and iOS ones; 19 by the composite of step 4c, `UAR/ShaderFixtureSecond` of the 2022.3.62f3 and 6000.3.26f1 Android and iOS and the 6000.6.4f1 Android `shader` bundles, and both shaders of the five `shader-variants` bundles (#283). The Vulkan programs of the 2020.3, 2022.3 and 6000.x Android ones from the hybrid of step 4b | 18 Windows ones: Direct3D 11, not exported (see step 4). 9 `UAR/ShaderFixture` of 2022.3 and 6000.x Android and iOS: its `Int` property `_Count` makes `ConvertSerializedShader` throw `ArgumentOutOfRangeException` |
+| 169 Sprite (section 12's `sprite`, the two of each `animation` bundle, and the `legacy-probe`, `rotation-probe`, `split-alpha` and `variant` bundles of section 14) | 150 PNG, every one but 6000.6's; 19 with a `verdict` (below) | 19 in the 6000.6 bundles: SerializedFile format 23 |
+| 254 Texture2D | 195 PNG | 40 in the 6000.6 bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 12 dynamic-font "Font Texture"s: 0x0, no image data (`ExportTexture2D` returns false). 7 in formats 66 to 74 (ASTC_HDR_4x4, ASTC_HDR_12x12, RG32, RGB48, RGBA64): AssetStudio's `TextureFormat` enum has an extra `R16_Alt` at 66, so from there on it names and decodes the next format (Unity's RG32, 72, as ASTC_HDR_12x12) |
 
 ### Texture decoding checks
 
@@ -2888,7 +2894,7 @@ then compares the golden with what `GetImage()` cuts instead and asserts the dif
   CRC-32 (`blendShape.42599183`).
 - unity-asset-reader reads the renderer and names them (`blendShape.smile`). The test hashes the
   names back and compares the rest.
-- Every 2019.4 and 2020.3 `smile` and `walk` names them as unity-asset-reader does.
+- Every 2019.4, 2020.3 and 2022.3 `smile` and `walk` names them as unity-asset-reader does.
 - A clip nothing plays gets no verdict: its curves keep `path_<hash>`, and their attributes stay
   CRC-32s with the renderer read too (the `legacy-animation` bundles' `unlisted`).
 
@@ -2899,11 +2905,11 @@ then compares the golden with what `GetImage()` cuts instead and asserts the dif
 - The test hashes the names back.
 
 **6000.6.4f1** has no other oracle. `packages/animation/tests/cross-editor.test.ts` holds each of
-its clips to the 2019.4 one, as it does the 2020.3 and 6000.3 ones.
+its clips to the 2019.4 one, as it does the 2020.3, 2022.3 and 6000.3 ones.
 
 - Object references are compared by the name of the object they reach.
-- The one documented difference is the `mixed` clip's 6000.x coefficients, a float32 step off
-  2019.4's, which change one in slope.
+- The one documented difference is the `mixed` clip's 2022.3 and 6000.x coefficients, a float32 step
+  off 2019.4's, which change one in slope.
 
 ### Checks that need no AssetStudio run
 
@@ -2965,7 +2971,7 @@ Each bundle holds `UAR/ShaderFixture`, `UAR/ShaderFixtureSecond` and the AssetBu
   - 6000.3 and 6000.6 leave those empty and list the variants a player uses in
     `m_PlayerSubPrograms`, their parameters in the blob.
   - 2020.3 is the one fixture editor whose passes carry `m_EditorDataHash`, `m_Platforms` and
-    the two keyword masks (#52).
+    the two keyword masks (#52). 2022.3 (section 36) has the first two only.
 
 ### Project files
 
@@ -6473,7 +6479,7 @@ products.
 **What it is for:** the input of the humanoid oracle (plan section 5, revision 2026-11-08e),
 which records Unity's own muscle-to-bone conversion. The bundles are `humanoid/lz4/humanoid` for
 **2019.4.41f2**, **2020.3.30f1**, **6000.3.26f1** and **6000.6.4f1**: one typed bundle per
-editor, made from code by an editor script.
+editor, made from code by an editor script. **2022.3.62f3**'s is built in section 36's project.
 
 **Steps:**
 
@@ -6725,17 +6731,22 @@ What is and is not in the golden:
 
 - No Animator runs, so neither the clip's compression nor root motion baking is in the golden.
   A port checks its own curve evaluation against the inputs separately.
+- `HumanTrait.MuscleName` must be the golden's `muscleNames` in every editor recorded.
 - `bodyPosition` is in `HumanPose`'s normalized units (divided by the Avatar's human scale).
 - The script writes the editor's float32 values exactly, the sha256 of each bundle it read, and
   how plan section 5 compares it (`_comparison`: within the tolerance the owner sets on #319, a
   quaternion matching its negation).
 
 The oracle does not build a bundle, so it may be rerun, and it reproduces the golden byte for
-byte. Through `heavy --lock unity` (it runs the four editors):
+byte. `--unity` names the editors to record, one or more of the five; the entries of the others stay
+as committed (plan section 5, revision 2026-12-26d). Through `heavy --lock unity`, for all five:
 
 ```bash
-python3 scripts/make-humanoid-goldens.py --work <scratch dir on the Windows host> --settings '<section 24 project>/uar-305-scene-{version}' --unity 2019.4.41f2=<Unity.exe> --unity 2020.3.30f1=<Unity.exe> --unity 6000.3.26f1=<Unity.exe> --unity 6000.6.4f1=<Unity.exe>
+python3 scripts/make-humanoid-goldens.py --work <scratch dir on the Windows host> --settings '<section 24 project>/uar-305-scene-{version}' --unity 2019.4.41f2=<Unity.exe> --unity 2020.3.30f1=<Unity.exe> --unity 2022.3.62f3=<Unity.exe> --unity 6000.3.26f1=<Unity.exe> --unity 6000.6.4f1=<Unity.exe>
 ```
+
+`--settings` is a folder per editor that holds `ProjectSettings/` and `Packages/`. For 2022.3.62f3 it is
+a copy of the section 36 project's two.
 
 ## 29. The `mips` bundles and the texture pixel oracle (#331)
 
@@ -6743,6 +6754,7 @@ python3 scripts/make-humanoid-goldens.py --work <scratch dir on the Windows host
 and the oracle of their pixels (plan section 5, revision 2026-11-10a). The bundles are
 `mips/windows` and `mips/android` for **2019.4.41f2**, **2020.3.30f1**, **6000.3.26f1** and
 **6000.6.4f1**: two typed lz4 bundles per editor, made from code by an editor script.
+**2022.3.62f3**'s are built in section 36's project.
 
 **Steps:**
 
@@ -6930,7 +6942,8 @@ How it is compared (`packages/texture/tests/mips.test.ts`):
 
 - `RGBA32` levels match exactly.
 - A compressed format's levels are within the largest channel difference that format has at
-  level 0 against the editor, over all its textures in the four editors. Measured (2026-11-10):
+  level 0 against the editor, over all its textures in the five editors. Measured (2026-11-10; 2022.3 on 2026-12-26, the
+  same):
 
   | Format | Level 0 | Levels 1-5 |
   | --- | --- | --- |
@@ -6947,12 +6960,20 @@ The same runs also load the section 32 `cube-array-3d` bundles and write
 `levels[mip][face or slice]`. Unlike `Texture2D.GetPixels32`, these return every level at its
 own size, also under a 4x4 block.
 
+In 2022.3.62f3 and 6000.3.26f1 they load the section 38 `cubemap-array` bundles too (sets
+`cubemap-array-windows` and `cubemap-array-android` of the same file):
+`CubemapArray.GetPixels(face, arrayElement, mip)`, cube after cube.
+
 The oracle does not build a bundle, so it may be rerun, and it reproduces the golden byte for
-byte. Through `heavy --lock unity` (it runs the four editors):
+byte. `--unity` names the editors to record, one or more of the five; the entries of the others stay
+as committed (plan section 5, revision 2026-12-26d). Through `heavy --lock unity`, for all five:
 
 ```bash
-python3 scripts/make-texture-pixel-goldens.py --work <scratch dir on the Windows host> --settings '<section 21 project>/uar-288-signed-eac-{version}' --unity 2019.4.41f2=<Unity.exe> --unity 2020.3.30f1=<Unity.exe> --unity 6000.3.26f1=<Unity.exe> --unity 6000.6.4f1=<Unity.exe>
+python3 scripts/make-texture-pixel-goldens.py --work <scratch dir on the Windows host> --settings '<section 21 project>/uar-288-signed-eac-{version}' --unity 2019.4.41f2=<Unity.exe> --unity 2020.3.30f1=<Unity.exe> --unity 2022.3.62f3=<Unity.exe> --unity 6000.3.26f1=<Unity.exe> --unity 6000.6.4f1=<Unity.exe>
 ```
+
+`--settings` is a folder per editor that holds `ProjectSettings/` and `Packages/`. For 2022.3.62f3 it is
+a copy of the section 36 project's two.
 
 ## 30. The `diff` bundles (#342)
 
@@ -7128,7 +7149,7 @@ the muscle-to-bone conversion unchecked: its bones are unrotated, its twist shar
 limits Unity's defaults, and it has no bone between human bones, no UpperChest, no fingers, eyes
 or jaw. The bundles are `humanoid2/lz4/humanoid2` for **2019.4.41f2**, **2020.3.30f1**,
 **6000.3.26f1** and **6000.6.4f1**: one typed bundle per editor, made from code by an editor
-script.
+script. **2022.3.62f3**'s is built in section 36's project.
 
 **Steps:**
 
@@ -7727,15 +7748,39 @@ owner on 2026-11-11, exactly as listed, with no other tolerance change
 (https://github.com/fatal10110/unity-asset-reader/issues/331#issuecomment-6788141425; plan §5,
 revision 2026-11-10a):
 
-1. **ASTC_4x4 within 1.** Against `Cubemap.GetPixels` (every editor), `Texture3D.GetPixels32`
-   (2020.3, 6000.3, 6000.6) and 2019.4's `Texture2DArray.GetPixels32`, an `ASTC_4x4` face or slice
+1. **ASTC_4x4 within 1.** Against `Cubemap.GetPixels` (2019.4, 2020.3, 6000.3, 6000.6),
+   `Texture3D.GetPixels32` (2020.3, 6000.3, 6000.6) and 2019.4's `Texture2DArray.GetPixels32`, an `ASTC_4x4` face or slice
    is off by 1, already at level 0, while 2020.3+ arrays match exactly. Each face or slice is a
-   view of the image data through the same block decoder as a `Texture2D`, so the difference is
-   the editor's own decode path for those classes. The test allows 1 for exactly these paths.
+   view of the image data through the same block decoder as a `Texture2D`. The test allows 1 for
+   exactly these paths, for those of 2022.3 below, and for the `CubemapArray`s of section 38.
 2. **2019.4's ETC2 cube level 3.** For the 2x2 level 3 of `cube_47_ETC2_RGBA8`, 2019.4's
    `Cubemap.GetPixels` returns the bottom row twice, on every face. The bytes of that level are
    the same in the 2019.4 and 2020.3 bundles, and 2020.3 and later return the pixels we decode,
    so the test compares that level with the 2020.3 editor's pixels and asserts the defect.
+
+**2022.3 (#334).** The owner extended exception 1 to 2022.3.62f3 on 2026-12-26: `Cubemap.GetPixels`
+and `Texture3D.GetPixels32`, within 1, at level 0 only, where the difference was measured. Its arrays
+match exactly. The channel values that differ, all at level 0 and all by 1:
+
+| Texture | 2019.4 | 2020.3 | 2022.3 | 6000.3 and 6000.6 |
+| --- | --- | --- | --- | --- |
+| `cube_48_ASTC_4x4`, of 6144 | 163 | 156 | 177 | 140 |
+| `volume_48_ASTC_4x4`, of 4096 | not built | 98 | 124 | 93 |
+
+**The likely cause of exception 1 (measured 2026-12-26)** is a rounding step:
+
+- An ASTC block gives each channel as a 16-bit value `c`. Our decoder, like AssetStudio's, rounds it
+  straight to 8 bits: `(c * 255 + 32768) / 65536`.
+- Take `c / 65536` instead (65535 counts as 1.0), cut it down to a half float (truncated, not
+  rounded), and round that to 8 bits. Then every channel of every level of every `ASTC_4x4` cubemap,
+  array and 3D texture here equals the editor's, in all five editors. Without that step about 2% of
+  the cubemap and 3D channel values are 1 off.
+- So the pixels are consistent with the editor reading these textures through a half float. Unity's
+  source was not seen.
+- The 2020.3+ arrays, and the `Texture2D`s of section 29, hold no value that the two ways round
+  differently. They match either way, so they do not show which way the editor reads them.
+
+The decoder keeps its rounding, which is AssetStudio's.
 
 ## 33. The small PVRTC oracle (#441)
 
@@ -8017,6 +8062,513 @@ python3 scripts/make-clip-sample-goldens.py --work <scratch dir on the Windows h
 - An `Animator` that plays the clip through a `PlayableGraph` gives the same values as
   `SampleAnimation` for the three dense clips.
 
+## 36. The Unity 2022.3 LTS bundles (#334)
+
+**What it is for:** the bundle families of the other sections from **2022.3.62f3**, an LTS version
+whose class layouts lie between 2020.3's and 6000.3's. They are built from the sections' own
+sources; this section holds only what differs: all families come from **one project and one editor
+start**.
+
+**Steps:**
+
+1. Make a fresh project, for example `uar-334-all-2022.3.62f3`, with the C# scripts, shaders and
+   media of every section in the table below, each at the path its section names.
+2. Add `Assets/Editor/BuildAll.cs` (below).
+3. Build with `-executeMethod BuildAll.Build` (same command as section 2, without `-quit`). The
+   editor needs the Android and iOS modules. The exit code is the number of families that failed.
+4. Check the log: a `FAMILY-OK` line for each of the 23 families, no `FAMILY-FAIL`.
+5. Copy the bundles from `Out/<script>/` (table below).
+6. Rerun `make-goldens.py` (section 4), then `make-export-goldens.py` (section 17).
+7. Record this editor in the two Unity oracles (sections 28 and 29), with
+   `--unity 2022.3.62f3=<Unity.exe>` alone.
+
+### Editor-specific parts
+
+- `uar.shader` (section 10): `INT_TYPE` is `Integer`.
+- `uar-fixture.shader` (section 18): the three lines as for 6000.3.26f1. `uar-variants.shader` is
+  made from it as that section says.
+- `Payload/SIGNED_R11.bin` and `SIGNED_RG11.bin` (section 21) were not encoded again. They are the
+  image data of the committed 2020.3.30f1 `signed-eac` bundle, with the sha256 that section lists.
+- `ProjectSettings/` and `Packages/` come from an empty 2022.3.62f3 project with the built-in
+  modules, and must be there before the first start: without them Unity adds packages the scripts
+  do not need. With the Linux module installed Unity adds its toolchain package either way; it does
+  not matter.
+
+### `Assets/Editor/BuildAll.cs`
+
+Each family's script writes to `Build/`, several of them to the same `Build/lz4`. So the driver
+moves `Build` to `Out/<script>` after each one. `BuildLayeredTextures`, which changes the project's
+color space, and the shader scripts, which set graphics APIs, come last.
+
+To run only some families again, pass `-uarFamilies BuildScene,BuildMeshes`. Do not run
+`BuildFixtures` twice in one project: a second build changes the NaN bits of section 4.
+
+```csharp
+using System;
+using System.Collections.Generic;
+using UnityEditor;
+using UnityEngine;
+
+// Runs the families named by -uarFamilies (comma separated; all by default) in one editor start.
+public static class BuildAll
+{
+    static readonly KeyValuePair<string, Action>[] Families =
+    {
+        new KeyValuePair<string, Action>("BuildFixtures", BuildFixtures.Build),
+        new KeyValuePair<string, Action>("BuildRegistry", BuildRegistry.Build),
+        new KeyValuePair<string, Action>("BuildStripped", BuildStripped.Build),
+        new KeyValuePair<string, Action>("BuildMaterial", BuildMaterial.Build),
+        new KeyValuePair<string, Action>("BuildMedia", BuildMedia.Build),
+        new KeyValuePair<string, Action>("BuildAdpcm", BuildAdpcm.Build),
+        new KeyValuePair<string, Action>("BuildAudioHdr", BuildAudioHdr.Build),
+        new KeyValuePair<string, Action>("BuildBlockTextures", BuildBlockTextures.Build),
+        new KeyValuePair<string, Action>("BuildSignedEac", BuildSignedEac.Build),
+        new KeyValuePair<string, Action>("BuildMipTextures", BuildMipTextures.Build),
+        new KeyValuePair<string, Action>("BuildAnimator", BuildAnimator.Build),
+        new KeyValuePair<string, Action>("BuildAnimation", BuildAnimation.Build),
+        new KeyValuePair<string, Action>("BuildLegacyAnimation", BuildLegacyAnimation.Build),
+        new KeyValuePair<string, Action>("BuildUiAnimation", BuildUiAnimation.Build),
+        new KeyValuePair<string, Action>("BuildMeshes", BuildMeshes.Build),
+        new KeyValuePair<string, Action>("BuildSkinnedMeshes", BuildSkinnedMeshes.Build),
+        new KeyValuePair<string, Action>("BuildScene", BuildScene.Build),
+        new KeyValuePair<string, Action>("BuildHumanoid", BuildHumanoid.Build),
+        new KeyValuePair<string, Action>("BuildHumanoid2", BuildHumanoid2.Build),
+        new KeyValuePair<string, Action>("BuildSprites", BuildSprites.Build),
+        new KeyValuePair<string, Action>("BuildLayeredTextures", BuildLayeredTextures.Build),
+        new KeyValuePair<string, Action>("BuildShaders", BuildShaders.Build),
+        new KeyValuePair<string, Action>("BuildShaderVariants", BuildShaderVariants.Build),
+    };
+
+    public static void Build()
+    {
+        var args = Environment.GetCommandLineArgs();
+        int at = Array.IndexOf(args, "-uarFamilies");
+        var only = at < 0 ? null : new HashSet<string>(args[at + 1].Split(','));
+        int failed = 0;
+        foreach (var f in Families)
+        {
+            if (only != null && !only.Contains(f.Key)) continue;
+            Debug.Log("FAMILY-START " + f.Key);
+            try
+            {
+                // Several families build into Build/lz4, whose manifest bundle the next would replace.
+                f.Value();
+                System.IO.Directory.CreateDirectory("Out");
+                if (System.IO.Directory.Exists("Out/" + f.Key)) System.IO.Directory.Delete("Out/" + f.Key, true);
+                System.IO.Directory.Move("Build", "Out/" + f.Key);
+                Debug.Log("FAMILY-OK " + f.Key);
+            }
+            catch (Exception e) { failed++; Debug.Log("FAMILY-FAIL " + f.Key + ": " + e); }
+        }
+        EditorApplication.Exit(failed);
+    }
+}
+```
+
+### Which files to copy
+
+To `fixtures/bundles/editor/2022.3.62f3/`, under the same names as the other editors' bundles:
+
+| Script (`Out/<script>/`) | Section | Copied to |
+| --- | --- | --- |
+| `BuildFixtures` | 1-3 | `{lz4,lzma,uncompressed,lz4-notypetree}/{shared,main,texture,<variant>}` |
+| `BuildRegistry` | 5 | `registry/refs` |
+| `BuildStripped` | 7 | `stripped/{lz4,uncompressed}` |
+| `BuildBlockTextures` | 8 | `block/{windows,android}` |
+| `BuildMaterial` | 10 | `material/{lz4,lz4-notypetree,lz4-stripped}/material` |
+| `BuildMedia` | 11 | `{lz4,lz4-notypetree,stripped}/{audio,font,video}` |
+| `BuildAdpcm`, `BuildAudioHdr` | 11 | `{lz4,lz4-notypetree,stripped}/adpcm`, `lz4/audiohdr` |
+| `BuildSprites` | 12 | `sprite/sprites` |
+| `BuildShaders` | 18 | `shader/{lz4,lz4-notypetree}/{windows,android,ios}` |
+| `BuildShaderVariants` | 18 | `shader-variants/lz4/{android,ios}` |
+| `BuildMeshes`, `BuildSkinnedMeshes` | 20 | `mesh/lz4/{mesh,mesh-compressed,mesh-skinned,mesh-skinned-compressed}`, `mesh/lz4-notypetree/{mesh,mesh-skinned}` |
+| `BuildSignedEac` | 21 | `signed-eac/android` |
+| `BuildAnimator` | 22 | `animator/{lz4,lz4-notypetree}/animator` |
+| `BuildAnimation` | 23 | `animation/{lz4,lz4-notypetree}/animation` |
+| `BuildScene` | 24 | `scene/{lz4,lz4-notypetree}/scene` |
+| `BuildLegacyAnimation` | 25 | `legacy-animation/{lz4,lz4-notypetree}/legacy-animation` |
+| `BuildUiAnimation` | 26 | `ui-animation/{lz4,lz4-notypetree}/ui-animation` |
+| `BuildHumanoid` | 28 | `humanoid/lz4/humanoid` |
+| `BuildMipTextures` | 29 | `mips/{windows,android}` |
+| `BuildHumanoid2` | 31 | `humanoid2/lz4/humanoid2` |
+| `BuildLayeredTextures` | 32 | `cube-array-3d/{windows,android}` |
+
+69 bundles, 0.7 MB. This editor has the macOS module, so `BuildShaders` also builds `osx`. It is not
+copied: no other editor has it, and `ios` covers Metal.
+
+### What this editor writes
+
+- UnityFS format 8, SerializedFile format 22, `[SerializeReference]` registry version 2.
+- **AnimationClip:** the streamed clip has `discreteCurveCount` (from 2022.3.19), so the sprite
+  swap is counted apart, and the 2022.x fields `isIntCurve`, `isSerializeReferenceCurve` and
+  `flags`. The `mixed` clip's coefficients are 6000.x's, a float32 step off 2019.4's (section 17).
+- **Shader:** the only fixture whose passes have both `m_EditorDataHash` and `m_Platforms` (to
+  2022.x) and `m_PlayerSubPrograms` (from 2022.2). The keyword masks of 2020.3 are gone, and
+  `m_AssetGUID` of 6000.x is not there yet.
+- **Animator:** `m_StabilizeFeet` and `m_KeepAnimatorStateOnDisable`, but no `m_AnimatePhysics`.
+- **Renderers:** `m_StaticShadowCaster`, and none of the later fields of 6000.x.
+- **Material:** the layout of 6000.3 (`m_ValidKeywords`, `m_InvalidKeywords`, `m_Ints`).
+- **Texture2D:** `m_IgnoreMipmapLimit` and `m_MipmapLimitGroupName` in place of
+  `m_IgnoreMasterTextureLimit`.
+- **Mesh:** `m_CookingOptions`; `SetMeshCompression` also compresses the skinned mesh, unlike in
+  2020.3 (section 20).
+
+### Against this editor's own poses and pixels (2026-12-26)
+
+- **Humanoid clips** (sections 28 and 31): the largest errors are those of 2019.4 and 2020.3, and
+  within the owner's tolerance of #319.
+- **`mips`** (section 29): every level is within its format's bound, all 0 but `ASTC_6x6`'s 1.
+- **`cube-array-3d`** (section 32): exact, but for the `ASTC_4x4` cubemap and 3D texture, which are 1
+  off at level 0, as the owner accepted (section 32).
+
+### Left out
+
+- **`plain` (6) and PVRTC (9).** Decoding those pixels does not depend on the editor.
+- **`spine` (19), `diff` (30) and `textured-mesh` (37).** They test this library's own logic on one editor's bundles.
+- **The variant, split-alpha and rotation bundles (13, 14).** They probe the packer, not a layout.
+- **`clip-samples` (35).** It is there for the clip sampling oracle, which records 6000.3.26f1 only.
+
+## 37. The `textured-mesh` bundles (#402)
+
+**What it is for:** exporting a mesh with its own base color textures: `meshToGltf()` with the
+materials its renderer lists (`scripts/tests/textured-mesh.test.ts`). The bundles are
+`textured-mesh/{lz4,lz4-notypetree}/textured-mesh` for **6000.3.26f1**, made from code by an
+editor script. No other fixture holds a Mesh together with a Material and its Texture2D.
+
+**Steps:**
+
+1. Make a fresh project named `uar-402-textured-mesh-6000.3.26f1`, holding `ProjectSettings/` and
+   `Packages/` of the section 23 project and only the two files below under `Assets/`.
+2. Build it once with `-executeMethod BuildTexturedMesh.Build` (same command as section 2). The log
+   must hold two `FIXTURE-OK textured-mesh` lines.
+3. Copy `Build/<variant>/textured-mesh` to
+   `fixtures/bundles/editor/6000.3.26f1/textured-mesh/<variant>/textured-mesh`.
+4. Rerun `make-goldens.py` and the section 17 export goldens.
+
+Each bundle holds `crate`, a prefab with a `MeshFilter` and a `MeshRenderer`, and what it needs:
+
+- the Mesh `crate`: 8 vertices with normals and two UV channels, and two submeshes;
+- the Materials `front` and `back`, in submesh order, each with a 4x4 RGBA32 Texture2D in `_MainTex`
+  (`front-color`, `back-color`). R is an x ramp and G a y ramp, so a flipped or wrong texture shows;
+  B is 0 in the first and 128 in the second.
+
+The shader goes in a bundle of its own, `textured-mesh-shader`, which is not committed: the
+materials' `m_Shader` points at an external file.
+
+`Assets/Fixtures/textured-mesh/textured.shader`:
+
+```shaderlab
+// The base color texture and tint of the textured mesh's materials (#402).
+Shader "UAR/Textured"
+{
+    Properties
+    {
+        _MainTex ("Main", 2D) = "white" {}
+        _Color ("Color", Color) = (1, 1, 1, 1)
+    }
+    SubShader
+    {
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+            sampler2D _MainTex;
+            fixed4 _Color;
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+            v2f vert(appdata_base v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = v.texcoord; return o; }
+            fixed4 frag(v2f i) : SV_Target { return tex2D(_MainTex, i.uv) * _Color; }
+            ENDCG
+        }
+    }
+}
+```
+
+`Assets/Editor/BuildTexturedMesh.cs`:
+
+```csharp
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+// The textured-mesh fixture (#402), created from code: a prefab "crate" whose MeshRenderer
+// draws a mesh of two submeshes with two materials, "front" and "back", each with a base color
+// texture of its own, all in one bundle. The shader goes in a bundle of its own.
+public static class BuildTexturedMesh
+{
+    const string Dir = "Assets/Fixtures/textured-mesh";
+
+    public static void Build()
+    {
+        // Keep the second UV channel, which the shader does not read.
+        PlayerSettings.stripUnusedMeshComponents = false;
+        var mesh = new Mesh { name = "crate" };
+        mesh.vertices = new[]
+        {
+            new Vector3(0f, 0f, 0f), new Vector3(0f, 1f, 0f), new Vector3(1f, 0f, 0f), new Vector3(1f, 1f, 0f),
+            new Vector3(1f, 0f, 1f), new Vector3(1f, 1f, 1f), new Vector3(0f, 0f, 1f), new Vector3(0f, 1f, 1f),
+        };
+        mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back, Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward };
+        mesh.uv = new[]
+        {
+            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 0f), new Vector2(1f, 1f),
+            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 0f), new Vector2(1f, 1f),
+        };
+        mesh.uv2 = new[]
+        {
+            new Vector2(0f, 0f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(1f, 0.5f), new Vector2(1f, 1f),
+        };
+        mesh.subMeshCount = 2;
+        mesh.SetTriangles(new[] { 0, 1, 2, 2, 1, 3 }, 0);
+        mesh.SetTriangles(new[] { 4, 5, 6, 6, 5, 7 }, 1);
+        AssetDatabase.CreateAsset(mesh, Dir + "/crate.asset");
+
+        var crate = new GameObject("crate");
+        crate.AddComponent<MeshFilter>().sharedMesh = mesh;
+        crate.AddComponent<MeshRenderer>().sharedMaterials = new[] { Mat("front", 0), Mat("back", 128) };
+        PrefabUtility.SaveAsPrefabAsset(crate, Dir + "/crate.prefab");
+        UnityEngine.Object.DestroyImmediate(crate);
+        AssetDatabase.SaveAssets();
+
+        foreach (var name in new[] { "lz4", "lz4-notypetree" })
+        {
+            var dir = Path.Combine("Build", name);
+            Directory.CreateDirectory(dir);
+            var opts = BuildAssetBundleOptions.ChunkBasedCompression;
+            if (name == "lz4-notypetree") opts |= BuildAssetBundleOptions.DisableWriteTypeTree;
+            var builds = new[]
+            {
+                new AssetBundleBuild { assetBundleName = "textured-mesh", assetNames = new[] { Dir + "/crate.prefab" } },
+                // Not committed: the materials refer to the shader in it.
+                new AssetBundleBuild { assetBundleName = "textured-mesh-shader", assetNames = new[] { Dir + "/textured.shader" } },
+            };
+            if (BuildPipeline.BuildAssetBundles(dir, builds, opts, BuildTarget.StandaloneWindows64) == null) throw new Exception("build failed: " + name);
+            Debug.Log("FIXTURE-OK textured-mesh " + name + " -> " + dir);
+        }
+    }
+
+    // A material with a 4x4 texture: R an x ramp, G a y ramp, B `blue`.
+    static Material Mat(string name, byte blue)
+    {
+        var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false) { name = name + "-color", filterMode = FilterMode.Point };
+        var pixels = new Color32[16];
+        for (int i = 0; i < 16; i++) pixels[i] = new Color32((byte)(i % 4 * 80), (byte)(i / 4 * 80), blue, 255);
+        tex.SetPixels32(pixels);
+        tex.Apply(false, false);
+        AssetDatabase.CreateAsset(tex, Dir + "/" + name + "-color.asset");
+        var mat = new Material(AssetDatabase.LoadAssetAtPath<Shader>(Dir + "/textured.shader")) { name = name };
+        mat.SetTexture("_MainTex", tex);
+        AssetDatabase.CreateAsset(mat, Dir + "/" + name + ".mat");
+        return mat;
+    }
+}
+```
+
+## 38. The `cubemap-array` bundles (#357)
+
+**What it is for:** the `CubemapArray` reader in core, `decodeCubemapArray` in the texture package,
+and `diff()` on streamed image data without type trees. The bundles are
+`cubemap-array/{lz4,lz4-notypetree}/{windows,android,streamed}` for **2022.3.62f3** and
+**6000.3.26f1**, made from code by an editor script. Their pixels are checked against the editor's
+(section 29's oracle).
+
+Only two editors: 2022.3 and 6000.3 cover both layouts Unity has written since 2020.2. The layouts
+of 2019.1 to 2020.1 have no bundle; they are checked against Unity's own type trees only
+(`fixtures/tpk-trees.json`).
+
+**Steps:**
+
+1. Make a fresh project per editor, named `uar-357-cubemap-array-<editor version>`, with
+   `ProjectSettings/` and `Packages/` of an earlier project of that editor (2022.3: section 36's).
+2. Add `Assets/Editor/BuildCubemapArrays.cs` (below).
+3. Build each project once with `-executeMethod BuildCubemapArrays.Build` (same command as
+   section 2) and check the log: 12 `FIXTURE-TEX` and six `FIXTURE-OK cubemap-array` lines.
+4. Copy `Build/<variant>-<name>/<name>` to
+   `fixtures/bundles/editor/<editor version>/cubemap-array/<variant>/<name>`, for `<variant>` `lz4`
+   and `lz4-notypetree` and `<name>` `windows`, `android` and `streamed`.
+5. Rerun `make-goldens.py` (section 4), then the texture pixel oracle (section 29), which records
+   the sha256 of `lz4/windows` and `lz4/android`.
+
+### What is in a bundle
+
+Every texture is a 16x16 `CubemapArray` of 2 cubes with 5 levels:
+
+- `cubes_<format>` and `cubes_<format>_sRGB`, readable, image data inline: `4_RGBA32`, `10_DXT1` and
+  `25_BC7` in `windows` (StandaloneWindows64), `47_ETC2_RGBA8` and `48_ASTC_4x4` in `android`.
+  `_sRGB` has the sRGB `GraphicsFormat` of the format, the other the UNorm one.
+- `streamed_4_RGBA32` and `streamed_10_DXT1_sRGB` in `streamed` (StandaloneWindows64): the same
+  pixels as the `cubes_` ones, but not readable, so the build writes the image data to the `.resS`.
+
+Each level of each face has its own pixels, as section 32's: R is an x ramp and G a y ramp over the
+level, B the level times 40 plus the layer times 9 plus a 4x4 dither, A 255 less 30 per level. The
+layer is the cube times 6 plus the face.
+
+What the editor writes, as the reader and the oracle confirm:
+
+- `m_Format` is a `GraphicsFormat`, `m_Width` the side of a face (there is no height) and
+  `m_CubemapCount` the number of cubes.
+- The image data is cube after cube, each as its six faces in `CubemapFace` order (+X, -X, +Y, -Y,
+  +Z, -Z), each face with its own mip chain, largest first: `m_DataSize / (6 * m_CubemapCount)`
+  bytes a face.
+
+### The project
+
+Each project holds only this file under `Assets/`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+// CubemapArray assets made by script (#357): every level of every face of
+// every cube gets its own pixels, so one read from the wrong offset or at the
+// wrong size shows.
+public static class BuildCubemapArrays
+{
+    const string Dir = "Assets/Fixtures/cubemap-array";
+    const int Side = 16, Cubes = 2;
+    // By value: RGBA32, DXT1, BC7 (Windows); ETC2_RGBA8, ASTC_4x4 (Android).
+    static readonly int[] Windows = { 4, 10, 25 };
+    static readonly int[] Android = { 47, 48 };
+    // Fixed names: the TextureFormat enum names differ between editors.
+    static readonly Dictionary<int, string> Names = new Dictionary<int, string> {
+        { 4, "RGBA32" }, { 10, "DXT1" }, { 25, "BC7" }, { 47, "ETC2_RGBA8" }, { 48, "ASTC_4x4" } };
+
+    static int LevelBytes(int f, int side)
+    {
+        if (f == 4) return side * side * 4;
+        int blocks = (side + 3) / 4;
+        return blocks * blocks * (f == 10 ? 8 : 16);
+    }
+
+    // Level m of layer l (cube * 6 + face), s x s pixels: R = x ramp, G = y
+    // ramp, B = level, layer and a 4x4 dither, A = level.
+    static Color32[] Level(int s, int m, int l)
+    {
+        var c = new Color32[s * s];
+        for (int y = 0; y < s; y++)
+            for (int x = 0; x < s; x++)
+                c[y * s + x] = new Color32((byte)(x * 255 / Math.Max(1, s - 1)), (byte)(y * 255 / Math.Max(1, s - 1)),
+                    (byte)((m * 40 + l * 9 + ((x ^ y) & 3) * 16) & 255), (byte)(255 - m * 30));
+        return c;
+    }
+
+    // The raw data of a mipmapped Texture2D of layer l in format f.
+    static byte[] Source(int f, int l)
+    {
+        var t = new Texture2D(Side, Side, TextureFormat.RGBA32, true);
+        for (int m = 0; m < t.mipmapCount; m++) t.SetPixels32(Level(Math.Max(1, Side >> m), m, l), m);
+        t.Apply(false, false);
+        if (f != 4) EditorUtility.CompressTexture(t, (TextureFormat)f, TextureCompressionQuality.Normal);
+        if ((int)t.format != f) throw new Exception("source is " + t.format + ", not " + f);
+        return t.GetRawTextureData();
+    }
+
+    // Two 16x16 cubes with 5 levels, filled level by level from compressed
+    // Texture2Ds. srgb: the sRGB GraphicsFormat of f (the project is in Linear
+    // color space, so linear: false gives it), else the UNorm one. Not
+    // readable: the build moves the image data to the .resS.
+    static string Make(string prefix, int f, bool srgb, bool readable)
+    {
+        var a = new CubemapArray(Side, Cubes, (TextureFormat)f, true, !srgb);
+        for (int l = 0; l < Cubes * 6; l++)
+        {
+            var raw = Source(f, l);
+            for (int m = 0, offset = 0; m < a.mipmapCount; m++)
+            {
+                var level = new byte[LevelBytes(f, Math.Max(1, Side >> m))];
+                Array.Copy(raw, offset, level, 0, level.Length);
+                offset += level.Length;
+                a.SetPixelData(level, m, (CubemapFace)(l % 6), l / 6);
+            }
+        }
+        a.Apply(false, false);
+        if ((int)a.format != f) throw new Exception("array is " + a.format + ", not " + f);
+        if (a.graphicsFormat.ToString().EndsWith("SRGB") != srgb) throw new Exception("array is " + a.graphicsFormat);
+        a.name = prefix + "_" + f + "_" + Names[f] + (srgb ? "_sRGB" : "");
+        var path = Dir + "/" + a.name + ".asset";
+        AssetDatabase.DeleteAsset(path);
+        AssetDatabase.CreateAsset(a, path);
+        if (!readable)
+        {
+            var o = new SerializedObject(a);
+            o.FindProperty("m_IsReadable").boolValue = false;
+            o.ApplyModifiedPropertiesWithoutUndo();
+        }
+        Debug.Log("FIXTURE-TEX " + a.name + " " + a.format + " " + a.graphicsFormat + " " + a.width + "x" + a.height
+            + " cubes " + a.cubemapCount + " mips " + a.mipmapCount + ", readable " + a.isReadable);
+        return path;
+    }
+
+    public static void Build()
+    {
+        // Linear color space: the only way the editor writes an sRGB GraphicsFormat.
+        PlayerSettings.colorSpace = ColorSpace.Linear;
+        if (!AssetDatabase.IsValidFolder("Assets/Fixtures")) AssetDatabase.CreateFolder("Assets", "Fixtures");
+        if (!AssetDatabase.IsValidFolder(Dir)) AssetDatabase.CreateFolder("Assets/Fixtures", "cubemap-array");
+        var windows = new List<string>();
+        var android = new List<string>();
+        foreach (var f in Windows) foreach (var srgb in new[] { false, true }) windows.Add(Make("cubes", f, srgb, true));
+        foreach (var f in Android) foreach (var srgb in new[] { false, true }) android.Add(Make("cubes", f, srgb, true));
+        // Two, so that one's data does not start the .resS.
+        var streamed = new List<string> { Make("streamed", 4, false, false), Make("streamed", 10, true, false) };
+        AssetDatabase.SaveAssets();
+        Bundle("windows", windows, BuildTarget.StandaloneWindows64);
+        Bundle("streamed", streamed, BuildTarget.StandaloneWindows64);
+        Bundle("android", android, BuildTarget.Android);
+    }
+
+    static void Bundle(string name, List<string> paths, BuildTarget target)
+    {
+        var lz4 = BuildAssetBundleOptions.ChunkBasedCompression;
+        Emit("lz4", name, paths, target, lz4);
+        Emit("lz4-notypetree", name, paths, target, lz4 | BuildAssetBundleOptions.DisableWriteTypeTree);
+    }
+
+    static void Emit(string variant, string name, List<string> paths, BuildTarget target, BuildAssetBundleOptions options)
+    {
+        var dir = Path.Combine("Build", variant + "-" + name);
+        Directory.CreateDirectory(dir);
+        var builds = new[] { new AssetBundleBuild { assetBundleName = name, assetNames = paths.ToArray() } };
+        if (BuildPipeline.BuildAssetBundles(dir, builds, options, target) == null) throw new Exception("build failed: " + dir);
+        Debug.Log("FIXTURE-OK cubemap-array " + variant + " " + name + " -> " + dir);
+    }
+}
+```
+
+### Goldens
+
+- UnityPy records the class fields of each object (it has no hand-written reader for the class). A
+  bundle without type trees is compared with its typed twin's dump.
+- The section 17 export goldens are not rerun: AssetStudio c37af7d has no `CubemapArray` class.
+- `fixtures/tpk-trees.json` holds Unity's own player type trees of class 188
+  (`scripts/make-tpk-trees.py`, every class id on one command line).
+
+### Measured against the editor (2026-12-26)
+
+The bound of a compressed format is its largest error at level 0 of the section 29 `Texture2D`s.
+
+| Format | Bound (`Texture2D` level 0) | Faces, every level, both editors |
+| --- | --- | --- |
+| `RGBA32` | 0 | 0 |
+| `DXT1`, `BC7`, `ETC2_RGBA8` | 0 | 0 |
+| `ASTC_4x4` | 0 | 1, at level 0 only |
+
+**`ASTC_4x4` within 1, at level 0 only.** On 2026-12-26 the owner extended section 32's exception 1 to
+`CubemapArray.GetPixels` in 2022.3.62f3 and 6000.3.26f1, where it was measured. Every other level and
+format stays exact, and `packages/texture/tests/layers.test.ts` checks both. The channel values that
+differ, all by 1, of the 12288 at level 0 of each `cubes_48_ASTC_4x4` and `cubes_48_ASTC_4x4_sRGB`:
+401 in 2022.3 and 331 in 6000.3.
+
+The likely cause is the one section 32 describes. Rounded through a truncated half float, every
+channel of every level equals the editor's in both editors. The first cube of `cubes_48_ASTC_4x4`
+also holds the same bytes as section 32's `cube_48_ASTC_4x4`, and the editor returns the same pixels
+for both. `CubemapArray.GetPixels32` returns the same pixels as `GetPixels`.
 
 ## 39. The Unity 6000.7 bundles and Unity's own tools (#558)
 

@@ -11,10 +11,11 @@ import { clipCurves } from "../src/index.js";
 import { CLASS, findRoots, findTOS, Scene } from "../src/tos.js";
 import { fixtureEnv } from "./helpers.js";
 
-const FIXTURES = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"].flatMap((editor) =>
-  ["lz4", "lz4-notypetree"].map(
-    (kind) => `editor/${editor}/legacy-animation/${kind}/legacy-animation`,
-  ),
+const FIXTURES = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"].flatMap(
+  (editor) =>
+    ["lz4", "lz4-notypetree"].map(
+      (kind) => `editor/${editor}/legacy-animation/${kind}/legacy-animation`,
+    ),
 );
 
 for (const fixture of FIXTURES) {

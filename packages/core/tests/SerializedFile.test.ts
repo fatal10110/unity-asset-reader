@@ -118,6 +118,7 @@ test("keeps the stripped-file version suffix but parses only its leading numbers
   for (const [name, editor] of [
     ["editor/2019.4.41f2/lz4-notypetree/main", [2019, 4, 41, 2]],
     ["editor/2020.3.30f1/lz4-notypetree/main", [2020, 3, 30, 1]],
+    ["editor/2022.3.62f3/lz4-notypetree/main", [2022, 3, 62, 3]],
     ["editor/6000.3.25f1/lz4-notypetree/main", [6000, 3, 25, 1]],
   ] as const) {
     const sf = readSerializedFile(node(name, MAIN_CAB));

@@ -36,6 +36,7 @@ import {
 const EDITORS: Record<string, string[]> = {
   "2019.4.41f2": ["windows", "android"],
   "2020.3.30f1": ["windows", "android", "ios"],
+  "2022.3.62f3": ["windows", "android", "ios"],
   "6000.3.26f1": ["windows", "android", "ios"],
   "6000.6.4f1": ["windows", "android"],
 };
@@ -188,6 +189,25 @@ test("the fixtures hold DX11, GLES3, Vulkan and Metal shaders with every kind of
   );
   const midTypes = new Set(midSubs.map((s) => s.m_GpuProgramType));
   for (const type of [METAL_VS, METAL_FS]) assert.ok(midTypes.has(type), `2020.3: no ${type}`);
+
+  // 2022.3 lies between the two: variants in m_PlayerSubPrograms (2022.2), the
+  // hashes still there (to 2023.1), the keyword masks (to 2021.1) gone.
+  const late = byEditor.get("2022.3.62f3")!;
+  const latePlayers = late
+    .flatMap(passesOf)
+    .flatMap((p) => [p.progVertex, p.progFragment])
+    .flatMap((program) => program.m_PlayerSubPrograms!.flat());
+  const lateTypes = new Set(latePlayers.map((p) => p.m_GpuProgramType));
+  for (const type of [GPU.GLES3, GPU.SPIRV, METAL_VS, METAL_FS])
+    assert.ok(lateTypes.has(type), `2022.3: no ${type}`);
+  assert.equal(late.flatMap(passesOf).flatMap(subProgramsOf).length, 0);
+  for (const shader of late) assert.equal(shader.m_AssetGUID, undefined);
+  for (const pass of late.flatMap(passesOf)) {
+    assert.equal(pass.m_EditorDataHash!.length, pass.m_Platforms!.length);
+    if (pass.m_Type === 0) assert.ok(pass.m_EditorDataHash!.length > 0, "2022.3: no hash");
+    assert.equal(pass.m_LocalKeywordMask, undefined);
+    assert.equal(pass.m_GlobalKeywordMask, undefined);
+  }
 
   // 6000.3 and 6000.6 list a player's variants in m_PlayerSubPrograms, not
   // m_SubPrograms, and have none of the four pass fields of #52.

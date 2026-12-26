@@ -1,6 +1,6 @@
 import { TextureFormat } from "unity-asset-reader";
 import type { EncodeOptions, SourceImage } from "./encode.js";
-import type { EncoderName, Etcpak } from "./wasm.js";
+import { type EncoderName, type Etcpak, malloc } from "./wasm.js";
 
 /** How a format is encoded: the function of wasm_bindings.cpp, and what it reads and writes. */
 interface BlockCodec {
@@ -99,10 +99,4 @@ function putPixels(
       heap[o + 3] = data[i + 3]!;
     }
   }
-}
-
-function malloc(etcpak: Etcpak, bytes: number): number {
-  const pointer = etcpak._malloc(bytes);
-  if (pointer === 0) throw new Error(`the texture encoder has no memory for ${bytes} bytes`);
-  return pointer;
 }

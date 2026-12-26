@@ -65,6 +65,17 @@ versioning policy below explains when they ship in a minor version.
   Code that builds an `ObjectInfo` itself needs it too.
 - **`sourceFileOf(env, object)`** (#542), an internal export for `unity-asset-reader-write`: the file an
   object is in, and where `load()` found it.
+- **New reader for `CubemapArray`** (#357), Unity 2019.1 and later: `readCubemapArray`, and the
+  friendly shape `CubemapArrayFields` (`toCubemapArrayFields`). `diff()` now compares its streamed
+  data in builds without type trees. **Behavior change** for the class:
+  - It was `"Other"` in `env.assets()`, with `asset.data` and `obj.read()` the type tree's result.
+  - Now `asset.type` is `"CubemapArray"`, and `asset.data` its friendly shape.
+  - `obj.read()` gives the type tree's fields as before, plus `imageData` (inline or read from the
+    `.resS`) and `platform`; `m_StreamData.offset` is a `number`. It now also reads a file without
+    type trees (it threw `UnsupportedError`).
+  - It throws `UnsupportedError` for a Unity version before 2019.1 (use `readTypeTree()`) and for an
+    editor file, `ResourceNotFoundError` when the `.resS` is not loaded, and `CorruptError` when the
+    object has no image data at all.
 - **The error for a brotli-compressed file says what to do** (#332): read it with
   `unity-asset-reader-node`, or decompress it first.
 
@@ -517,6 +528,16 @@ WASM.
   `UnsupportedError`, damaged input `CorruptError`, a missing sidecar `ResourceNotFoundError`.
 
 ## unity-asset-reader-texture
+
+### 2.2.0 - Unreleased
+
+Needs `unity-asset-reader` 2.2.0 or later.
+
+- **New `decodeCubemapArray`** (#357): the six faces of every cube of a `CubemapArray`, at the mip
+  level `options.mip` names (default 0), as one flat `RgbaImage[]`: face `f` of cube `c` is
+  `images[c * 6 + f]`. It takes the formats `decodeTexture2DArray` takes. Checked against the Unity
+  editor's pixels of every level and face: equal, except `ASTC_4x4`, which is within 1 of them, as
+  for a cubemap.
 
 ### 2.1.0 - 2026-12-24
 
@@ -1179,7 +1200,11 @@ Needs `unity-asset-reader` 2.2.0 or later.
 - **`DXT1`, `DXT5` and `BC7`** (#544) in `encodeTexture()`, through the same WASM. `DXT1` drops alpha:
   every pixel becomes opaque. BC7 is slower than the others, and has a third argument for that:
   `{ quality: "fast" | "normal" | "best" }`.
-- **`initEncoder({ wasmPath })`** (#543) loads that WASM. Browsers need it before the first ETC or BC
+- **The LDR ASTC formats** (#545), 4x4 to 12x12, in `encodeTexture()`, with astc-encoder 5.7.1. The
+  `ASTC_RGB_*` and `ASTC_RGBA_*` names write the same bytes and both keep alpha. `quality` works here
+  too. ASTC has a second WASM file, which the other formats do not load: browsers call
+  `initAstcEncoder({ wasmPath })` before the first ASTC picture.
+- **`initEncoder({ wasmPath })`** (#543) loads the ETC and BC WASM. Browsers need it before the first ETC or BC
   picture.
 
 ## unity-asset-reader-cli

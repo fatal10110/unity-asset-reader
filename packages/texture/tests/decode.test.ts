@@ -560,8 +560,8 @@ wasmTest("at 0 x 0 exactly the formats refused with pixels are refused (#139)", 
 });
 
 /** The editor fixtures holding a dynamic font, whose "Font Texture" is 0x0 (#41). */
-const FONT_FIXTURES = ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1"].flatMap((editor) =>
-  ["lz4", "lz4-notypetree"].map((kind) => `editor/${editor}/${kind}/font`),
+const FONT_FIXTURES = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.25f1"].flatMap(
+  (editor) => ["lz4", "lz4-notypetree"].map((kind) => `editor/${editor}/${kind}/font`),
 );
 
 wasmTest("a dynamic font's 0x0 Font Texture, from obj.read(), is a 0x0 image (#139)", async () => {

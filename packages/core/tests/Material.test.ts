@@ -150,7 +150,7 @@ test("the Material checks cover formats 21 and 22, typed, notypetree and version
   ]);
 });
 
-test("the three editors cover three layouts: 2019.4, 2020.3 and 6000.3", () => {
+test("the editors cover three layouts: 2019.4, 2020.3, and 2022.3 as 6000.3", () => {
   const keysOf = (editor: string) => {
     const [{ reader }] = objectsOf(`editor/${editor}/material/lz4/material`, ClassID.Material) as [
       ReturnType<typeof objectsOf>[number],
@@ -160,17 +160,19 @@ test("the three editors cover three layouts: 2019.4, 2020.3 and 6000.3", () => {
   };
   const v2019 = keysOf("2019.4.41f2");
   const v2020 = keysOf("2020.3.30f1");
+  const v2022 = keysOf("2022.3.62f3");
   const v6000 = keysOf("6000.3.25f1");
   assert.ok(v2019.includes("m_ShaderKeywords") && !v2019.includes("m_BuildTextureStacks"));
   assert.ok(v2020.includes("m_ShaderKeywords") && v2020.includes("m_BuildTextureStacks"));
   assert.ok(!v2020.includes("m_Ints"));
   assert.ok(v6000.includes("m_ValidKeywords") && v6000.includes("m_Ints"));
   assert.ok(!v6000.includes("m_ShaderKeywords"));
+  assert.deepEqual(v2022, v6000);
 });
 
 test("the fixture holds what the build script set (fixtures/BUILDING.md)", () => {
-  // Three editors, three variants each.
-  assert.equal(MATERIAL_FIXTURES.length, 9);
+  // Four editors, three variants each.
+  assert.equal(MATERIAL_FIXTURES.length, 12);
   for (const name of MATERIAL_FIXTURES) {
     for (const { reader } of objectsOf(name, ClassID.Material)) {
       if (isStripped(reader.version) && reader.format >= 22) continue;

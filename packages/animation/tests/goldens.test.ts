@@ -90,11 +90,11 @@ const has = (kind: keyof GoldenAnim["curves"], pick = (_: GoldenAnim) => true) =
   clips.some((c) => c.anim.curves[kind].length > 0 && pick(c.anim));
 
 test("every AnimationClip AssetStudio exports converts to the curves and events of its .anim", () => {
-  // Every clip of 2019.4, 2020.3 and 6000.3, typed and not; two of 6000.6 (BUILDING.md, 17).
-  // And the three typed `pose` clips of the humanoid oracle's bundles (BUILDING.md, 28), and
-  // the six typed `pose2` and `upperchest` clips of the humanoid2 bundles (BUILDING.md, 31), and
+  // Every clip of 2019.4, 2020.3, 2022.3 and 6000.3, typed and not; two of 6000.6 (BUILDING.md, 17).
+  // And the four typed `pose` clips of the humanoid oracle's bundles (BUILDING.md, 28),
+  // the eight typed `pose2` and `upperchest` clips of the humanoid2 bundles (BUILDING.md, 31), and
   // the five clips of the clip-samples bundles, typed and not (BUILDING.md, 35).
-  assert.equal(clips.length, 141);
+  assert.equal(clips.length, 184);
   for (const c of clips) {
     const env = fixtureEnv(c.fixture);
     const clip = objectOf(env, c.file, c.pathId);
