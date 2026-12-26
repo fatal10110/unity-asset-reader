@@ -7827,10 +7827,12 @@ start**.
 **Steps:**
 
 1. Make a fresh project, for example `uar-334-all-2022.3.62f3`, with the C# scripts, shaders and
-   media of the sections in the table below, each at the path its section names.
+   media of every section in the table below, each at the path its section names. That includes
+   `BuildMipTextures.cs` of section 29: `BuildAll.cs` does not compile without it, though its
+   bundles are not copied.
 2. Add `Assets/Editor/BuildAll.cs` (below).
 3. Build with `-executeMethod BuildAll.Build` (same command as section 2, without `-quit`). The
-   exit code is the number of families that failed.
+   editor needs the Android and iOS modules. The exit code is the number of families that failed.
 4. Check the log: a `FAMILY-OK` line for each of the 21 families, no `FAMILY-FAIL`.
 5. Copy the bundles from `Out/<script>/` (table below).
 6. Rerun `make-goldens.py` (section 4), then `make-export-goldens.py` (section 17).
@@ -7844,7 +7846,8 @@ start**.
   image data of the committed 2020.3.30f1 `signed-eac` bundle, with the sha256 that section lists.
 - `ProjectSettings/` and `Packages/` come from an empty 2022.3.62f3 project with the built-in
   modules, and must be there before the first start: without them Unity adds packages the scripts
-  do not need.
+  do not need. With the Linux module installed Unity adds its toolchain package either way; it does
+  not matter.
 
 ### `Assets/Editor/BuildAll.cs`
 
@@ -7938,6 +7941,7 @@ To `fixtures/bundles/editor/2022.3.62f3/`, under the same names as the other edi
 | `BuildScene` | 24 | `scene/{lz4,lz4-notypetree}/scene` |
 | `BuildLegacyAnimation` | 25 | `legacy-animation/{lz4,lz4-notypetree}/legacy-animation` |
 | `BuildUiAnimation` | 26 | `ui-animation/{lz4,lz4-notypetree}/ui-animation` |
+| `BuildMipTextures` | 29 | not copied, see "Left out" |
 | `BuildLayeredTextures` | 32 | `cube-array-3d/{windows,android}` |
 
 65 bundles, 0.6 MB. This editor has the macOS module, so `BuildShaders` also builds `osx`. It is not
@@ -7964,8 +7968,8 @@ copied: no other editor has it, and `ios` covers Metal.
 
 - **`mips` (29), `humanoid` (28) and `humanoid2` (31).** They are there for the Unity pixel and pose
   oracles, whose scripts run all four of their editors at once, and two of those do not start on
-  the machine this was built on. `BuildMipTextures` is in the driver and builds, but its bundles
-  have no pixel golden without that oracle. `cube-array-3d` is in for its three class layouts: its
+  the machine this was built on. `BuildMipTextures` is in the driver and was built, but its bundles
+  have no pixel golden without that oracle, so they are not committed. `cube-array-3d` is in for its three class layouts: its
   fields and image bytes are checked against UnityPy, its pixels are not.
 - **`plain` (6) and PVRTC (9).** Decoding those pixels does not depend on the editor.
 - **`spine` (19) and `diff` (30).** They test this library's own logic on one editor's bundles.
