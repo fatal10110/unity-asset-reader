@@ -384,6 +384,10 @@ Results (the table, JSON, the list of files written) go to standard output, mess
 error. A command whose output is cut off, as in `ls ui.bundle | head -1`, stops printing and exits
 with the status it would have had.
 
+In the messages, a control character in a name or path is written as its JSON escape, so an
+`error:` message is one line. The list of files `extract` wrote is not escaped: each line is a path
+below the output directory, for scripts to use as it is.
+
 ## License
 
 MIT. The reading and converting is done by the `unity-asset-reader` packages, which carry their

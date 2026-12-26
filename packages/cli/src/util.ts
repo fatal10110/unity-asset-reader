@@ -38,6 +38,11 @@ export function escapeControls(text: string): string {
   );
 }
 
+/** The `error:` line for `message`: one line, whatever the names it quotes hold. */
+export function errorLine(message: string): string {
+  return `${escapeControls(`error: ${message}`)}\n`;
+}
+
 /** "file, path id N", for reports. */
 export function where(reader: ObjectReader): string {
   return `${reader.fileName}, path id ${reader.pathId}`;
