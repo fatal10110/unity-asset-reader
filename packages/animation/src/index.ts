@@ -203,7 +203,8 @@ function readClip(
 export interface SceneToGltfOptions {
   /**
    * The AnimationClips (class 74, objects of the same `env`) to write as glTF
-   * animations, each read as {@link clipCurves} reads it, with its paths and
+   * animations, each read as {@link clipCurves} reads it, but with the slopes
+   * Unity plays between the keys of a Mecanim clip, with its paths and
    * blend shapes named from the root's hierarchy too, without the bindings glTF
    * has no channel for, and with a legacy clip's compressed rotation curves.
    * None by default.

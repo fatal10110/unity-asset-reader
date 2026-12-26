@@ -262,16 +262,19 @@ Skipped, since glTF has no channel for them:
 
 ### Easing between keys
 
-Between the keys, the exported animation moves as Unity plays it. This was checked against the Unity
-6000.3 editor, at and between the keys:
+Between the keys, the curves of the exported animation have the values Unity plays. This was checked
+against the Unity 6000.3 editor, at and between the keys:
 
 - **Streamed keys** use the slopes stored in the clip, blend shape weights and humanoid muscles
   included.
 - **Dense samples** (one value per frame) are joined by straight lines.
+- **Humanoid bones** are the exception: they are exact at the clip's frames and keys, and approximate
+  between them, where glTF turns them straight from one to the next. In a test clip of 10 frames per
+  second an arm was up to 1.4 degrees off. The more frames per second a clip has, the closer it is.
 
 `clipCurves()` is different on purpose: it gives the curves as AssetStudio's `.anim` export writes
-them, where the slopes of float curves and of dense samples are 0. To play those curves yourself,
-blend dense samples linearly instead of using their slopes.
+them, where the slopes of float curves and of dense samples are 0. So a Mecanim clip's float curves
+cannot be played exactly from its result: the stored slopes of streamed ones are not in it.
 
 ### Coordinate conversion
 

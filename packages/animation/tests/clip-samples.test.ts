@@ -144,24 +144,50 @@ for (const [name, root] of [
   });
 }
 
-test("muscles: the bones are posed by the muscles' values between their keys", () => {
-  // One LINEAR sample per frame (0.1 s); the muscles' keys are at 0, 0.25, 0.5 and 1 s.
+/** glTF's LINEAR rotation: the slerp from `a` to `b`, the short way. */
+function slerp(a: number[], b: number[], s: number): number[] {
+  const dot = a.reduce((sum, c, i) => sum + c * b[i]!, 0);
+  const angle = Math.acos(Math.min(Math.abs(dot), 1));
+  if (angle < 1e-6) return a;
+  const [u, v] = [Math.sin((1 - s) * angle), Math.sin(s * angle) * Math.sign(dot)];
+  return a.map((c, i) => (u * c + v * b[i]!) / Math.sin(angle));
+}
+
+/**
+ * How far a bone may be from Unity's between two of the export's samples, as a quaternion
+ * component: 1.4 degrees. The samples are 0.1 s apart, and glTF turns the bone straight from
+ * one to the next while the muscle's curve bends (measured: 1.33 degrees, LeftUpperArm).
+ */
+const BETWEEN_TOLERANCE = Math.sin((1.4 * Math.PI) / 360);
+
+test("muscles: the bones are Unity's at the export's samples, and near them in between", () => {
+  // One LINEAR sample per frame (0.1 s), and one per key: 0, 0.25, 0.5 and 1 s.
   const glb = sceneToGltf(env, named(1, "humanoid"), { clips: [named(74, "muscles")] });
-  let compared = 0;
+  let atSamples = 0;
+  let between = 0;
   for (const id of Object.keys(clips.muscles!.samples[0]!.values)) {
     const node = id.split(":")[0]!.split("/").pop()!;
     const { interpolation, times, output } = samplerOf(glb, node, "rotation");
     assert.equal(interpolation, "LINEAR");
+    const sample = (k: number) => output.slice(k * 4, k * 4 + 4);
     for (const { time, values } of clips.muscles!.samples) {
-      const k = times.findIndex((t) => Math.abs(t - time) < 1e-6);
-      if (k < 0) continue; // between two of the export's samples
+      const exact = times.findIndex((t) => Math.abs(t - time) < 1e-6);
+      const k = Math.max(
+        times.findLastIndex((t) => t <= time),
+        0,
+      );
+      const got =
+        exact >= 0
+          ? sample(exact)
+          : slerp(sample(k), sample(k + 1), (time - times[k]!) / (times[k + 1]! - times[k]!));
       const want = converted.rotation!(values[id]!);
-      const got = output.slice(k * 4, k * 4 + 4);
-      assert.ok(turn(got, want) <= POSE_TOLERANCE, `${id} at ${time}: ${got} vs Unity's ${want}`);
-      compared++;
+      const tolerance = exact >= 0 ? POSE_TOLERANCE : BETWEEN_TOLERANCE;
+      assert.ok(turn(got, want) <= tolerance, `${id} at ${time}: ${got} vs Unity's ${want}`);
+      if (exact >= 0) atSamples++;
+      else between++;
     }
   }
-  assert.ok(compared >= 20, `${compared} rotations compared`);
+  assert.ok(atSamples >= 20 && between >= 90, `${atSamples} at samples, ${between} between`);
 });
 
 /** A clip's float curves with the slopes the scene export uses. */
