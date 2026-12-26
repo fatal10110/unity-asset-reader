@@ -1,0 +1,70 @@
+{
+  "name": "unity-asset-reader-encode",
+  "version": "0.0.0",
+  "description": "Encode RGBA pictures as Unity texture data for unity-asset-reader: the plain formats, ETC1/ETC2 and BC1/BC3/BC7.",
+  "license": "MIT AND BSD-3-Clause",
+  "main": "dist/index.cjs",
+  "module": "dist/index.mjs",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./wasm/*": "./wasm/*"
+  },
+  "browser": {
+    "./wasm/etcpak.js": false
+  },
+  "sideEffects": false,
+  "files": [
+    "dist/**/*",
+    "wasm/**/*",
+    "LICENSE",
+    "LICENSE-BC7ENC",
+    "LICENSE-ETCPAK",
+    "NOTICE"
+  ],
+  "scripts": {
+    "pretest": "npm run build",
+    "build:wasm": "bash scripts/build-wasm.sh",
+    "build": "rollup -c rollup.config.mjs",
+    "test": "tsx --test tests/*.test.ts",
+    "check:browser": "node ../../scripts/check-browser.mjs encode",
+    "prepublishOnly": "npm run verify --prefix ../.."
+  },
+  "keywords": [
+    "unity",
+    "texture2d",
+    "texture-compression",
+    "encoder",
+    "etc1",
+    "etc2",
+    "dxt",
+    "bc7",
+    "rgba",
+    "wasm",
+    "browser"
+  ],
+  "peerDependencies": {
+    "unity-asset-reader": "^2"
+  },
+  "devDependencies": {
+    "unity-asset-reader": "*",
+    "unity-asset-reader-texture": "*"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fatal10110/unity-asset-reader.git",
+    "directory": "packages/encode"
+  },
+  "engines": {
+    "node": "^20.19.0 || >=22.12.0"
+  }
+}

@@ -127,7 +127,8 @@ Parsing is synchronous, so a big bundle blocks the page while it loads. Run it i
 | Export Spine skeletons (2D animation) with their atlases and page textures | Add `unity-asset-reader-spine` |
 | Write shaders as readable text | Add `unity-asset-reader-shader` |
 | Read animation curves, or export an animated scene as glTF | Add `unity-asset-reader-animation` |
-| Write changed objects back into a SerializedFile, or files into an uncompressed bundle | Add `unity-asset-reader-write` (not on npm yet) |
+| Change assets, such as texts and textures, and save the files | Add `unity-asset-reader-write` (not on npm yet) |
+| Encode pictures as texture data | Add `unity-asset-reader-encode` (not on npm yet) |
 | List, inspect, extract or compare bundles without writing code | `npx unity-asset-reader-cli` |
 | Decode raw texture blocks without reading Unity files | `texture2ddecoder-wasm` |
 
@@ -169,9 +170,16 @@ What each package does, and what it leaves out:
   meshes, blend shapes and clips as `.glb`; humanoid clips become bone rotations.
   It does not write `.anim` files, or export root motion and the body position of humanoid clips.
 - **[Writing](packages/write/README.md)** (`unity-asset-reader-write`, not on npm yet):
-  `writeSerializedFile()` writes a SerializedFile back with the bytes of some objects replaced, and
-  `writeBundle()` puts files into an uncompressed UnityFS bundle.
+  `edit()` changes assets of loaded files, such as the text of a `TextAsset` or the image of a
+  `Texture2D`, and returns the changed files. Below it, `writeTypeTree()` turns the values
+  `readTypeTree()` returned back into an object's bytes, `writeSerializedFile()` writes a
+  SerializedFile back with the bytes of some objects replaced, and `writeBundle()` puts files into an
+  uncompressed UnityFS bundle.
   It does not compress bundles, or add and remove objects.
+- **[Texture encoding](packages/encode/README.md)** (`unity-asset-reader-encode`, not on npm yet):
+  `encodeTexture()` turns RGBA pixels into the data of a texture, in ETC1, ETC2, BC1, BC3 (DXT1,
+  DXT5), BC7 or an uncompressed format.
+  It does not write ASTC, make mip levels, or put the data into a bundle.
 - **[Command line](packages/cli/README.md)** (`unity-asset-reader-cli`): `ls`, `info`, `extract`,
   `dump` and `diff` for one file or folder.
   It does not export what the packages above do not.
@@ -325,8 +333,10 @@ clean-room rewrite:
 | [smol-v](https://github.com/aras-p/smol-v) (© 2016-2018 Aras Pranckevicius) | MIT or public domain | The SMOL-V format Unity stores Vulkan programs in; the decoder of `unity-asset-reader-shader` is ported from AssetStudio's C# port of its decoder, and the decoder of its newer encoding (Unity 2020.3 and later) from smol-v's `source/smolv.cpp`. |
 | [texture2ddecoder](https://github.com/K0lb3/texture2ddecoder) (© K0lb3) | MIT | The C++ block and Crunch decoders that `texture2ddecoder-wasm` compiles to WASM (a git submodule). |
 | Codecs inside texture2ddecoder: [Perfare's AssetStudio](https://github.com/Perfare/AssetStudio/tree/master/Texture2DDecoderNative) (ATC, BCn), [mikunyan](https://github.com/Ishotihadus/mikunyan) (ASTC, ETC, PVRTC), [FP16](https://github.com/Maratyszcza/FP16), [BinomialLLC/crunch](https://github.com/BinomialLLC/crunch), [Unity-Technologies/crunch](https://github.com/Unity-Technologies/crunch) | MIT; MIT; MIT; public domain; zlib | The block decoders, half floats, and Crunch and Unity Crunch unpacking. |
+| [etcpak](https://github.com/wolfpld/etcpak) (© 2013-2026 Bartosz Taudul) | BSD-3-Clause | The C++ ETC1, ETC2, BC1 and BC3 encoders that `unity-asset-reader-encode` compiles to WASM (a git submodule). |
+| [bc7enc](https://github.com/wolfpld/etcpak/blob/7f15da4739cc5f8562311bdbb800436986d268ca/bc7enc.cpp) (© 2020-2021 Richard Geldreich, Jr.) | MIT or public domain | The C++ BC7 encoder in the same WASM: the copy that etcpak contains. |
 | [lzma1](https://github.com/xseman/lzma1) | MIT | Runtime dependency of `unity-asset-reader`: LZMA, synchronously and without WASM. |
-| [Emscripten](https://github.com/emscripten-core/emscripten) | MIT or University of Illinois/NCSA | Compiles texture2ddecoder to the WASM module and generates its JavaScript loader (the pinned `emscripten/emsdk:4.0.7` Docker image). |
+| [Emscripten](https://github.com/emscripten-core/emscripten) | MIT or University of Illinois/NCSA | Compiles texture2ddecoder and etcpak to WASM modules and generates their JavaScript loaders (the pinned `emscripten/emsdk:4.0.7` Docker image). |
 
 Development only, not shipped:
 
@@ -337,7 +347,7 @@ Development only, not shipped:
 
 ## License
 
-MIT, with two packages that also include code under another license:
+MIT, with three packages that also include code under another license:
 
 - **`unity-asset-reader-texture`** (`packages/texture`) is `MIT AND Apache-2.0`. Its tight-mesh
   fill and variant-atlas resize are derived from ImageSharp.Drawing and ImageSharp, and are under
@@ -345,6 +355,8 @@ MIT, with two packages that also include code under another license:
 - **`unity-asset-reader-shader`** (`packages/shader`) is `MIT AND BSD-2-Clause`. Its SPIR-V
   disassembler is ported from CSspv, and is under BSD-2-Clause (see its `NOTICE` and
   `LICENSE-BSD`).
+- **`unity-asset-reader-encode`** (`packages/encode`) is `MIT AND BSD-3-Clause`. Its WASM contains
+  etcpak, which is under BSD-3-Clause (see its `NOTICE` and `LICENSE-ETCPAK`).
 
 The upstreams the repo derives from (AssetStudio, UnityPy and others) are listed in
 [`NOTICE`](NOTICE). Each published package ships its own `NOTICE`, which is the authoritative one

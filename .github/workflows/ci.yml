@@ -37,17 +37,17 @@ jobs:
             exit 0
           fi
           files=$(git diff --name-only "$BASE...$HEAD")
-          if echo "$files" | grep -qE '^(packages/(core|texture|node|mesh|audio|spine|shader|animation|write|cli)/|fixtures/|scripts/|\.github/|package(-lock)?\.json$|tsconfig[^/]*\.json$|rollup\.reader\.mjs$|biome\.json$)'; then
+          if echo "$files" | grep -qE '^(packages/(core|texture|node|mesh|audio|spine|shader|animation|write|encode|cli)/|fixtures/|scripts/|\.github/|package(-lock)?\.json$|tsconfig[^/]*\.json$|rollup\.reader\.mjs$|biome\.json$)'; then
             echo "reader=true" >> "$GITHUB_OUTPUT"
           else
             echo "reader=false" >> "$GITHUB_OUTPUT"
           fi
-          # The decoder job also runs the texture package's decode tests (#119), the
-          # Playwright tests of examples/ (#35) and of the docs/ demo (#209), and the Node.js
-          # floor check (#172), and the CLI's image export tests (#338), so it runs for what
-          # they build from: core, texture, the CLI, fixtures, the reader build config, the
-          # examples, the demo page and the floor check script.
-          if echo "$files" | grep -qE '^(packages/(decoder|core|texture|cli)/|fixtures/|examples/|docs/demo/|docs/[^/]*\.html$|scripts/check-node-floor\.mjs$|\.github/|package(-lock)?\.json$|tsconfig[^/]*\.json$|rollup\.reader\.mjs$)'; then
+          # The decoder job also runs the texture package's decode tests (#119), the encode
+          # package's ETC tests (#543), the Playwright tests of examples/ (#35) and of the docs/
+          # demo (#209), and the Node.js floor check (#172), and the CLI's image export tests
+          # (#338), so it runs for what they build from: core, texture, encode, the CLI, fixtures,
+          # the reader build config, the examples, the demo page and the floor check script.
+          if echo "$files" | grep -qE '^(packages/(decoder|core|texture|encode|cli)/|fixtures/|examples/|docs/demo/|docs/[^/]*\.html$|scripts/check-node-floor\.mjs$|\.github/|package(-lock)?\.json$|tsconfig[^/]*\.json$|rollup\.reader\.mjs$)'; then
             echo "decoder=true" >> "$GITHUB_OUTPUT"
           else
             echo "decoder=false" >> "$GITHUB_OUTPUT"
@@ -108,8 +108,10 @@ jobs:
       - run: npm run verify
       - run: node scripts/check-node-floor.mjs
 
-  # Rebuilds the WASM (Docker, needs the C++ submodule) and runs the decoder tests, then the
-  # texture package's tests, whose decode tests need that WASM and skip in `reader` (#119),
+  # Rebuilds both WASM modules, the decoder's and the encode package's (Docker, needs the C++
+  # submodules), and runs the decoder tests, then the texture package's tests, whose decode tests
+  # need that WASM and skip in `reader` (#119), then the encode package's, whose ETC and BC tests skip
+  # there too (#543),
   # then the Playwright tests of examples/cdn.html (#35) and the docs/ demo (#209) in Chromium,
   # then the Node.js floor check with
   # the WASM (#172).
@@ -135,6 +137,10 @@ jobs:
       - run: npm run build -w unity-asset-reader
       # REQUIRE_WASM=1: a missing WASM fails decode.test.ts instead of skipping it.
       - run: npm test -w unity-asset-reader-texture
+        env:
+          REQUIRE_WASM: "1"
+      # The encode package's ETC and BC tests encode with its own WASM and decode with the decoder's.
+      - run: npm test -w unity-asset-reader-encode
         env:
           REQUIRE_WASM: "1"
       # The CLI's tests, its image export with the WASM (#338); it needs every package it uses.
