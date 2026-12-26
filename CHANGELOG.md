@@ -1135,6 +1135,8 @@ Needs `unity-asset-reader` 2.2.0 or later.
 - **`writeSerializedFile(data, changes)`** (#539) writes a SerializedFile back with the bytes of some
   objects replaced. Everything else stays as it was: the other objects, the types, the path ids, the
   script types and the external files.
+- **`writeBundle(header, files)`** (#540) writes an uncompressed UnityFS bundle, formats 6 to 8, from
+  the header and files that `readBundle()` returns. The output is larger than a compressed bundle.
 
 ## unity-asset-reader-encode
 

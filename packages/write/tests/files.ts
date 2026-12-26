@@ -1,32 +1,43 @@
-// Inputs of the tests: every SerializedFile of the fixtures, and built files for
-// the formats no fixture has.
+// Inputs of the tests: every SerializedFile and UnityFS bundle of the fixtures, and
+// built SerializedFiles for the formats no fixture has.
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { detectFileType, load } from "unity-asset-reader";
+import { detectContainer, detectFileType, load } from "unity-asset-reader";
 import { loadFixture } from "../../../fixtures/helpers.js";
 
 const BUNDLES = join(import.meta.dirname, "../../../fixtures/bundles");
 
-/** A SerializedFile of a fixture, named `<fixture>: <file>`. */
+/** A fixture, or a SerializedFile of one, named `<fixture>: <file>`. */
 export interface TestFile {
   name: string;
   data: Uint8Array;
 }
 
-/** Every SerializedFile under `fixtures/bundles`, gzip-wrapped fixtures included. */
-export function fixtureFiles(): TestFile[] {
+/** Every file under `fixtures/bundles`, named by its path there, without its gzip layer. */
+function fixtures(): TestFile[] {
   const out: TestFile[] = [];
   for (const entry of readdirSync(BUNDLES, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const name = join(entry.parentPath, entry.name).slice(BUNDLES.length + 1);
     const bytes = loadFixture(name);
-    for (const file of load(name.endsWith(".gz") ? gunzipSync(bytes) : bytes).files) {
-      if (detectFileType(file.data) !== "serialized") continue;
-      out.push({ name: `${name}: ${file.path}`, data: file.data });
-    }
+    out.push({ name, data: name.endsWith(".gz") ? gunzipSync(bytes) : bytes });
   }
   return out;
+}
+
+/** Every SerializedFile in the fixtures. */
+export function fixtureFiles(): TestFile[] {
+  return fixtures().flatMap(({ name, data }) =>
+    load(data)
+      .files.filter((file) => detectFileType(file.data) === "serialized")
+      .map((file) => ({ name: `${name}: ${file.path}`, data: file.data })),
+  );
+}
+
+/** Every UnityFS bundle of the fixtures. */
+export function fixtureBundles(): TestFile[] {
+  return fixtures().filter(({ data }) => detectContainer(data) === "UnityFS");
 }
 
 /** An entry of the object table to build: `start` is relative to the object data. */

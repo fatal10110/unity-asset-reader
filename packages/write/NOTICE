@@ -1,7 +1,7 @@
 unity-asset-reader-write
 Copyright (c) 2026 fatal10110
 
-This product is a derivative work: the file layout it writes is hand-ported
+This product is a derivative work: the file layouts it writes are hand-ported
 from the project below. Its copyright notice is kept per the MIT License, and
 every ported source file carries a one-line attribution to the file it was
 ported from.
@@ -10,3 +10,5 @@ UnityPy -- https://github.com/K0lb3/UnityPy (MIT)
   Copyright (c) K0lb3
   The header and object table of a SerializedFile (files/SerializedFile.py,
   save; files/ObjectReader.py, write), in src/SerializedFile.ts.
+  The UnityFS bundle layout (files/BundleFile.py, save and save_fs), in
+  src/BundleFile.ts.
