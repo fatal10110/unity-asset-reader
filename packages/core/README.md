@@ -436,10 +436,9 @@ is left out if [`onError`](#skip-what-cannot-be-read) says so. The default limit
 each gzip layer and each bundle, nested ones included, compressed or not. There is no limit on
 several inputs together.
 
-**What it does not cover: the memory that reading objects takes.** `asset.data` of a crafted file
-can take thousands of times the file's size
-([#519](https://github.com/fatal10110/unity-asset-reader/issues/519)). So with files you do not
-trust, also:
+**What it does not cover: the memory that reading objects takes.** The built-in checks below keep it
+in proportion to the file, but the `asset.data` of all assets of a crafted file can still take
+about a thousand times the file's size. So with files you do not trust, also:
 
 - call [`asset.release()`](#free-the-data-of-an-asset) after each asset, to hold the data of one at
   a time;
@@ -455,7 +454,7 @@ limits. These throw a `CorruptError`:
 | Objects of one SerializedFile | They share bytes, and together take more than 8 times the file |
 | Field names and types of a type tree | Together they take more than 8 times the text stored for them |
 | One object, read by its type tree | It holds more values than 4 per byte of its data, plus one per type tree node, plus 1024. Or its values nest more than 256 deep |
-| All objects of a file, read by their type trees | Beyond 4 values per byte of their own data, they together hold more than 4 per byte of the file |
+| All objects of a file, read by their type trees | Beyond 4 values per byte of their own data, they together hold more than 4 per byte of the file. Or they hold more than 8 per byte of the file in all, which only objects that share bytes can |
 
 Containers nested more than 16 levels deep throw an `UnsupportedError`.
 
