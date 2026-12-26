@@ -34,21 +34,28 @@ const SHARED_SUBTREE_FLAG = 0x20;
 const SHARED_SUBTREE_BLOB_FORMAT = 33;
 
 /**
- * Most nodes the type trees of one file may take once their shared subtrees are
- * put in place: this many per byte of metadata, and {@link SPARE_NODES}. A node
- * stored as it is takes 32 bytes or more, a quarter of what this allows.
+ * How many nodes the type trees of a file may take for each node it stores, once
+ * their shared subtrees are put in place. What goes over that comes out of
+ * {@link SPARE_NODES}.
  *
  * A subtree can refer to others several times over, so a small file could
- * otherwise ask for any number of nodes. Unity's own files have no fixed share
- * either: a script field of a nested class adds one stored node and as many
- * nodes as the class has. The `nested` fixture takes 1.2 per byte. So what
- * lets such files through is the allowance, and a share high enough for them
- * would let a file of a few MB fill the memory.
+ * otherwise ask for any number of nodes. Stored nodes are counted, not bytes of
+ * metadata, as padding costs a compressed file nothing.
  */
-const MAX_NODES_PER_METADATA_BYTE = 1 / 8;
+const MAX_NODES_PER_STORED_NODE = 4;
 
-/** Nodes every file may take: about 90 scripts like the `nested` fixture's largest. */
-const SPARE_NODES = 2 ** 20;
+/**
+ * Nodes the files of one input may take on top, all together. A script field of
+ * a nested class adds one stored node and as many nodes as the class has, so
+ * Unity's own files have no fixed share: the `nested` fixture takes 80 per
+ * stored node. This is enough for about 120 scripts like its largest.
+ */
+const SPARE_NODES = 2 ** 21;
+
+/** What the files of one input have taken of {@link SPARE_NODES} so far. */
+export interface SpareNodes {
+  used: number;
+}
 
 /** Deepest a node may sit: a stored level is one byte. */
 const MAX_LEVEL = 255;
@@ -247,15 +254,15 @@ function readFramedBlob(
  * @param format the SerializedFile format version
  * @param shared the hashes {@link readSerializedType} collected; the types in it
  *   are changed in place
- * @param metadataSize bytes of metadata, which limit how many nodes come out
+ * @param spare what the input's files took so far; counted up
  * @throws {CorruptError} when a subtree is missing, stored twice or part of
- *   itself, or when the trees come out far larger than the metadata
+ *   itself, or when the trees come out far larger than what is stored
  */
 export function readSharedSubtrees(
   reader: BinaryReader,
   format: number,
   shared: SharedHashes,
-  metadataSize: number,
+  spare: SpareNodes,
 ): void {
   const table = new Map<string, TypeTreeBlob>();
   for (let i = readCount(reader, "shared type tree"); i > 0; i--) {
@@ -268,8 +275,10 @@ export function readSharedSubtrees(
     table.set(key, blob);
   }
 
-  const limit = Math.floor(metadataSize * MAX_NODES_PER_METADATA_BYTE) + SPARE_NODES;
-  let made = 0;
+  let stored = 0;
+  for (const type of shared.keys()) stored += type.nodes?.length ?? 0;
+  for (const blob of table.values()) stored += blob.nodes.length;
+  let left = stored * MAX_NODES_PER_STORED_NODE;
   // `null` while a subtree is being expanded: meeting it again means a cycle.
   const expanded = new Map<string, TypeTreeNode[] | null>();
 
@@ -292,9 +301,12 @@ export function readSharedSubtrees(
     if (nodes.every((node) => (node.typeFlags & SHARED_SUBTREE_FLAG) === 0)) return nodes;
     const out: TypeTreeNode[] = [];
     const add = (node: TypeTreeNode): void => {
-      if (++made > limit) {
+      if (left > 0) {
+        left--;
+      } else if (++spare.used > SPARE_NODES) {
         throw new CorruptError(
-          `shared type trees expand to more than ${limit} nodes in ${metadataSize} bytes of metadata`,
+          `shared type trees expand to more than ${MAX_NODES_PER_STORED_NODE} nodes for each of ` +
+            `the ${stored} stored, and the ${SPARE_NODES} more for all files of an input are used up`,
         );
       }
       if (node.level > MAX_LEVEL) {

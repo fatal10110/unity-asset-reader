@@ -438,35 +438,73 @@ test("format 26: nested classes may take more nodes than the metadata has bytes"
   assert.ok(nodes > header.metadataSize, `${nodes} nodes in ${header.metadataSize} bytes`);
 });
 
-test("format 26: shared parts that double at every level are refused before they fill memory", () => {
-  const double = (hash: number): Blob => ({
-    rows: [
-      [0, "D"],
-      [1, "l", 0],
-      [1, "r", 0],
-    ],
-    hashes: [hash],
-  });
+/** A part of two fields that are both the part `hash`. */
+const double = (hash: number): Blob => ({
+  rows: [
+    [0, "D"],
+    [1, "l", 0],
+    [1, "r", 0],
+  ],
+  hashes: [hash],
+});
+
+/** A file whose type tree has 2 ** (levels + 1) - 1 nodes, and `padding` bytes of metadata. */
+function doubling(levels: number, padding = 0): Uint8Array {
   const table: [number, Blob][] = [[1, { rows: [[0, "leaf"]] }]];
-  for (let hash = 2; hash <= 60; hash++) table.push([hash, double(hash - 1)]);
-  // The second has 8 MB of metadata, which gzip packs to almost nothing: it may not buy
-  // so many nodes that Node.js runs out of memory, which nothing can catch.
-  const small = file26(double(60), table);
-  const large = new Uint8Array(small.length + 8_000_000);
-  large.set(small);
-  const view = new DataView(large.buffer);
-  view.setUint32(20, large.length - 48);
-  view.setBigInt64(24, BigInt(large.length));
-  view.setBigInt64(32, BigInt(large.length));
-  for (const data of [small, large]) {
+  for (let hash = 2; hash <= levels; hash++) table.push([hash, double(hash - 1)]);
+  const file = file26(double(levels), table);
+  const data = new Uint8Array(file.length + padding);
+  data.set(file);
+  const view = new DataView(data.buffer);
+  view.setUint32(20, data.length - 48);
+  view.setBigInt64(24, BigInt(data.length));
+  view.setBigInt64(32, BigInt(data.length));
+  return data;
+}
+
+// Node.js runs out of memory at about 15 million nodes, and nothing can catch that.
+test("format 26: shared parts that double at every level are refused before they fill memory", () => {
+  // Padding packs to almost nothing, so it must not buy nodes.
+  for (const data of [doubling(60), doubling(60, 8_000_000)]) {
     assert.throws(
       () => readSerializedFile(data),
-      (error: unknown) => {
-        const limit = /expand to more than (\d+) nodes/.exec((error as Error).message)?.[1];
-        return error instanceof CorruptError && Number(limit) < 2 ** 21;
-      },
+      (error: unknown) =>
+        error instanceof CorruptError && /expand to more than 4 nodes/.test(error.message),
     );
   }
+});
+
+test("format 26: the files of one input share the nodes they may take beyond what they store", () => {
+  // Each takes just under half of them.
+  const file = doubling(18);
+  const paths = ["a", "b", "c"];
+  const header = 16 + 4 + paths.length * 13;
+  const entries = paths.flatMap((path, i) => [
+    ...le32(header + i * file.length),
+    ...le32(file.length),
+    ...le32(1),
+    path.charCodeAt(0),
+  ]);
+  const web = [...new TextEncoder().encode("UnityWebData1.0\0"), ...le32(header), ...entries];
+  for (const _ of paths) web.push(...file);
+  const data = Uint8Array.from(web);
+
+  const failed: string[] = [];
+  const env = load(
+    [
+      { name: "one", data },
+      { name: "two", data },
+    ],
+    {
+      onError: ({ where, error }) => failed.push(`${where.container} ${where.file} ${error.name}`),
+    },
+  );
+  assert.equal(env.objects.length, 0);
+  assert.deepEqual(failed, ["one c CorruptError", "two c CorruptError"]);
+
+  // Without `onError` a second try starts counting again, so it stops at the same file.
+  const strict = load([{ name: "one", data }]);
+  for (let i = 0; i < 2; i++) assert.throws(() => strict.objects, /one: c: .*used up/);
 });
 
 test("format 26: shared parts nested past the deepest level are refused", () => {
