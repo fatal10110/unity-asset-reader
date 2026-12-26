@@ -3,6 +3,7 @@
 // for bit (scripts/make-export-goldens.py, fixtures/BUILDING.md section 17, R12).
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { AnimationClip } from "unity-asset-reader";
 import { crc32 } from "../src/crc.js";
 import { clipCurves, type ClipCurves } from "../src/index.js";
 import {
@@ -49,17 +50,55 @@ function asAssetStudio(curves: ClipCurves, verdict: string | undefined): ClipCur
   return asAssetStudioWithoutRenderer(curves);
 }
 
+/**
+ * The curves of a clip whose dense samples do not start at 0 with the times of
+ * AssetStudio's `.anim`, which leaves `m_BeginTime` out (#412, plan revision
+ * 2026-12-26c): dense key `i` at `i / m_SampleRate`, the constants' second key at
+ * the frame count over it.
+ */
+function withoutBeginTime(curves: ClipCurves, clip: AnimationClip): ClipCurves {
+  const { m_DenseClip: dense, m_ConstantClip: constant } = clip.m_MuscleClip.m_Clip.data;
+  if (dense.m_CurveCount === 0 || dense.m_BeginTime === 0) return curves;
+  const at = (frame: number) => Math.fround(frame / dense.m_SampleRate);
+  // `late` and `early`: dense positions and constant scales, nothing else.
+  assert.deepEqual([dense.m_CurveCount, constant.data.length], [3, 3]);
+  const [position, scale] = [curves.position[0]!, curves.scale[0]!];
+  const played = (frame: number) => Math.fround(dense.m_BeginTime + at(frame));
+  assert.deepEqual(
+    position.keyframes.map((k) => k.time),
+    position.keyframes.map((_, i) => played(i)),
+  );
+  assert.deepEqual(
+    scale.keyframes.map((k) => k.time),
+    [0, played(dense.m_FrameCount)],
+  );
+  return {
+    ...curves,
+    position: [
+      { ...position, keyframes: position.keyframes.map((k, i) => ({ ...k, time: at(i) })) },
+    ],
+    scale: [
+      {
+        ...scale,
+        keyframes: scale.keyframes.map((k, i) => ({ ...k, time: i * at(dense.m_FrameCount) })),
+      },
+    ],
+  };
+}
+
 const has = (kind: keyof GoldenAnim["curves"], pick = (_: GoldenAnim) => true) =>
   clips.some((c) => c.anim.curves[kind].length > 0 && pick(c.anim));
 
 test("every AnimationClip AssetStudio exports converts to the curves and events of its .anim", () => {
-  // Every clip of 2019.4, 2020.3 and 6000.3, typed and not; two of 6000.6 (BUILDING.md, 17).
-  // And the three typed `pose` clips of the humanoid oracle's bundles (BUILDING.md, 28), and
-  // the six typed `pose2` and `upperchest` clips of the humanoid2 bundles (BUILDING.md, 31).
-  assert.equal(clips.length, 131);
+  // Every clip of 2019.4, 2020.3, 2022.3 and 6000.3, typed and not; two of 6000.6 (BUILDING.md, 17).
+  // And the four typed `pose` clips of the humanoid oracle's bundles (BUILDING.md, 28),
+  // the eight typed `pose2` and `upperchest` clips of the humanoid2 bundles (BUILDING.md, 31), and
+  // the five clips of the clip-samples bundles, typed and not (BUILDING.md, 35).
+  assert.equal(clips.length, 184);
   for (const c of clips) {
     const env = fixtureEnv(c.fixture);
-    const curves = clipCurves(env, objectOf(env, c.file, c.pathId));
+    const clip = objectOf(env, c.file, c.pathId);
+    const curves = withoutBeginTime(clipCurves(env, clip), clip.read<AnimationClip>());
     const got = asGolden(asAssetStudio(curves, c.verdict));
     const where = `${c.fixture} ${c.name}`;
     if (c.verdict?.startsWith("c37af7d's Renderer reader"))

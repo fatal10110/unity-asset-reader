@@ -7,10 +7,11 @@ import { load, type Env, type LoadedFile } from "../src/env.js";
 import { ClassID } from "../src/serialized/ClassID.js";
 import type { ObjectReader } from "../src/serialized/ObjectReader.js";
 
-/** One editor per SerializedFile layout; 2020.3 and 6000 are both format 22. */
+/** One editor per SerializedFile layout; 2020.3 and later are format 22. */
 const EDITORS = [
   { editor: "2019.4.41f2", format: 21 },
   { editor: "2020.3.30f1", format: 22 },
+  { editor: "2022.3.62f3", format: 22 },
   { editor: "6000.3.25f1", format: 22 },
 ];
 

@@ -790,6 +790,7 @@ test("an editor file (NoTarget) is refused: it holds editor-only fields", () => 
 
 const EDITORS: { name: string; unity: UnityVersion }[] = [
   { name: "editor/2019.4.41f2/sprite/sprites", unity: [2019, 4, 41, 2] },
+  { name: "editor/2022.3.62f3/sprite/sprites", unity: [2022, 3, 62, 3] },
   { name: "editor/6000.3.25f1/sprite/sprites", unity: [6000, 3, 25, 1] },
 ];
 

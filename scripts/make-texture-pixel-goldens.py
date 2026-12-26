@@ -3,15 +3,16 @@
 
 For the pixels of mip levels past the first, the oracle is the Unity editor
 (plan section 5, revision 2026-11-10a): AssetStudio c37af7d and UnityPy decode
-level 0 only. In each fixture editor this script opens a scratch project
-outside the repository, loads the COMMITTED `mips` and `cube-array-3d`
-bundles with `AssetBundle.LoadFromFile` (batchmode, `-buildTarget` the
+level 0 only. In each editor given this script opens a scratch project
+outside the repository, loads the COMMITTED `mips`, `cube-array-3d` and
+`cubemap-array` bundles with `AssetBundle.LoadFromFile` (batchmode, `-buildTarget` the
 bundle's own platform, so the Android bundle loads in a Windows editor) and
 records `Texture2D.GetPixels32(mip)` of every level of every Texture2D in
 `fixtures/texture-pixel-unity-goldens.json`, and `Cubemap.GetPixels(face,
-mip)`, `Texture2DArray.GetPixels32(slice, mip)` and `Texture3D.GetPixels32(mip)`
-of every level, face and slice of every Cubemap, Texture2DArray and Texture3D
-in `fixtures/texture-layer-pixel-unity-goldens.json`. The editor decodes compressed
+mip)`, `Texture2DArray.GetPixels32(slice, mip)`, `Texture3D.GetPixels32(mip)`
+and `CubemapArray.GetPixels(face, arrayElement, mip)` (#357) of every level, face
+and slice of every Cubemap, Texture2DArray, Texture3D and CubemapArray in
+`fixtures/texture-layer-pixel-unity-goldens.json`. The editor decodes compressed
 levels on the CPU, without a GPU (`-nographics`). Nothing here runs this
 library (R12).
 
@@ -22,6 +23,8 @@ lives in ORACLE_CS below and is written into each scratch project.
       --work <scratch dir on the Windows host> \\
       --settings '<project with ProjectSettings/ and Packages/, {version} in it>' \\
       --unity 2019.4.41f2=<Unity.exe> --unity 2020.3.30f1=<Unity.exe> ...
+
+It records the editors given with `--unity`; the others keep their committed entries.
 """
 
 import argparse
@@ -36,7 +39,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 BUNDLES = ROOT / "fixtures" / "bundles"
 GOLDEN = ROOT / "fixtures" / "texture-pixel-unity-goldens.json"
 LAYER_GOLDEN = ROOT / "fixtures" / "texture-layer-pixel-unity-goldens.json"
-EDITORS = ("2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1")
+EDITORS = ("2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1")
 # Bundle name -> the committed bundle (fixtures/BUILDING.md section 29) and the
 # -buildTarget the editor loads it under.
 SETS = {
@@ -48,6 +51,12 @@ SETS = {
 LAYER_SETS = {
     "windows": ("editor/{version}/cube-array-3d/windows", "Win64"),
     "android": ("editor/{version}/cube-array-3d/android", "Android"),
+}
+# The CubemapArray bundles (section 38), which only these editors have (#357), in LAYER_GOLDEN too.
+CUBEMAP_ARRAY_EDITORS = ("2022.3.62f3", "6000.3.26f1")
+CUBEMAP_ARRAY_SETS = {
+    "cubemap-array-windows": ("editor/{version}/cubemap-array/lz4/windows", "Win64"),
+    "cubemap-array-android": ("editor/{version}/cubemap-array/lz4/android", "Android"),
 }
 # How a decoder is compared with these pixels (plan section 5, the owner's rule on #331).
 COMPARISON = ("Uncompressed formats exactly. A compressed format's levels within the largest "
@@ -65,8 +74,8 @@ using UnityEngine;
 // The texture pixel oracle (#331), written into a scratch project by
 // scripts/make-texture-pixel-goldens.py. Load the committed bundle and record
 // GetPixels32 of every mip level of every Texture2D in it ("textures"), and of
-// every level of every face or slice of every Cubemap, Texture2DArray and
-// Texture3D ("layered": levels[mip][face or slice]).
+// every level of every face or slice of every Cubemap, Texture2DArray,
+// Texture3D and CubemapArray ("layered": levels[mip][face or slice]).
 public static class TexturePixelOracle
 {
     static string Arg(string[] args, string name)
@@ -160,9 +169,14 @@ public static class TexturePixelOracle
         foreach (var v in bundle.LoadAllAssets<Texture3D>())
             layered.Add(() => Layered(sb, v, "Texture3D", (int)v.format, v.depth, m =>
                 Slices(v.GetPixels32(m), Math.Max(1, v.depth >> m))));
+        foreach (var a in bundle.LoadAllAssets<CubemapArray>())
+            layered.Add(() => Layered(sb, a, "CubemapArray", (int)a.format, 6 * a.cubemapCount, m =>
+                Enumerable.Range(0, 6 * a.cubemapCount)
+                    .Select(l => C32(a.GetPixels((CubemapFace)(l % 6), l / 6, m))).ToList()));
         var names = bundle.LoadAllAssets<Cubemap>().Select(t => t.name)
             .Concat(bundle.LoadAllAssets<Texture2DArray>().Select(t => t.name))
-            .Concat(bundle.LoadAllAssets<Texture3D>().Select(t => t.name)).ToList();
+            .Concat(bundle.LoadAllAssets<Texture3D>().Select(t => t.name))
+            .Concat(bundle.LoadAllAssets<CubemapArray>().Select(t => t.name)).ToList();
         first = true;
         foreach (var i in Enumerable.Range(0, names.Count).OrderBy(i => names[i], StringComparer.Ordinal))
         {
@@ -234,6 +248,16 @@ def dump(value, indent=0):
     return json.dumps(value)
 
 
+def merged(path, recorded):
+    """The golden's editors in EDITORS order: the ones just recorded, else as committed."""
+    committed = json.loads(path.read_text())["editors"] if path.exists() else {}
+    unknown = [v for v in committed if v not in EDITORS]
+    if unknown:
+        raise SystemExit(f"{path.name} has entries of {', '.join(unknown)}, not in EDITORS")
+    both = {**committed, **recorded}
+    return {v: both[v] for v in EDITORS if v in both}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--work", required=True, type=pathlib.Path,
@@ -241,22 +265,28 @@ def main():
     ap.add_argument("--settings", required=True,
                     help="a project whose ProjectSettings/ and Packages/ are copied; {version}")
     ap.add_argument("--unity", action="append", default=[], metavar="VERSION=EXE",
-                    help="one per fixture editor")
+                    help="an editor to record; the others keep their committed entries")
     a = ap.parse_args()
     exes = dict(u.split("=", 1) for u in a.unity)
-    if sorted(exes) != sorted(EDITORS):
-        raise SystemExit(f"--unity wants exactly {', '.join(EDITORS)}")
+    if not exes or not set(exes) <= set(EDITORS):
+        raise SystemExit(f"--unity wants one or more of {', '.join(EDITORS)}")
+    for path in (GOLDEN, LAYER_GOLDEN):
+        merged(path, {})  # stops on an unknown editor before any editor runs
     editors = {}
     layered = {}
-    for version in EDITORS:
+    for version in [v for v in EDITORS if v in exes]:
         editors[version] = {name: run_editor(version, exes[version], a.work, a.settings, name)
                             for name in SETS}
         layered[version] = {name: run_editor(version, exes[version], a.work, a.settings, name,
                                              LAYER_SETS, "layered")
                             for name in LAYER_SETS}
+        if version in CUBEMAP_ARRAY_EDITORS:
+            for name in CUBEMAP_ARRAY_SETS:
+                layered[version][name] = run_editor(version, exes[version], a.work, a.settings,
+                                                    name, CUBEMAP_ARRAY_SETS, "layered")
         print(f"{version}: " + ", ".join(f"{n} {len(d['textures'])} textures"
                                          for n, d in editors[version].items())
-              + ", " + ", ".join(f"cube-array-3d {n} {len(d['textures'])} textures"
+              + ", " + ", ".join(f"layered {n} {len(d['textures'])} textures"
                                  for n, d in layered[version].items()), flush=True)
     golden = {
         "_oracle": "Unity editor, Texture2D.GetPixels32(mip) in batchmode (plan section 5)",
@@ -266,22 +296,23 @@ def main():
                     "the editor returns the whole block; the level is its first rows and "
                     "columns"),
         "_comparison": COMPARISON,
-        "editors": editors,
+        "editors": merged(GOLDEN, editors),
     }
     GOLDEN.write_text(dump(golden) + "\n")
     print(f"wrote {GOLDEN.relative_to(ROOT)}")
     layer_golden = {
         "_oracle": ("Unity editor, in batchmode (plan section 5): Cubemap.GetPixels(face, mip), "
                     "Texture2DArray.GetPixels32(slice, mip), Texture3D.GetPixels32(mip) split "
-                    "into its depth slices"),
+                    "into its depth slices, CubemapArray.GetPixels(face, arrayElement, mip)"),
         "_generator": "scripts/make-texture-pixel-goldens.py",
         "_pixels": ("levels[mip][face or slice]: cube faces in CubemapFace order (+X, -X, +Y, -Y, "
-                    "+Z, -Z), array slices, or the level's max(1, depth >> mip) depth slices; each "
+                    "+Z, -Z), a CubemapArray's cube after cube, array slices, or the level's "
+                    "max(1, depth >> mip) depth slices; each "
                     "as the editor returns it: RGBA8, rows bottom first (Unity's stored order), "
                     "base64, every level at its own size (also a DXT, BC or ETC level smaller "
                     "than a 4x4 block)"),
         "_comparison": COMPARISON,
-        "editors": layered,
+        "editors": merged(LAYER_GOLDEN, layered),
     }
     LAYER_GOLDEN.write_text(dump(layer_golden) + "\n")
     print(f"wrote {LAYER_GOLDEN.relative_to(ROOT)}")

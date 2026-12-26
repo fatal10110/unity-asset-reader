@@ -1,3 +1,9 @@
 [submodule "texture2ddecoder"]
 	path = packages/decoder/texture2ddecoder
 	url = git@github.com:K0lb3/texture2ddecoder.git
+[submodule "packages/encode/etcpak"]
+	path = packages/encode/etcpak
+	url = https://github.com/wolfpld/etcpak.git
+[submodule "packages/encode/astc-encoder"]
+	path = packages/encode/astc-encoder
+	url = https://github.com/ARM-software/astc-encoder.git

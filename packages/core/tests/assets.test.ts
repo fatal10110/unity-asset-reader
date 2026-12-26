@@ -19,6 +19,7 @@ const EDITOR = fixtureNames().filter((name) => golden(name).serialized !== undef
 const KNOWN = new Set([
   "Texture2D",
   "Cubemap",
+  "CubemapArray",
   "Texture2DArray",
   "Texture3D",
   "AssetBundle",

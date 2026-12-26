@@ -1,7 +1,7 @@
 {
   "name": "unity-asset-reader-write",
   "version": "0.0.0",
-  "description": "Write Unity files back for unity-asset-reader: a SerializedFile with the bytes of some objects replaced.",
+  "description": "Write Unity files back for unity-asset-reader: change assets of loaded files and save them, objects from their type tree values, a SerializedFile with some objects replaced, and uncompressed UnityFS bundles.",
   "license": "MIT",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -35,6 +35,7 @@
     "unity",
     "assetbundle",
     "serializedfile",
+    "typetree",
     "assets",
     "write",
     "modding",

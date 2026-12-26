@@ -19,17 +19,17 @@ At a glance:
 - Every package versions on its own and is released when its version changes (2026-09-28c).
 - License: MIT, except `unity-asset-reader-texture`, which is `MIT AND Apache-2.0` (see the
   2026-09-27b and 2026-10-06 revisions), `unity-asset-reader-shader`, which is
-  `MIT AND BSD-2-Clause` (see the 2026-10-16g revision), and the planned
-  `unity-asset-reader-encode`, which is `MIT AND BSD-3-Clause AND Apache-2.0` once it has both
-  encoders (2026-12-26a).
+  `MIT AND BSD-2-Clause` (see the 2026-10-16g revision), and `unity-asset-reader-encode`, which is
+  `MIT AND BSD-3-Clause`, and `MIT AND BSD-3-Clause AND Apache-2.0` once it has both encoders
+  (2026-12-26a).
 - Source of truth for behavior: Razviar/assetstudio (MIT). It is also the golden oracle for export
   output, executed outside the repo (§5).
 - Secondary reference and golden oracle for parsing: UnityPy (MIT). It is also the reference for
   writing files (2026-12-26a).
-- The Unity editor is the golden oracle for two things no upstream does: the humanoid
-  muscle-to-bone conversion (2026-11-08e) and the pixels of texture mip levels past the first,
-  cubemap faces, texture array slices and 3D texture depth slices (2026-11-10a), run outside the
-  package (§5).
+- The Unity editor is the golden oracle for three things no upstream does: the humanoid
+  muscle-to-bone conversion (2026-11-08e), the pixels of texture mip levels past the first,
+  cubemap faces, texture array slices and 3D texture depth slices (2026-11-10a), and the values of a
+  Mecanim clip between its keys (2026-12-26b), run outside the package (§5).
 - Checkable rules derived from this plan:
   [unity-asset-reader-rules.md](unity-asset-reader-rules.md).
 - Workflows: `.claude/skills/{implement-issue,review-implementation,fix-pr-comments}`.
@@ -123,7 +123,7 @@ packages/
   write/                npm: unity-asset-reader-write    isomorphic, sync; deps: core (peer)   (M6, #340)
     src/         SerializedFile, UnityFS and type tree writers ← UnityPy; index.ts
     tests/
-  encode/               npm: unity-asset-reader-encode   isomorphic; deps: core (peer), own WASM   (M6, #341; planned)
+  encode/               npm: unity-asset-reader-encode   isomorphic; deps: core (peer), own WASM   (M6, #341)
     src/         plain formats in TS, ETC / BC / ASTC through the WASM; index.ts
     tests/ scripts/ etcpak/ astc-encoder/ (submodules) C++ bindings
   cli/                  npm: unity-asset-reader-cli      Node only, bin; deps: core and every feature package (regular, D7)   (#338, #401)
@@ -521,7 +521,8 @@ class field readers it needs are added to core.
 - **Golden oracle for the humanoid muscle-to-bone conversion: the Unity editor** (2026-11-08e), for
   that conversion only; AssetStudio `c37af7d` has none.
   - `scripts/make-humanoid-goldens.py` runs outside the package on the Windows host. It opens a
-    scratch project per fixture editor (its C# held in the script, R2).
+    scratch project per fixture editor (its C# held in the script, R2). The editors can be recorded
+    separately (2026-12-26d).
   - It loads the committed typed bundles with `AssetBundle.LoadFromFile`. It feeds each humanoid
     fixture clip's authored muscle and root values, at its keys and the midpoints between them, to
     `HumanPoseHandler.SetHumanPose` on the bundle's own prefab and Avatar, in batchmode without play
@@ -530,19 +531,29 @@ class field readers it needs are added to core.
     and position (`fixtures/BUILDING.md` section 28).
   - Compared within the tolerance the owner sets on #319, not by float32 bits, a quaternion matching
     its negation; the golden carries no bound of its own.
+- **Golden oracle for the values of a Mecanim clip between its keys: the Unity editor**
+  (2026-12-26b), for `sceneToGltf()` only; AssetStudio stays the oracle of the keys and of
+  `clipCurves()`.
+  - `scripts/make-clip-sample-goldens.py` runs outside the package on the Windows host, in a
+    scratch project per editor (its C# held in the script, R2).
+  - It loads the committed typed bundles with `AssetBundle.LoadFromFile` and records what
+    `AnimationClip.SampleAnimation` gives at and between the keys in
+    `fixtures/clip-sample-unity-goldens.json` (`fixtures/BUILDING.md` section 35).
+  - Compared within float32 rounding, a quaternion matching its negation.
 - **Golden oracle for the pixels of texture mip levels, cubemap faces, texture array slices and
   3D texture depth slices: the Unity editor** (2026-11-10a), for those pixels only; AssetStudio `c37af7d` and UnityPy decode level 0 only. Class fields stay
   UnityPy's.
   - `scripts/make-texture-pixel-goldens.py` runs outside the package on the Windows host, in a
-    scratch project per fixture editor (its C# held in the script, R2).
+    scratch project per fixture editor (its C# held in the script, R2). The editors can be recorded
+    separately (2026-12-26d).
   - It loads the committed bundles with `AssetBundle.LoadFromFile`, in batchmode under the
     bundle's own `-buildTarget`, and records `Texture2D.GetPixels32(mip)` of every level of every
     readable Texture2D in `fixtures/texture-pixel-unity-goldens.json` (`fixtures/BUILDING.md`
-    section 29), and `Cubemap.GetPixels(face, mip)`, `Texture2DArray.GetPixels32(slice, mip)`
-    and `Texture3D.GetPixels32(mip)` of every level of every face and slice of the readable
-    Cubemap, Texture2DArray and Texture3D objects in
-    `fixtures/texture-layer-pixel-unity-goldens.json` (`fixtures/BUILDING.md` section 32). The
-    editor decodes compressed levels on the CPU, with no GPU (`-nographics`).
+    section 29), and `Cubemap.GetPixels(face, mip)`, `Texture2DArray.GetPixels32(slice, mip)`,
+    `Texture3D.GetPixels32(mip)` and `CubemapArray.GetPixels(face, arrayElement, mip)` (2026-12-26f) of
+    every level of every face and slice of the readable Cubemap, Texture2DArray, Texture3D and
+    CubemapArray objects in `fixtures/texture-layer-pixel-unity-goldens.json`
+    (`fixtures/BUILDING.md` sections 32 and 38). The editor decodes compressed levels on the CPU, with no GPU (`-nographics`).
   - Uncompressed formats match exactly. A compressed format's levels, faces and slices match
     within the largest channel error that format has at level 0 of a plain Texture2D against the
     editor; no other tolerance.
@@ -1214,3 +1225,63 @@ mention are in scope.
 - D1, D2, D4, D5, §1, §2, the M6+ table, §5, §6 and §7 updated. So are R3, R4, R5, R12 and R14, and
   the upstream and attribution lines of `CLAUDE.md`. R8 points to §1 and keeps its text. The package
   tables of `CLAUDE.md` and the README change when the packages exist.
+
+**Revision 2026-12-26b** (#379): for the values of a Mecanim clip between its keys, the oracle is the
+Unity editor. AssetStudio's exports hold the keys, and slopes of 0 for float curves and dense
+samples, which made `sceneToGltf()` ease in and out at every one of them.
+
+- Measured in 6000.3.26f1: Unity blends dense samples linearly, each component by itself, and plays
+  a streamed float key with its stored slopes, as it does a transform key.
+- `sceneToGltf()` follows that. `clipCurves()` does not change: it stays AssetStudio's `.anim`.
+- The goldens are recorded by `scripts/make-clip-sample-goldens.py`, never by this library (R12).
+- 6000.3.26f1 is the only editor recorded.
+- §5 and R12 name it.
+
+**Revision 2026-12-26c** (#412): the dense frames of a Mecanim clip are at
+`m_DenseClip.m_BeginTime + i / m_SampleRate`, in `clipCurves()` too. This is a deviation from
+AssetStudio's `.anim` export, which leaves `m_BeginTime` out; its FBX export adds it.
+
+- The Unity editor (6000.3.26f1) plays them there, for clips keyed from 0.5 s and from -0.5 s. It
+  is the oracle of 2026-12-26b.
+- The AssetStudio goldens of those two clips stay as they are; the test compares them after taking
+  `m_BeginTime` off.
+- `sceneToGltf()` starts a clip where an `Animator` does, at `m_StartTime` when that is below 0, and
+  leaves out what is before: glTF has no times below 0. A legacy clip is not moved.
+- A clip that ends before 0 gets one key per constant curve, at its last frame, in `clipCurves()`
+  too. AssetStudio writes two, at 0 and at the last frame.
+- Not followed: in the one frame before the first dense sample the editor extrapolates the first
+  segment backwards, to values the clip does not hold. The export holds the first sample there
+  (`fixtures/BUILDING.md` section 35).
+
+**Revision 2026-12-26d** (#334): the two Unity editor oracles (2026-11-08e, 2026-11-10a) can record
+some of their editors, and 2022.3.62f3 is one of them.
+
+- `make-humanoid-goldens.py` and `make-texture-pixel-goldens.py` take one or more editors with
+  `--unity`. The entries of the other editors stay byte for byte as committed. Before this, every run
+  needed all the editors on one machine.
+- The checks between editors are made against the committed entries too: `HumanTrait.MuscleName` must
+  be the same.
+- The editors are now 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1 and 6000.6.4f1.
+- What the oracles are for and how they are compared stay.
+- Owner ruling 2026-12-26: the `ASTC_4x4` exception of 2026-11-10a (within 1 of the editor) also
+  covers 2022.3's `Cubemap.GetPixels` and `Texture3D.GetPixels32`, at level 0 only, where it was
+  measured. No other tolerance changes.
+- The likely cause: the pixels are consistent with the editor reading these textures through a half
+  float before it rounds to 8 bits (`fixtures/BUILDING.md` section 32). The decoder does not change.
+- §5 updated.
+
+**Revision 2026-12-26f** (#357): `CubemapArray` faces join the Unity editor's pixel oracle of
+2026-11-10a.
+
+- `make-texture-pixel-goldens.py` also records `CubemapArray.GetPixels(face, arrayElement, mip)` of
+  every level of every face, in `fixtures/texture-layer-pixel-unity-goldens.json`. They are compared
+  as the other faces and slices are.
+- Two editors only, by the owner's decision: 2022.3.62f3 and 6000.3.26f1. They cover both layouts
+  Unity has written since 2020.2. The layouts of 2019.1 to 2020.1 are checked against Unity's own type
+  trees, not against real files.
+- Owner ruling 2026-12-26: the `ASTC_4x4` exception of 2026-11-10a (within 1 of the editor) also
+  covers `CubemapArray.GetPixels` in those two editors, at level 0 only, where it was measured. No
+  other tolerance changes.
+- The likely cause is that of 2026-12-26d, the half float (`fixtures/BUILDING.md` sections 32 and
+  38). The decoder does not change.
+- §5 and R12 updated.

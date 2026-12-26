@@ -10,7 +10,10 @@
       "!!fixtures",
       "!!**/examples",
       "!!packages/decoder/texture2ddecoder",
-      "!!packages/decoder/wasm"
+      "!!packages/decoder/wasm",
+      "!!packages/encode/astc-encoder",
+      "!!packages/encode/etcpak",
+      "!!packages/encode/wasm"
     ]
   },
   "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },

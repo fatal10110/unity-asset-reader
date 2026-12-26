@@ -313,6 +313,6 @@ test("every fixture Texture2D without an AssetStudio PNG has a known reason", ()
   }
   // "format 23" holds two textures of 6000.6.4f1's animation bundles (#302) and
   // the nine of its mips bundles (#331).
-  assert.deepEqual(Object.fromEntries(reasons), { "format 23": 40, "0x0": 9, R16_Alt: 5 });
-  assert.equal(exported.length + 40 + 9 + 5, textures.length);
+  assert.deepEqual(Object.fromEntries(reasons), { "format 23": 40, "0x0": 12, R16_Alt: 7 });
+  assert.equal(exported.length + 40 + 12 + 7, textures.length);
 });

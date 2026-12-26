@@ -114,7 +114,7 @@ function at<T>(list: T[], i: number, what: string): T {
  * Decode a Mecanim clip's `m_MuscleClip` into curves, as upstream's
  * `AnimationClipConverter` does: the streamed keys (their in slopes computed
  * from the key before, out slopes stored), the dense samples and the
- * constants (at time 0 and at the clip's last frame), each without slopes.
+ * constants (at time 0 and at the clip's last frame), each without slopes (but see `slopes`).
  * Every float32 intermediate is rounded as upstream computes it.
  *
  * Deviation: upstream reads `StreamedClip.curveCount` as one `UInt32`
@@ -127,18 +127,25 @@ function at<T>(list: T[], i: number, what: string): T {
  * here; the two agree on a clip without discrete curves. Upstream's ACL
  * clips are not Unity's and are not read.
  *
- * `m_DenseClip.m_BeginTime` is not honoured: dense frame `i` is at
- * `i / m_SampleRate`, as upstream computes it here
- * (`AnimationClipConverter.cs:155`). Upstream's FBX path adds it to each dense
- * time (`ModelConverter.cs:939`), so its two paths disagree on a clip where it
- * is not 0. No fixture has such a clip, so which one Unity follows is not
- * known (#412).
+ * Deviation: dense frame `i` is at `m_DenseClip.m_BeginTime + i / m_SampleRate`,
+ * as Unity plays it (checked against the editor, #412) and as upstream's FBX path
+ * computes it (`ModelConverter.cs:939`). Its `.anim` path, ported here, leaves
+ * `m_BeginTime` out (`AnimationClipConverter.cs:155`), so the two differ on a
+ * clip whose first key is not at 0. The clip's last frame counts from it too,
+ * and a clip that ends before 0 gets one key per constant, at its last frame,
+ * where upstream writes two.
  *
  * @param clip the clip's fields
  * @param tos each path hash's path ({@link findTOS})
  * @param attributeName names a custom binding's attribute
  * @param written which bindings' curves to decode; the others are stepped over
  *   and not named. All by default.
+ * @param slopes `"upstream"` (the default) leaves float keys and dense samples
+ *   at slope 0, as upstream's `.anim` does. `"unity"` gives them the slopes that
+ *   Unity plays: a streamed float key its stored ones, as a transform key, and a
+ *   dense sample the straight line to its neighbours, since Unity blends the
+ *   dense samples linearly, component by component (checked against the editor,
+ *   `fixtures/clip-sample-unity-goldens.json`, #379).
  * @throws {CorruptError} when the streamed words do not hold whole frames, the
  *   dense samples or the constants end before their curves do, or, where
  *   upstream throws too: a curve without a binding, a streamed curve without an
@@ -152,6 +159,7 @@ export function convertMuscleClip(
   tos: Map<number, string>,
   attributeName: AttributeNamer,
   written: (binding: GenericBinding) => boolean = () => true,
+  slopes: "upstream" | "unity" = "upstream",
 ): Curves {
   const translations = new Map<string, CurveKey<Vector3>[]>();
   const rotations = new Map<string, CurveKey<Quaternion>[]>();
@@ -219,37 +227,36 @@ export function convertMuscleClip(
     path: string,
     attribute: string,
     classId: number,
-    time: number,
-    value: number,
+    { time, value, inSlope, outSlope }: CurveKey<number>,
   ) => {
     const id = JSON.stringify([attribute, path, classId]);
     let curve = floats.get(id);
     if (!curve) floats.set(id, (curve = { path, attribute, classId, keyframes: [] }));
-    curve.keyframes.push({ time, value, inSlope: 0, outSlope: 0 });
+    curve.keyframes.push({ time, value, inSlope, outSlope });
   };
 
-  const addDefaultCurve = (binding: GenericBinding, path: string, time: number, value: number) => {
+  const addDefaultCurve = (binding: GenericBinding, path: string, key: CurveKey<number>) => {
     if (binding.typeID === CLASS_GAME_OBJECT) {
       const attribute =
         binding.attribute === crc32("m_IsActive") ? "m_IsActive" : `missed_${binding.attribute}`;
-      addFloatKeyframe(path, attribute, CLASS_GAME_OBJECT, time, value);
+      addFloatKeyframe(path, attribute, CLASS_GAME_OBJECT, key);
     } else if (binding.typeID === CLASS_MONO_BEHAVIOUR) {
-      addFloatKeyframe(path, `script_${binding.attribute}`, CLASS_MONO_BEHAVIOUR, time, value);
+      addFloatKeyframe(path, `script_${binding.attribute}`, CLASS_MONO_BEHAVIOUR, key);
     } else {
-      addFloatKeyframe(path, `typetree_${binding.attribute}`, binding.typeID, time, value);
+      addFloatKeyframe(path, `typetree_${binding.attribute}`, binding.typeID, key);
     }
   };
 
-  const addCustomCurve = (binding: GenericBinding, path: string, time: number, value: number) => {
+  const addCustomCurve = (binding: GenericBinding, path: string, key: CurveKey<number>) => {
     if (binding.customType === BindingCustomType.AnimatorMuscle) {
-      addFloatKeyframe("", muscleName(binding.attribute), CLASS_ANIMATOR, time, value);
+      addFloatKeyframe("", muscleName(binding.attribute), CLASS_ANIMATOR, key);
       return;
     }
     const attribute = attributeName(binding.customType, binding.attribute, path);
     if (binding.isPPtrCurve === 1) {
       // Upstream's (int) cast of the float; its first key is the reference
       // before, at time 0.
-      const index = Math.trunc(value);
+      const index = Math.trunc(key.value);
       const mapping = bindings.pptrCurveMapping;
       pptrs.push({
         path,
@@ -257,25 +264,28 @@ export function convertMuscleClip(
         classId: binding.typeID,
         keyframes: [
           { time: 0, value: at(mapping, index - 1, `${owner}: pptrCurveMapping index`) },
-          { time, value: at(mapping, index, `${owner}: pptrCurveMapping index`) },
+          { time: key.time, value: at(mapping, index, `${owner}: pptrCurveMapping index`) },
         ],
       });
     } else {
-      addFloatKeyframe(path, attribute, binding.typeID, time, value);
+      addFloatKeyframe(path, attribute, binding.typeID, key);
     }
   };
 
-  /** A curve's value at `time`, by its binding's kind. */
-  const addCurve = (binding: GenericBinding, path: string, time: number, value: number) => {
-    if (binding.customType === BindingCustomType.None) addDefaultCurve(binding, path, time, value);
-    else addCustomCurve(binding, path, time, value);
+  /** One key of a curve of one float, by its binding's kind. */
+  const addCurve = (binding: GenericBinding, path: string, key: CurveKey<number>) => {
+    if (binding.customType === BindingCustomType.None) addDefaultCurve(binding, path, key);
+    else addCustomCurve(binding, path, key);
   };
 
   const frames = readStreamedFrames(streamed.data, owner);
   // Upstream divides an `int` by a `float`: the count is a float32 first, which rounds it
   // from 2^24 frames on.
-  const lastDenseFrame = f32(f32(dense.m_FrameCount) / dense.m_SampleRate);
-  const lastSampleFrame = frames.length > 1 ? frames[frames.length - 2]!.time : 0;
+  const denseTime = (frame: number) =>
+    f32(dense.m_BeginTime + f32(f32(frame) / dense.m_SampleRate));
+  const lastDenseFrame = denseTime(dense.m_FrameCount);
+  // Without streamed frames the dense ones end the clip, which can be before 0.
+  const lastSampleFrame = frames.length > 1 ? frames[frames.length - 2]!.time : -Infinity;
   const lastFrame = Math.max(lastDenseFrame, lastSampleFrame);
 
   processStreams(frames, (frame, latest) => {
@@ -314,7 +324,17 @@ export function convertMuscleClip(
         }
         addTransformCurve(frame.time, binding.attribute, values, inSlopes, outSlopes, 0, path);
       } else {
-        addCurve(binding, path, frame.time, curve.value);
+        let inSlope = 0;
+        let outSlope = 0;
+        if (slopes === "unity") {
+          const previous = latest.get(curve.index);
+          if (previous) {
+            const deltaTime = f32(frame.time - previous.frame.time);
+            inSlope = nextInSlope(previous.frame.keyList[previous.key]!, deltaTime, curve);
+          }
+          outSlope = curve.outSlope;
+        }
+        addCurve(binding, path, { time: frame.time, value: curve.value, inSlope, outSlope });
         curveIndex = nextCurve(frame, curveIndex);
       }
     }
@@ -341,8 +361,19 @@ export function convertMuscleClip(
   }
   // A frame count without dense curves is valid and common: nothing to walk.
   const denseFrames = dense.m_CurveCount > 0 ? dense.m_FrameCount : 0;
+  /** The slope of the line from dense frame `from` to the next, for `floats` curves. */
+  const lineSlopes = (from: number, curveIndex: number, floats: number): number[] => {
+    if (slopes === "upstream" || from < 0 || from + 1 >= denseFrames) return noSlopes;
+    const seconds = denseTime(from + 1) - denseTime(from);
+    const a = from * dense.m_CurveCount + curveIndex;
+    const b = a + dense.m_CurveCount;
+    return Array.from(
+      { length: floats },
+      (_, i) => (dense.m_SampleArray[b + i]! - dense.m_SampleArray[a + i]!) / seconds,
+    );
+  };
   for (let frameIndex = 0; frameIndex < denseFrames; frameIndex++) {
-    const time = f32(f32(frameIndex) / dense.m_SampleRate);
+    const time = denseTime(frameIndex);
     const frameOffset = frameIndex * dense.m_CurveCount;
     for (let curveIndex = 0; curveIndex < dense.m_CurveCount; ) {
       const binding = findBinding(streamCount + curveIndex);
@@ -358,21 +389,27 @@ export function convertMuscleClip(
           time,
           binding.attribute,
           dense.m_SampleArray,
-          noSlopes,
-          noSlopes,
+          lineSlopes(frameIndex - 1, curveIndex, dimension(binding)),
+          lineSlopes(frameIndex, curveIndex, dimension(binding)),
           framePosition,
           path,
         );
         curveIndex += dimension(binding);
       } else {
-        addCurve(binding, path, time, dense.m_SampleArray[framePosition]!);
+        addCurve(binding, path, {
+          time,
+          value: dense.m_SampleArray[framePosition]!,
+          inSlope: lineSlopes(frameIndex - 1, curveIndex, 1)[0]!,
+          outSlope: lineSlopes(frameIndex, curveIndex, 1)[0]!,
+        });
         curveIndex++;
       }
     }
   }
 
-  // Only the first and the last frame.
-  for (const time of [0, lastFrame]) {
+  // Only at 0 and the last frame. A clip that ends before 0 has one key, at its end: one at 0
+  // would make it longer.
+  for (const time of lastFrame < 0 ? [lastFrame] : [0, lastFrame]) {
     for (let curveIndex = 0; curveIndex < constant.data.length; ) {
       const binding = findBinding(streamCount + dense.m_CurveCount + curveIndex);
       if (!written(binding)) {
@@ -393,7 +430,12 @@ export function convertMuscleClip(
         );
         curveIndex += dimension(binding);
       } else {
-        addCurve(binding, path, time, constant.data[curveIndex]!);
+        addCurve(binding, path, {
+          time,
+          value: constant.data[curveIndex]!,
+          inSlope: 0,
+          outSlope: 0,
+        });
         curveIndex++;
       }
     }

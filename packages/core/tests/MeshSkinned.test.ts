@@ -50,7 +50,7 @@ const exports = json<{
   fixtures: Record<string, Record<string, Record<string, ExportEntry>>>;
 }>("assetstudio-export-goldens.json").fixtures;
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1"];
 /** The format-21/22 bundles, in goldens.json. */
 const SKINNED = fixtureNames().filter((name) => /\/mesh-skinned(-compressed)?$/.test(name));
 /** The 6000.6 (format 23) bundles, typed only, in modern-goldens.json. */
@@ -104,7 +104,7 @@ function normalize(value: unknown, expected: unknown): unknown {
   return value;
 }
 
-test("the skinned mesh bundles: 2019.4, 2020.3 and 6000.3 typed and not, 6000.6 typed", () => {
+test("the skinned mesh bundles: 2019.4, 2020.3, 2022.3 and 6000.3 typed and not, 6000.6 typed", () => {
   const want = EDITORS.flatMap((editor) =>
     ["lz4-notypetree/mesh-skinned", "lz4/mesh-skinned", "lz4/mesh-skinned-compressed"]
       // 2020.3.30f1 saves a Mesh with bone weights uncompressed whatever

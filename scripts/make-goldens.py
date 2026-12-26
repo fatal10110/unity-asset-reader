@@ -123,6 +123,8 @@ DUMPED_CLASSES = {
     89: "Cubemap",
     117: "Texture3D",
     187: "Texture2DArray",
+    # For its hardcoded reader (#357); only the cubemap-array fixtures hold it.
+    188: "CubemapArray",
 }
 # Class id -> how to get at the raw bytes an object carries (#41), in the
 # `rawData` golden: its own field when inline, else its StreamedResource.

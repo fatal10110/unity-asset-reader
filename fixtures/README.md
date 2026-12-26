@@ -6,8 +6,8 @@ Shared test data for every reader package. Nothing here is published. It holds t
   written by a script. No third-party game data, ever (R11).
 - **Goldens:** what an independent tool, the *oracle*, says each fixture contains. UnityPy is the
   oracle for parsing, AssetStudio `c37af7d` for export output, and the Unity editor for the humanoid
-  muscle-to-bone conversion and the pixels of texture mip levels, cubemap faces, array slices and
-  3D slices, and Imagination's PVRTC decoder for PVRTC textures below 2 x 2 blocks (plan §5).
+  muscle-to-bone conversion, the values of a Mecanim clip between its keys and the pixels of texture
+  mip levels, cubemap faces, array slices and 3D slices, and Imagination's PVRTC decoder for PVRTC textures below 2 x 2 blocks (plan §5).
   Goldens never come from this library's own output (R12).
 
 This page says what each fixture is and how each golden was made. [`BUILDING.md`](BUILDING.md) says
@@ -52,6 +52,8 @@ Other files here, each described further down or in `BUILDING.md`:
   `BUILDING.md` section 28).
 - `humanoid2-unity-goldens.json`: the same for the second and third humanoid rigs (`BUILDING.md`
   section 31).
+- `clip-sample-unity-goldens.json`: the values the Unity editor plays at and between the keys of
+  Mecanim clips (plan §5, `BUILDING.md` section 35).
 - `texture-pixel-unity-goldens.json`: the Unity editor's pixels of every mip level of the `mips`
   textures (plan §5, `BUILDING.md` section 29).
 - `texture-layer-pixel-unity-goldens.json`: the Unity editor's pixels of every level of each
@@ -74,43 +76,46 @@ column is the [`BUILDING.md`](BUILDING.md) section that builds them.
 | Fixture | Editors | What it covers | Here | BUILDING.md |
 |---|---|---|---|---|
 | `*.bundle`, `webdata.data`, `gzip-lz4.bundle.gz` | none: written by `scripts/make-fixtures.py` | container shapes and compression only (layers 1–2) | [M1 container fixtures](#m1-container-fixtures-bundlesbundle) | — |
-| `{lz4,lzma,uncompressed,lz4-notypetree}/{shared,main,texture,<variant>}` | 2019.4.41f2, 2020.3.30f1, 6000.3.25f1 | a TextAsset, a ScriptableObject with every kind of field, a one-triangle Mesh, a 4x4 Texture2D, the manifest | [Base variants](#base-variants) | 1-4 |
-| `registry/refs` | 2019.4.41f2, 2020.3.30f1, 6000.3.25f1 | `[SerializeReference]` registry | [Registry](#registry) | 5 |
+| `{lz4,lzma,uncompressed,lz4-notypetree}/{shared,main,texture,<variant>}` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.25f1 | a TextAsset, a ScriptableObject with every kind of field, a one-triangle Mesh, a 4x4 Texture2D, the manifest | [Base variants](#base-variants) | 1-4 |
+| `registry/refs` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.25f1 | `[SerializeReference]` registry | [Registry](#registry) | 5 |
 | `plain/textures` | 6000.3.25f1 | the 17 plain texture formats | [Plain textures](#plain-textures) | 6 |
 | `more-plain/textures` | 2019.4.41f2, 6000.6.4f1 | R8, RG16, RG32, RGB48, RGBA64; 6000.6 also eight signed formats | [2019.4 acceptance fixtures](#20194-acceptance-fixtures-and-rotation-probes) | 13, 14 |
-| `block/windows`, `block/android`; `block/ios` | 6000.3.25f1; `ios`: 2019.4.41f2 | BCn, ETC, EAC, ASTC and Crunch; PVRTC | [Block and Crunch textures](#block-and-crunch-textures) | 8, 9 |
-| `signed-eac/android` | 2019.4.41f2, 2020.3.30f1, 6000.3.26f1, 6000.6.4f1 | `EAC_R_SIGNED`, `EAC_RG_SIGNED` | [Signed EAC](#signed-eac) | 21 |
-| `stripped/lz4`, `stripped/uncompressed` | 2020.3.30f1, 6000.3.25f1 | a version-stripped bundle (`"0.0.0"`) | [Version-stripped bundles](#version-stripped-bundles) | 7 |
-| `material/{lz4,lz4-notypetree,lz4-stripped}/material` | 2019.4.41f2, 2020.3.30f1, 6000.3.25f1 | three Material layouts | [Materials](#materials) | 10 |
-| `{lz4,lz4-notypetree,stripped}/{audio,font,video}` | 2019.4.41f2, 2020.3.30f1, 6000.3.25f1 | AudioClip (PCM, Vorbis), Font, VideoClip | [Audio, font and video](#audio-font-and-video) | 11 |
-| `{lz4,lz4-notypetree,stripped}/adpcm` | 2019.4.41f2, 2020.3.30f1, 6000.3.26f1 | IMA ADPCM AudioClips | [Audio, font and video](#audio-font-and-video) | 11 |
-| `lz4/audiohdr` | 2019.4.41f2, 2020.3.30f1, 6000.3.26f1 | five AudioClips for the FSB5 sample header paths (#289) | — | 11 |
-| `shader/{lz4,lz4-notypetree}/<target>` | 2019.4.41f2, 2020.3.30f1, 6000.3.26f1, 6000.6.4f1 | two shaders, for `windows` (DX11), `android` (GLES3, Vulkan) and, in 2020.3 and 6000.3.26f1, `ios` (Metal) | [Shaders](#shaders) | 18 |
-| `shader-variants/lz4/<target>` | 6000.3.26f1, 6000.6.4f1 | shader variants in `m_PlayerSubPrograms` (#283) | — | 18 |
-| `sprite/sprites` | 2019.4.41f2, 6000.3.25f1, 6000.6.4f1 | 22 Sprites and two Sprite Atlas V1 assets | [Sprites](#sprites) | 12, 13 |
+| `block/windows`, `block/android`; `block/ios` | 2022.3.62f3, 6000.3.25f1; `ios`: 2019.4.41f2 | BCn, ETC, EAC, ASTC and Crunch; PVRTC | [Block and Crunch textures](#block-and-crunch-textures) | 8, 9 |
+| `signed-eac/android` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | `EAC_R_SIGNED`, `EAC_RG_SIGNED` | [Signed EAC](#signed-eac) | 21 |
+| `stripped/lz4`, `stripped/uncompressed` | 2020.3.30f1, 2022.3.62f3, 6000.3.25f1 | a version-stripped bundle (`"0.0.0"`) | [Version-stripped bundles](#version-stripped-bundles) | 7 |
+| `material/{lz4,lz4-notypetree,lz4-stripped}/material` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.25f1 | three Material layouts | [Materials](#materials) | 10 |
+| `{lz4,lz4-notypetree,stripped}/{audio,font,video}` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.25f1 | AudioClip (PCM, Vorbis), Font, VideoClip | [Audio, font and video](#audio-font-and-video) | 11 |
+| `{lz4,lz4-notypetree,stripped}/adpcm` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1 | IMA ADPCM AudioClips | [Audio, font and video](#audio-font-and-video) | 11 |
+| `lz4/audiohdr` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1 | five AudioClips for the FSB5 sample header paths (#289) | — | 11 |
+| `shader/{lz4,lz4-notypetree}/<target>` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | two shaders, for `windows` (DX11), `android` (GLES3, Vulkan) and, in 2020.3, 2022.3 and 6000.3.26f1, `ios` (Metal) | [Shaders](#shaders) | 18 |
+| `shader-variants/lz4/<target>` | 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | shader variants in `m_PlayerSubPrograms` (#283) | — | 18 |
+| `sprite/sprites` | 2019.4.41f2, 2022.3.62f3, 6000.3.25f1, 6000.6.4f1 | 22 Sprites and two Sprite Atlas V1 assets | [Sprites](#sprites) | 12, 13 |
 | `sprite-v2/sprites`, `sprite-v2-rect/sprites` | 6000.6.4f1 | the same sprites in native Sprite Atlas V2 | [Format coverage](#format-coverage) | 13 |
 | `variant/sprites` | 2019.4.41f2, 6000.6.4f1 | a master atlas and its half-scale variant | [AssetStudio references](#plain-format-and-half-scale-variant-assetstudio-references) | 13, 14 |
 | `split-alpha/sprites` | 2019.4.41f2 | sprites on an Android ETC1 texture with split alpha | [2019.4 acceptance fixtures](#20194-acceptance-fixtures-and-rotation-probes) | 14 |
 | `rotation-probe/sprites`, `legacy-probe/sprites` | 2019.4.41f2 | native rotation probes (no Rotate90) | [2019.4 acceptance fixtures](#20194-acceptance-fixtures-and-rotation-probes) | 14 |
 | `spine/...` | 2019.4.41f2 | Spine skeletons as spine-unity stores them | [Spine](#spine) | 19 |
-| `mesh/{lz4,lz4-notypetree}/...` | 2019.4.41f2, 2020.3.30f1, 6000.3.26f1; skinned meshes also 6000.6.4f1 | meshes made from code, compressed and skinned ones included | — | 20 |
-| `animator/{lz4,lz4-notypetree}/animator` | 2019.4.41f2, 2020.3.30f1, 6000.3.26f1, 6000.6.4f1 | `Avatar`, `AnimatorController`, `Animator`, `AnimatorOverrideController` | — | 22 |
-| `animation/{lz4,lz4-notypetree}/animation` | the same four | six AnimationClips | — | 23 |
-| `scene/{lz4,lz4-notypetree}/scene` | the same four | `GameObject`, `Transform`, `MeshFilter`, `MeshRenderer`, `SkinnedMeshRenderer` | — | 24 |
-| `legacy-animation/{lz4,lz4-notypetree}/legacy-animation` | the same four | a legacy `Animation` component | — | 25 |
+| `mesh/{lz4,lz4-notypetree}/...` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1; skinned meshes also 6000.6.4f1 | meshes made from code, compressed and skinned ones included | — | 20 |
+| `animator/{lz4,lz4-notypetree}/animator` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | `Avatar`, `AnimatorController`, `Animator`, `AnimatorOverrideController` | — | 22 |
+| `animation/{lz4,lz4-notypetree}/animation` | the same five | six AnimationClips | — | 23 |
+| `scene/{lz4,lz4-notypetree}/scene` | the same five | `GameObject`, `Transform`, `MeshFilter`, `MeshRenderer`, `SkinnedMeshRenderer` | — | 24 |
+| `legacy-animation/{lz4,lz4-notypetree}/legacy-animation` | the same five | a legacy `Animation` component | — | 25 |
+| `clip-samples/{lz4,lz4-notypetree}/clip-samples` | 6000.3.26f1 | Mecanim clips whose values change between keys, sampled in the Unity editor | — | 35 |
 | `textured-mesh/{lz4,lz4-notypetree}/textured-mesh` | 6000.3.26f1 | a mesh of two submeshes with their Materials and Texture2Ds | — | 37 |
-| `ui-animation/{lz4,lz4-notypetree}/ui-animation` | the same four | a `RectTransform` UI hierarchy and its clip | — | 26 |
-| `humanoid/lz4/humanoid` | the same four | the input of the humanoid oracle | — | 28 |
-| `humanoid2/lz4/humanoid2` | the same four | two more humanoid rigs for the humanoid oracle: rotated bind pose, fingers, UpperChest; no UpperChest | — | 31 |
-| `mips/windows`, `mips/android` | the same four | mipmapped Texture2Ds, every level its own pixels: RGBA32, DXT1, DXT5, BC7; ETC2, ASTC | — | 29 |
+| `ui-animation/{lz4,lz4-notypetree}/ui-animation` | the same five | a `RectTransform` UI hierarchy and its clip | — | 26 |
+| `humanoid/lz4/humanoid` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | the input of the humanoid oracle | — | 28 |
+| `humanoid2/lz4/humanoid2` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | two more humanoid rigs for the humanoid oracle: rotated bind pose, fingers, UpperChest; no UpperChest | — | 31 |
+| `mips/windows`, `mips/android` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | mipmapped Texture2Ds, every level its own pixels: RGBA32, DXT1, DXT5, BC7; ETC2, ASTC | — | 29 |
 | `diff/{v1,v2,v1-notypetree,v2-notypetree}/...` | 2019.4.41f2 | two builds of one project with known changes, for `diff()` | — | 30 |
-| `cube-array-3d/windows`, `cube-array-3d/android` | 2019.4.41f2, 2020.3.30f1, 6000.3.26f1, 6000.6.4f1 | `Cubemap`, `Texture2DArray`, `Texture3D`, every level, face and slice its own pixels: RGBA32, DXT1, BC7; ETC2, ASTC (2019.4: RGBA32 `Texture3D` only) | — | 32 |
+| `cube-array-3d/windows`, `cube-array-3d/android` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | `Cubemap`, `Texture2DArray`, `Texture3D`, every level, face and slice its own pixels: RGBA32, DXT1, BC7; ETC2, ASTC (2019.4: RGBA32 `Texture3D` only) | — | 32 |
+| `cubemap-array/{lz4,lz4-notypetree}/{windows,android,streamed}` | 2022.3.62f3, 6000.3.26f1 | `CubemapArray`, every level and face its own pixels: RGBA32, DXT1, BC7; ETC2, ASTC, UNorm and sRGB; `streamed` keeps its image data in a `.resS` | — | 38 |
 
 ## Editor-built fixtures (`bundles/editor/`)
 
-Built with our own Unity projects, per plan §5 and R11. The base variants below come from three
+Built with our own Unity projects, per plan §5 and R11. The base variants below come from four
 editors (table); later fixtures add 6000.3.26f1 (6000.3.25f1 was no longer installed) and
-6000.6.4f1 (format 23, `BUILDING.md` section 13). The
+6000.6.4f1 (format 23, `BUILDING.md` section 13). All bundles of 2022.3.62f3 come from one project
+(`BUILDING.md` section 36). The
 project itself is not committed (R2: no C#); [`BUILDING.md`](BUILDING.md) holds
 its sources and the batch-mode command.
 
@@ -118,6 +123,7 @@ its sources and the batch-mode command.
 |---|---|---|---|
 | 2019.4.41f2 | v7 | **21** | `[SerializeReference]` v1 |
 | 2020.3.30f1 | v7 | **22** | `[SerializeReference]` v1 |
+| 2022.3.62f3 | v8 | **22** | `[SerializeReference]` v2 |
 | 6000.3.25f1 | v8 | **22** | `[SerializeReference]` v2 |
 
 ### Base variants
@@ -171,16 +177,16 @@ fixture (see Oracle notes).
 
 The importer never compresses to signed EAC, but the `Texture2D` constructor
 accepts it: `signed-eac/android` (lz4, Android) of 2019.4.41f2, 2020.3.30f1,
-6000.3.26f1 and 6000.6.4f1 each hold one 32x16 `EAC_R_SIGNED` and one
+2022.3.62f3, 6000.3.26f1 and 6000.6.4f1 each hold one 32x16 `EAC_R_SIGNED` and one
 `EAC_RG_SIGNED` Texture2D an editor script made from etc2comp's blocks, image
 data inline ([`BUILDING.md`](BUILDING.md) section 21, #288).
 
 ### Version-stripped bundles
 
-6000.3.25f1 and 2020.3.30f1 also have `stripped/lz4` and `stripped/uncompressed`
+6000.3.25f1, 2022.3.62f3 and 2020.3.30f1 also have `stripped/lz4` and `stripped/uncompressed`
 (#104): the `hello.txt` TextAsset built with `AssetBundleStripUnityVersion`, so
 the bundle header and the SerializedFile both record `"0.0.0"` as the editor.
-The 6000.3.25f1 pair sets archive flag 0x200 (block padding, flags `0x243`); the
+The first two pairs set archive flag 0x200 (block padding, flags `0x243`); the
 2020.3.30f1 pair predates that and does not (`0x43`)
 ([`BUILDING.md`](BUILDING.md) section 7).
 
@@ -193,9 +199,9 @@ fields set to values other than their defaults, except an empty
 saves as `+0`. Each is built with type trees, without (`DisableWriteTypeTree`) and
 version-stripped (`AssetBundleStripUnityVersion`, `"0.0.0"`). Its shader and
 texture are in a dependency bundle that is not committed, so `m_Shader` and the
-`_MainTex` slot point at an external file. The three editors give three of
+`_MainTex` slot point at an external file. The editors give three of
 Unity's Material layouts: 2019.4's, 2020.3's (adds `m_BuildTextureStacks`) and
-6000.3's (`m_ValidKeywords` / `m_InvalidKeywords` and `m_Ints`)
+that of 2022.3 and 6000.3 (`m_ValidKeywords` / `m_InvalidKeywords` and `m_Ints`)
 ([`BUILDING.md`](BUILDING.md) section 10).
 
 ### Audio, font and video
@@ -210,7 +216,7 @@ and `stripped` (#41), built from generated source files
   the Material and the empty 0x0 "Font Texture" the importer adds
 - `video` - one VideoClip, the WebM file in the bundle's `.resource` node
 
-2019.4.41f2, 2020.3.30f1 and 6000.3.26f1 have `adpcm` in `lz4`,
+2019.4.41f2, 2020.3.30f1, 2022.3.62f3 and 6000.3.26f1 have `adpcm` in `lz4`,
 `lz4-notypetree` and `stripped` (#251): two IMA ADPCM AudioClips, mono and
 stereo, from generated WAVs ([`BUILDING.md`](BUILDING.md) section 11, "ADPCM
 clips"). The 6000.3 build is 6000.3.26f1, as 6000.3.25f1 was no longer
@@ -221,14 +227,14 @@ fixture holds a MovieTexture (no fixture editor makes one with a movie).
 
 ### Shaders
 
-2019.4.41f2 (format 21), 2020.3.30f1 and 6000.3.26f1 (format 22) and
+2019.4.41f2 (format 21), 2020.3.30f1, 2022.3.62f3 and 6000.3.26f1 (format 22) and
 6000.6.4f1 (format 23) have `shader/lz4/<target>` and
 `shader/lz4-notypetree/<target>` (#237): two shaders of our own, built for
-`windows` (DX11) and `android` (GLES3 and Vulkan), and by 2020.3 and 6000.3,
+`windows` (DX11) and `android` (GLES3 and Vulkan), and by 2020.3, 2022.3 and 6000.3,
 which have the iOS module, for `ios` (Metal) too
 ([`BUILDING.md`](BUILDING.md) section 18). The 6000.3 build is 6000.3.26f1,
 as 6000.3.25f1 was no longer installed; both write the same Shader layout. No
-editor here has the macOS module. The format 21 and 22 bundles are in
+macOS bundle is committed. The format 21 and 22 bundles are in
 `goldens.json` without a Shader dump. The typed 6000.6 ones are in
 `modern-goldens.json` (UnityPy 1.25.4, format 23), with a dump of every
 object, their Shaders included. The Shader reader is checked against
@@ -583,7 +589,7 @@ sprites (#34).
     once, then sha256 of the RGBA8. For every crop, flip and Rotate180, and
     for the tight images of the 4-vertex meshes, the harness gives the UnityPy
     golden exactly; both editors give the same image for the same sprite.
-  - **Since #275** every 2019.4.41f2 and 6000.3.25f1 fixture Sprite also has
+  - **Since #275** every 2019.4.41f2, 2022.3.62f3 and 6000.3.25f1 fixture Sprite also has
     AssetStudio's executed `ExportSprite` PNG in
     `assetstudio-export-goldens.json` (`fixtures/BUILDING.md` section 17),
     which `sprite-export.test.ts` compares with `decodeSprite`. These hashes

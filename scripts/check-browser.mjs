@@ -1,6 +1,6 @@
 // Browser-safety and dependency-direction guard (R4, R14).
 //
-//   node scripts/check-browser.mjs [core|texture|audio|spine|shader|animation|write|decoder ...]
+//   node scripts/check-browser.mjs [core|texture|audio|spine|shader|animation|write|encode|decoder ...]
 //
 // With no arguments every guarded package is checked. Exits 1 and prints every
 // problem found, so a red run says what to fix.
@@ -45,6 +45,7 @@ export const PACKAGES = {
   shader: { browser: true, noReader: false, allow: SPIRV_DIM },
   animation: { browser: true, noReader: false },
   write: { browser: true, noReader: false },
+  encode: { browser: true, noReader: false },
   decoder: { browser: false, noReader: true },
 };
 
@@ -145,7 +146,13 @@ export async function checkPackage(root, { browser, noReader, allow }) {
         format: "esm",
         write: false,
         logLevel: "silent",
-        external: ["unity-asset-reader", "texture2ddecoder-wasm", "texture2ddecoder-wasm/*"],
+        external: [
+          "unity-asset-reader",
+          "texture2ddecoder-wasm",
+          "texture2ddecoder-wasm/*",
+          // Generated glue beside dist/, absent until build:wasm; rollup leaves it out too.
+          "../wasm/*",
+        ],
       });
       let texts = outputFiles.map((f) => f.text);
       if (allow) {

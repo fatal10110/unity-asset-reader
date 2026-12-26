@@ -90,7 +90,8 @@ feature PR.
 | `unity-asset-reader-shader` | `packages/shader` | 8 |
 | `unity-asset-reader-animation` | `packages/animation` | 9 |
 | `unity-asset-reader-write` | `packages/write` | 10 |
-| `unity-asset-reader-cli` | `packages/cli` | 11 |
+| `unity-asset-reader-encode` | `packages/encode` | 11 |
+| `unity-asset-reader-cli` | `packages/cli` | 12 |
 
 ### Adding a new package
 
@@ -137,9 +138,9 @@ A run has four stages:
      `peerDependencies`) that no version on npm satisfies and no package published earlier in
      the same run satisfies either.
    - The error names the package, the range and what npm has. Nothing is published then.
-2. **Gate:** builds and tests everything, with the submodule checked out.
-   - `npm ci`, then `npm run build:wasm` (Docker, the pinned emsdk of #57; the decoder tarball
-     ships `wasm/`).
+2. **Gate:** builds and tests everything, with the submodules checked out.
+   - `npm ci`, then `npm run build:wasm` (Docker, the pinned emsdk of #57; the decoder and encode
+     tarballs ship `wasm/`).
    - Then the root `npm run verify`, split into steps, with `REQUIRE_WASM=1` (nothing may skip):
      `check:lint`, the decoder's build and tests, one build-and-test step per reader package, the
      `scripts/tests`, `check:browser`, `check:types` and the no-C# guard.

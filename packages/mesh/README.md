@@ -237,7 +237,7 @@ group for that submesh, and the glTF has no primitive for it.
 ## How it is tested
 
 - **OBJ:** the output is tested against AssetStudio's own OBJ files, from meshes built by Unity
-  2019.4, 2020.3 and 6000.3. Among them is a skinned mesh with blend shapes, tangents, colours
+  2019.4, 2020.3, 2022.3 and 6000.3. Among them is a skinned mesh with blend shapes, tangents, colours
   and two UV channels.
 - **glTF:** AssetStudio writes no glTF, so the tests check the file with the Khronos glTF
   validator, and compare its geometry with `meshToObj()`'s. One mesh, built by Unity 6000.3 with two
@@ -253,8 +253,8 @@ or any browser `unity-asset-reader` runs in.
 
 - [AssetStudio](https://github.com/Razviar/assetstudio) (MIT, © Perfare, RazTools, Razviar):
   `meshToObj()` is hand-ported from `ExportMesh` in its `AssetStudio.CLI/Exporter.cs`, and its
-  output is tested against AssetStudio's own OBJ files, from meshes built by Unity 2019.4, 2020.3
-  and 6000.3, a skinned one with blend shapes, tangents, colours and two UV channels among them.
+  output is tested against AssetStudio's own OBJ files, from meshes built by Unity 2019.4, 2020.3,
+  2022.3 and 6000.3, a skinned one with blend shapes, tangents, colours and two UV channels among them.
 
 The full list is in the [repository README](https://github.com/fatal10110/unity-asset-reader/blob/main/README.md#acknowledgements),
 and a comparison with similar npm packages in [COMPARISON.md](https://github.com/fatal10110/unity-asset-reader/blob/main/COMPARISON.md).

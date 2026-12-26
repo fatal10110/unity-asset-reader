@@ -16,7 +16,7 @@ import {
 import { loadFixture } from "../../../fixtures/helpers.js";
 import { clipCurves, sceneToGltf } from "../src/index.js";
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"];
 const FIXTURES = EDITORS.flatMap((editor) =>
   ["lz4", "lz4-notypetree"].map((variant) => `editor/${editor}/scene/${variant}/scene`),
 );

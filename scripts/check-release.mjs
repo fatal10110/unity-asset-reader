@@ -30,6 +30,7 @@ export const PACKAGE_DIRS = [
   "shader",
   "animation",
   "write",
+  "encode",
   "cli",
 ];
 

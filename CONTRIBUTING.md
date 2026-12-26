@@ -72,9 +72,10 @@ cd unity-asset-reader
 npm ci
 ```
 
-3. **Only to build the WebAssembly module:** install
-   [Docker](https://www.docker.com/get-started), and fetch the C++ texture decoder, a git submodule
-   in `packages/decoder/texture2ddecoder/`:
+3. **Only to build the WebAssembly modules:** install
+   [Docker](https://www.docker.com/get-started), and fetch the C++ sources, three git submodules:
+   the texture decoder in `packages/decoder/texture2ddecoder/`, the ETC and BC encoders in
+   `packages/encode/etcpak/`, and the ASTC encoder in `packages/encode/astc-encoder/`:
 
 ```bash
 git submodule update --init --recursive
@@ -86,7 +87,7 @@ git submodule update --init --recursive
 |---|---|
 | `npm run build` | The TypeScript of every package. No Docker. `npm run verify` runs it too. |
 | `npm run build -w <package name>` | One package, e.g. `-w unity-asset-reader-texture`. |
-| `npm run build:wasm` | The decoder's WebAssembly module. Needs Docker. |
+| `npm run build:wasm` | The WebAssembly modules of the decoder and the encode package. Needs Docker. Add `-w <package name>` for one. |
 | `npm run build:rollup` | The decoder's TypeScript, into `packages/decoder/dist/`. |
 
 `npm run build -w texture2ddecoder-wasm` is the exception: it builds the WebAssembly too.
@@ -97,10 +98,11 @@ git submodule update --init --recursive
 npm run build:wasm
 ```
 
-Build it when you change the decoder's C++ or its WASM bindings, or to run the tests that need it.
-The command compiles the C++ inside Docker, with a pinned Emscripten image
-(`emscripten/emsdk:4.0.7`) so that every build is the same, and writes
-`packages/decoder/wasm/texture2ddecoder.js` and `.wasm`.
+Build it when you change the C++ or the WASM bindings of `packages/decoder` or `packages/encode`, or
+to run the tests that need it. The command compiles the C++ inside Docker, with a pinned Emscripten
+image (`emscripten/emsdk:4.0.7`) so that every build is the same, and writes
+`packages/decoder/wasm/texture2ddecoder.js` and `.wasm`, and in `packages/encode/wasm/` `etcpak.js`,
+`astcenc.js` and the `.wasm` of each.
 
 ## Running Tests
 
@@ -111,7 +113,8 @@ The command compiles the C++ inside Docker, with a pinned Emscripten image
 | `npx tsx --test <file>` | One test file |
 
 Run `npm run build` once before you test a single package or file: the packages import each other's
-builds. The decoder tests are skipped, with a message, when its WASM is not built.
+builds. The decoder tests, and the ETC and BC tests of the encode package, are skipped, with a message,
+when their WASM is not built.
 
 ### Test Structure
 
@@ -241,9 +244,9 @@ success, so all of them can be required checks.
 | Status check | Runs when these change | What it does |
 |---|---|---|
 | `audit` | always | `npm audit --omit=dev`: no known vulnerability in the runtime dependencies |
-| `reader (node 20)`, `reader (node 22)` | `packages/{core,texture,node,mesh,audio,spine,shader,animation,write,cli}/**`, `fixtures/**`, `scripts/**`, `.github/**`, root config | `npm ci && npm run verify` (`check:lint`, build, test, `check:browser`, `check:types`, no-C# guard) |
-| `reader floor (node 20.19.0)`, `reader floor (node 22.12.0)` | same as `reader` | Tests the lowest versions of the packages' `engines`: `npm ci && npm run verify`, then `node scripts/check-node-floor.mjs` (`import` and `require()` of `unity-asset-reader`, `unity-asset-reader-texture` and `unity-asset-reader-node`) |
-| `decoder` | `packages/{decoder,core,texture,cli}/**`, `fixtures/**`, `examples/**`, the `docs/` demo, `scripts/check-node-floor.mjs`, `.github/**`, root config | Checks out the submodules, then `check:lint`, `build:wasm` (Docker), `build:rollup`, `npm test -w texture2ddecoder-wasm`, the texture package's and the CLI's tests with the WASM, and the Playwright tests (`npm run test:smoke`). Then `scripts/check-node-floor.mjs` with the WASM (`initTexture()` and decodes) on Node.js 20.19.0 and 22.12.0 |
+| `reader (node 20)`, `reader (node 22)` | `packages/{core,texture,node,mesh,audio,spine,shader,animation,write,encode,cli}/**`, `fixtures/**`, `scripts/**`, `.github/**`, root config | `npm ci && npm run verify` (`check:lint`, build, test, `check:browser`, `check:types`, no-C# guard) |
+| `reader floor (node 20.19.0)`, `reader floor (node 22.12.0)` | same as `reader` | Tests the lowest versions of the packages' `engines`: `npm ci && npm run verify`, then `node scripts/check-node-floor.mjs` (`import` and `require()` of `unity-asset-reader`, `unity-asset-reader-texture`, `unity-asset-reader-node` and `unity-asset-reader-encode`) |
+| `decoder` | `packages/{decoder,core,texture,encode,cli}/**`, `fixtures/**`, `examples/**`, the `docs/` demo, `scripts/check-node-floor.mjs`, `.github/**`, root config | Checks out the submodules, then `check:lint`, `build:wasm` (Docker), `build:rollup`, `npm test -w texture2ddecoder-wasm`, the texture package's, the encode package's and the CLI's tests with the WASM, and the Playwright tests (`npm run test:smoke`). Then `scripts/check-node-floor.mjs` with the WASM (`initTexture()`, decodes and an ETC encode) on Node.js 20.19.0 and 22.12.0 |
 
 Run the reader job locally with `npm ci && npm run verify`.
 
@@ -296,6 +299,7 @@ Describe why you need it, how you see it working, and any alternatives you consi
     ├── shader/                   # unity-asset-reader-shader
     ├── animation/                # unity-asset-reader-animation
     ├── write/                    # unity-asset-reader-write
+    ├── encode/                   # unity-asset-reader-encode (its etcpak/ and astc-encoder/ are git submodules, C++)
     ├── cli/                      # unity-asset-reader-cli (the command line tool)
     └── decoder/                  # texture2ddecoder-wasm
         ├── src/                  # TypeScript source (index.ts)
