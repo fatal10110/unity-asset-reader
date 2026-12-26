@@ -22,8 +22,8 @@ import { setTypeTreeSupplier, type SuppliedTypeTree } from "./TypeTreeReader.js"
  *
  * From UnityPy's `TypeTreeNode` (a `TypeTreeGenerator` result, for one):
  * `[{"type": d["m_Type"], "name": d["m_Name"], "level": d["m_Level"],
- * "byteSize": d["m_ByteSize"], "metaFlag": d["m_MetaFlag"],
- * "typeFlags": d["m_TypeFlags"]} for d in node.to_dict_list()]`.
+ * "byteSize": d["m_ByteSize"], "metaFlag": d["m_MetaFlag"]} for d in
+ * node.to_dict_list()]`.
  */
 export interface TypeTreeNodeData {
   /** Type name, e.g. `"int"`, `"string"`, `"PPtr<Object>"` (UnityPy `m_Type`). */
@@ -38,7 +38,8 @@ export interface TypeTreeNodeData {
   metaFlag: number;
   /**
    * Upstream `m_TypeFlags`; 0 when absent. Needed only for scripts of Unity
-   * 6000.7 or later with `[SerializeReference]` fields.
+   * 6000.7 or later with `[SerializeReference]` fields; generated trees have
+   * none, the `serializedType.nodes` of a file with type trees do.
    */
   typeFlags?: number;
   /** Node version; 0 when absent. Not needed to read. */

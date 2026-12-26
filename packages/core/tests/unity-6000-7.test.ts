@@ -449,11 +449,24 @@ test("format 26: shared parts that double at every level are refused before they
   });
   const table: [number, Blob][] = [[1, { rows: [[0, "leaf"]] }]];
   for (let hash = 2; hash <= 60; hash++) table.push([hash, double(hash - 1)]);
-  assert.throws(
-    () => readSerializedFile(file26(double(60), table)),
-    (error: unknown) =>
-      error instanceof CorruptError && /expand to more than \d+ nodes/.test(error.message),
-  );
+  // The second has 8 MB of metadata, which gzip packs to almost nothing: it may not buy
+  // so many nodes that Node.js runs out of memory, which nothing can catch.
+  const small = file26(double(60), table);
+  const large = new Uint8Array(small.length + 8_000_000);
+  large.set(small);
+  const view = new DataView(large.buffer);
+  view.setUint32(20, large.length - 48);
+  view.setBigInt64(24, BigInt(large.length));
+  view.setBigInt64(32, BigInt(large.length));
+  for (const data of [small, large]) {
+    assert.throws(
+      () => readSerializedFile(data),
+      (error: unknown) => {
+        const limit = /expand to more than (\d+) nodes/.exec((error as Error).message)?.[1];
+        return error instanceof CorruptError && Number(limit) < 2 ** 21;
+      },
+    );
+  }
 });
 
 test("format 26: shared parts nested past the deepest level are refused", () => {
