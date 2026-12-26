@@ -22,6 +22,7 @@ import { loadPath, readPath, type PathInput } from "unity-asset-reader-node";
 import { extract, readVorbisHeaders, type MeshFormat } from "./extract.js";
 import {
   describeError,
+  errorLine,
   escapeControls,
   fileIndexer,
   jsonReplacer,
@@ -157,10 +158,13 @@ export async function main(argv: string[], io: Io): Promise<number> {
     return await run(argv, io);
   } catch (error) {
     if (error instanceof UsageError || isParseArgsError(error)) {
-      io.err(`error: ${(error as Error).message}\nRun unity-asset-reader-cli --help for usage.\n`);
+      const { message } = error as Error;
+      // Node breaks some messages of `parseArgs` into lines.
+      const line = errorLine(error instanceof UsageError ? message : message.replace(/\n/g, " "));
+      io.err(`${line}Run unity-asset-reader-cli --help for usage.\n`);
       return 2;
     }
-    io.err(`error: ${describeError(error)}\n`);
+    io.err(errorLine(describeError(error)));
     return 1;
   }
 }
@@ -271,7 +275,7 @@ async function run(argv: string[], io: Io): Promise<number> {
       env = loadPath(input, { onError });
     }
   } catch (error) {
-    io.err(`error: ${input}: ${describeError(error)}\n`);
+    io.err(errorLine(`${input}: ${describeError(error)}`));
     return 1;
   }
 
@@ -455,7 +459,7 @@ function diffBuilds(oldInput: string, newInput: string, json: boolean, io: Io): 
     try {
       envs.push(loadPath(input));
     } catch (error) {
-      io.err(`error: ${input}: ${describeError(error)}\n`);
+      io.err(errorLine(`${input}: ${describeError(error)}`));
       return 2;
     }
   }
@@ -463,7 +467,7 @@ function diffBuilds(oldInput: string, newInput: string, json: boolean, io: Io): 
   try {
     entries = diff(envs[0]!, envs[1]!);
   } catch (error) {
-    io.err(`error: ${describeError(error)}\n`);
+    io.err(errorLine(describeError(error)));
     return 2;
   }
   const placer = (env: Env): ((asset: Asset | undefined) => Place | undefined) => {
@@ -616,7 +620,7 @@ function dump(
     (file === undefined ? "" : ` in ${file}`) +
     (fileIndex === undefined ? "" : ` at file index ${fileIndex}`);
   if (found.length === 0) {
-    io.err(`error: no object with path id ${pathId}${at}\n`);
+    io.err(errorLine(`no object with path id ${pathId}${at}`));
     return 1;
   }
   if (found.length > 1) {

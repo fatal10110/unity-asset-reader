@@ -1,7 +1,7 @@
 import { fstatSync, writeFileSync } from "node:fs";
 
 import { main } from "./main.js";
-import { describeError } from "./util.js";
+import { describeError, errorLine, escapeControls } from "./util.js";
 
 const args = process.argv.slice(2);
 
@@ -53,7 +53,7 @@ function writer(
 // Standard error too: `2>&1 | head` closes both.
 const err = writer(process.stderr);
 const out = writer(process.stdout, (error) =>
-  err(`error: standard output: ${describeError(error)}\n`),
+  err(errorLine(`standard output: ${describeError(error)}`)),
 );
 
 // The bin: exit codes as `main` returns them, set rather than `process.exit()`
@@ -63,7 +63,9 @@ main(args, { out, err }).then(
     if (!writeFailed) process.exitCode = code;
   },
   (error: unknown) => {
-    process.stderr.write(`error: ${error instanceof Error ? error.stack : String(error)}\n`);
+    // A bug in the CLI: the stack keeps its lines.
+    const text = `error: ${error instanceof Error ? error.stack : String(error)}`;
+    process.stderr.write(`${text.split("\n").map(escapeControls).join("\n")}\n`);
     process.exitCode = 1;
   },
 );
