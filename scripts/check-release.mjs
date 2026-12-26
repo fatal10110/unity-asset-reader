@@ -29,6 +29,7 @@ export const PACKAGE_DIRS = [
   "spine",
   "shader",
   "animation",
+  "write",
   "cli",
 ];
 

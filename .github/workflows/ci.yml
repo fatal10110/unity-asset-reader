@@ -37,7 +37,7 @@ jobs:
             exit 0
           fi
           files=$(git diff --name-only "$BASE...$HEAD")
-          if echo "$files" | grep -qE '^(packages/(core|texture|node|mesh|audio|spine|shader|animation|cli)/|fixtures/|scripts/|\.github/|package(-lock)?\.json$|tsconfig[^/]*\.json$|rollup\.reader\.mjs$|biome\.json$)'; then
+          if echo "$files" | grep -qE '^(packages/(core|texture|node|mesh|audio|spine|shader|animation|write|cli)/|fixtures/|scripts/|\.github/|package(-lock)?\.json$|tsconfig[^/]*\.json$|rollup\.reader\.mjs$|biome\.json$)'; then
             echo "reader=true" >> "$GITHUB_OUTPUT"
           else
             echo "reader=false" >> "$GITHUB_OUTPUT"
