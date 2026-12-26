@@ -521,7 +521,8 @@ class field readers it needs are added to core.
 - **Golden oracle for the humanoid muscle-to-bone conversion: the Unity editor** (2026-11-08e), for
   that conversion only; AssetStudio `c37af7d` has none.
   - `scripts/make-humanoid-goldens.py` runs outside the package on the Windows host. It opens a
-    scratch project per fixture editor (its C# held in the script, R2).
+    scratch project per fixture editor (its C# held in the script, R2). The editors can be recorded
+    separately (2026-12-26d).
   - It loads the committed typed bundles with `AssetBundle.LoadFromFile`. It feeds each humanoid
     fixture clip's authored muscle and root values, at its keys and the midpoints between them, to
     `HumanPoseHandler.SetHumanPose` on the bundle's own prefab and Avatar, in batchmode without play
@@ -534,7 +535,8 @@ class field readers it needs are added to core.
   3D texture depth slices: the Unity editor** (2026-11-10a), for those pixels only; AssetStudio `c37af7d` and UnityPy decode level 0 only. Class fields stay
   UnityPy's.
   - `scripts/make-texture-pixel-goldens.py` runs outside the package on the Windows host, in a
-    scratch project per fixture editor (its C# held in the script, R2).
+    scratch project per fixture editor (its C# held in the script, R2). The editors can be recorded
+    separately (2026-12-26d).
   - It loads the committed bundles with `AssetBundle.LoadFromFile`, in batchmode under the
     bundle's own `-buildTarget`, and records `Texture2D.GetPixels32(mip)` of every level of every
     readable Texture2D in `fixtures/texture-pixel-unity-goldens.json` (`fixtures/BUILDING.md`
@@ -1214,3 +1216,17 @@ mention are in scope.
 - D1, D2, D4, D5, §1, §2, the M6+ table, §5, §6 and §7 updated. So are R3, R4, R5, R12 and R14, and
   the upstream and attribution lines of `CLAUDE.md`. R8 points to §1 and keeps its text. The package
   tables of `CLAUDE.md` and the README change when the packages exist.
+
+**Revision 2026-12-26d** (#334): the two Unity editor oracles (2026-11-08e, 2026-11-10a) can record
+some of their editors, and 2022.3.62f3 is one of them.
+
+- `make-humanoid-goldens.py` and `make-texture-pixel-goldens.py` take one or more editors with
+  `--unity`. The entries of the other editors stay byte for byte as committed. Before this, every run
+  needed all the editors on one machine.
+- The checks between editors are made against the committed entries too: `HumanTrait.MuscleName` must
+  be the same.
+- The editors are now 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1 and 6000.6.4f1.
+- What the oracles are for, how they are compared and every tolerance stay. The two exceptions of
+  2026-11-10a are not extended: 2022.3's `ASTC_4x4` cubemap and 3D texture are also 1 off, which
+  waits for the owner's ruling (`fixtures/BUILDING.md` section 32).
+- §5 updated.

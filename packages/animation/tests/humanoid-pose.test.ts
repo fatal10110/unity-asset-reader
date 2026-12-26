@@ -139,11 +139,12 @@ const cases = goldens.flatMap((golden) =>
   ),
 );
 
-test("the goldens cover the pose, muscle, pose2 and upperchest clips in all four editors", () => {
+test("the goldens cover the pose, muscle, pose2 and upperchest clips in all five editors", () => {
   for (const golden of goldens) {
     assert.deepEqual(Object.keys(golden.editors).sort(), [
       "2019.4.41f2",
       "2020.3.30f1",
+      "2022.3.62f3",
       "6000.3.26f1",
       "6000.6.4f1",
     ]);
@@ -151,9 +152,9 @@ test("the goldens cover the pose, muscle, pose2 and upperchest clips in all four
   }
   const names = (golden: Golden) =>
     Object.values(golden.editors).flatMap(({ clips }) => Object.keys(clips));
-  assert.deepEqual(names(goldens[0]!), Array(4).fill(["pose", "muscle"]).flat());
-  assert.deepEqual(names(goldens[1]!), Array(4).fill(["pose2", "upperchest"]).flat());
-  assert.equal(cases.length, 16);
+  assert.deepEqual(names(goldens[0]!), Array(5).fill(["pose", "muscle"]).flat());
+  assert.deepEqual(names(goldens[1]!), Array(5).fill(["pose2", "upperchest"]).flat());
+  assert.equal(cases.length, 20);
 });
 
 test("clipCurves evaluated at the golden times gives the golden muscles and RootT/RootQ", () => {

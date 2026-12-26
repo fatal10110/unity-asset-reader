@@ -162,6 +162,19 @@ function astcException(t: Layered, version: string): boolean {
 }
 
 /**
+ * Not covered by exception 1, whose ruling names four editors: 2022.3 (#334) shows the same
+ * difference of 1 for ASTC_4x4 cubemap faces and 3D slices. Until the owner rules on it, these two
+ * textures are left out of the comparison and held to the plan's bound in a `todo` test below.
+ */
+function awaitsRuling(t: Layered): boolean {
+  return (
+    t.where.startsWith("2022.3.62f3 ") &&
+    t.editor.format === TextureFormat.ASTC_RGB_4x4 &&
+    t.editor.class !== "Texture2DArray"
+  );
+}
+
+/**
  * Exception 2, accepted in the same ruling: 2019.4's `Cubemap.GetPixels` returns the 2x2 level 3 of the
  * ETC2_RGBA8 cubemap with its bottom row twice, on every face. The bytes of
  * that level are the same in the 2019.4 and 2020.3 bundles (asserted below),
@@ -173,6 +186,7 @@ test("the bundles hold each class in each format, Texture3D compressed from 2020
   assert.deepEqual(Object.keys(LAYERS), [
     "2019.4.41f2",
     "2020.3.30f1",
+    "2022.3.62f3",
     "6000.3.26f1",
     "6000.6.4f1",
   ]);
@@ -212,7 +226,7 @@ wasmTest(
   "every level of every face and slice = the editor's, as plan section 5 compares",
   async () => {
     // A compressed format's bound is its largest error at level 0 of a plain
-    // Texture2D against the editor, over the mips fixtures of the four editors
+    // Texture2D against the editor, over the mips fixtures of the five editors
     // (the owner's rule on #331); uncompressed formats match exactly.
     const bound = new Map<number, number>();
     for (const sets of Object.values(MIPS)) {
@@ -230,6 +244,7 @@ wasmTest(
     const measured = new Map<number, number>();
     const astc = new Set<string>();
     for (const t of LAYERED) {
+      if (awaitsRuling(t)) continue;
       const version = t.where.split(" ")[0]!;
       const etc2Cube =
         version === ETC2_CUBE.version && t.editor.class === "Cubemap" && t.editor.format === 47;
@@ -303,6 +318,25 @@ wasmTest(
   },
 );
 
+test("2022.3's ASTC_4x4 cubemap faces and 3D slices = the editor's", {
+  skip,
+  todo: "off by 1; the owner's ruling on #331 does not name 2022.3 (#334)",
+}, async () => {
+  const own = LAYERED.filter(awaitsRuling);
+  assert.equal(own.length, 2);
+  const errors: Record<string, number> = {};
+  for (const t of own) {
+    for (let mip = 0; mip < t.editor.mipCount; mip++) {
+      (await decode(t, mip)).forEach(({ data, width, height }, layer) => {
+        const want = editorPixels(t.editor.levels[mip]![layer]!, width, height);
+        const error = maxError(data, want);
+        if (error > 0) errors[`${t.where} level ${mip} layer ${layer}`] = error;
+      });
+    }
+  }
+  assert.deepEqual(errors, {});
+});
+
 wasmTest(
   "level 0 of each array slice = UnityPy's Texture2DArray.images, the second check",
   async () => {
@@ -335,7 +369,7 @@ wasmTest(
       checked++;
     }
     // Six arrays in each windows bundle, two ETC2 ones in each android one.
-    assert.equal(checked, 4 * 8);
+    assert.equal(checked, 5 * 8);
   },
 );
 
