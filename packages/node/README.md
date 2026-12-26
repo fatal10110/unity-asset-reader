@@ -110,16 +110,32 @@ too; its `load()` refuses gzip.
 
 ## Pass other options to `load()`
 
-`loadPath()` takes only `onError` and `maxDecompressedBytes`, described below. For the other options
-of `load()`, such as `unityVersion` for files that do not say which Unity version built them, read
-the files with `readPath()` and load them yourself:
+`loadPath()` takes `unityVersion`, `onError` and `maxDecompressedBytes`, described below. For the
+other option of `load()`, `typeTrees` for scripts in files built without type trees, read the files
+with `readPath()` and load them yourself:
 
 ```js
 import { load } from "unity-asset-reader";
 import { readPath } from "unity-asset-reader-node";
 
-const env = load(readPath("Build/StreamingAssets/bundles"), { unityVersion: "2022.3.10f1" });
+const env = load(readPath("Build/StreamingAssets/bundles"), { typeTrees });
 ```
+
+The
+[core README](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md#scripts-in-files-built-without-type-trees)
+says what `typeTrees` holds.
+
+## Files that do not record their Unity version
+
+A bundle can be built without its Unity version (`AssetBundleStripUnityVersion`), and textures, for
+one, cannot be read without it. If you know the version, pass it:
+
+```js
+const env = loadPath("Build/StreamingAssets/bundles", { unityVersion: "2022.3.10f1" });
+```
+
+A version that a file or its bundle records always wins. A string that names no Unity version throws
+a `RangeError`, before anything is read.
 
 ## Files that cannot be read
 
@@ -200,8 +216,8 @@ not loaded.
 
 | Export | What |
 |---|---|
-| `loadPath(fileOrDir, options?)` | Read a file with its externals and sidecars, or every file below a folder, and `load()` them. `options.onError` says what to do with a file that cannot be read, `options.maxDecompressedBytes` how much one file may unpack to. Returns the `Env`. |
-| `readPath(fileOrDir, options?)` | Read the same files without loading them, for when you need the input files themselves or [other options of `load()`](#pass-other-options-to-load). Takes the same options. Returns `PathInput[]`. |
+| `loadPath(fileOrDir, options?)` | Read a file with its externals and sidecars, or every file below a folder, and `load()` them. `options.onError` says what to do with a file that cannot be read, `options.maxDecompressedBytes` how much one file may unpack to, `options.unityVersion` the version of files that [do not record one](#files-that-do-not-record-their-unity-version). Returns the `Env`. |
+| `readPath(fileOrDir, options?)` | Read the same files without loading them, for when you need the input files themselves or [other options of `load()`](#pass-other-options-to-load). Takes `onError` and `maxDecompressedBytes`. Returns `PathInput[]`. |
 | `PathInput` | One file read: `name`; `data`, its bytes, with split parts merged and gzip unwrapped; `parts`, how many split parts it was merged from (0 when it is not split); `unpackedBytes`, the size of its gzip layers unpacked. |
 
 `loadPath(path)` is `load(readPath(path))`. When you call the two yourself, pass `onError` and

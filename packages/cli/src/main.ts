@@ -88,6 +88,10 @@ Commands:
   help                         print this help
 
 Options:
+  --unity-version <version>    all commands: the version of the Unity editor that
+                               built the files, such as 2022.3.10f1, for files
+                               that do not record it (shown as 0.0.0). A version
+                               a file records wins. diff uses it for both builds
   --skip-errors                ls, info, extract and dump: leave out a file that
                                cannot be read and go on with the others. Each one
                                is reported on standard error, and the exit status
@@ -95,8 +99,8 @@ Options:
   -h, --help                   print this help
   --version                    print the version
 
-Exit status: 0 on success, 1 when an asset or the input failed or --skip-errors
-left something out, 2 on a usage error.
+Exit status: 0 on success, 1 when an asset or the input failed, --skip-errors left
+something out or --unity-version is not a Unity version, 2 on a usage error.
 extract reports the assets it skips or does not support, and still exits 0.
 diff exits 0 when the builds do not differ, 1 when they do, 2 on any error.
 `;
@@ -114,6 +118,7 @@ const OPTIONS = {
   file: { type: "string" },
   "file-index": { type: "string" },
   "skip-errors": { type: "boolean" },
+  "unity-version": { type: "string" },
   help: { type: "boolean", short: "h" },
   version: { type: "boolean" },
 } as const;
@@ -126,8 +131,8 @@ type Option = keyof typeof OPTIONS;
  * `--skip-errors`: a file left out of one build would show up as removed or added assets.
  */
 const COMMAND_OPTIONS: Record<Command, Option[]> = {
-  ls: ["type", "json", "skip-errors"],
-  info: ["skip-errors"],
+  ls: ["type", "json", "skip-errors", "unity-version"],
+  info: ["skip-errors", "unity-version"],
   extract: [
     "type",
     "scene",
@@ -137,15 +142,17 @@ const COMMAND_OPTIONS: Record<Command, Option[]> = {
     "vorbis-headers",
     "manifest",
     "skip-errors",
+    "unity-version",
   ],
-  dump: ["path-id", "file", "file-index", "skip-errors"],
-  diff: ["json"],
+  dump: ["path-id", "file", "file-index", "skip-errors", "unity-version"],
+  diff: ["json", "unity-version"],
 };
 
 /**
  * Run the command line `argv` (the arguments after the program name) and
- * return its exit status: 0 on success, 1 when the input or an asset failed or
- * `--skip-errors` left something out, 2 on a usage error. `diff` has its own: 0
+ * return its exit status: 0 on success, 1 when the input or an asset failed,
+ * `--skip-errors` left something out or `--unity-version` is not a Unity
+ * version, 2 on a usage error. `diff` has its own: 0
  * when the builds do not differ, 1 when they do, 2 on any error. Reports go to
  * `io.err`, results to `io.out`.
  *
@@ -204,13 +211,19 @@ async function run(argv: string[], io: Io): Promise<number> {
       throw new UsageError(`${command} does not take --${option}`);
     }
   }
+  const unityVersion = values["unity-version"];
+  if (unityVersion !== undefined && !isUnityVersion(unityVersion)) {
+    const message = `--unity-version takes a Unity version such as 2022.3.10f1, got "${unityVersion}"`;
+    io.err(errorLine(message));
+    return command === "diff" ? 2 : 1;
+  }
   if (command === "diff") {
     if (inputs.length !== 2) {
       throw new UsageError(
         `diff takes two files or directories, the old build and the new, got ${inputs.length}`,
       );
     }
-    return diffBuilds(inputs[0]!, inputs[1]!, values.json === true, io);
+    return diffBuilds(inputs[0]!, inputs[1]!, values.json === true, unityVersion, io);
   }
   if (inputs.length === 0) throw new UsageError(`${command} needs a file or directory`);
   if (inputs.length > 1) {
@@ -269,10 +282,11 @@ async function run(argv: string[], io: Io): Promise<number> {
       // load() knows an input by its name only, loadPath() by its path on disk.
       const root = statSync(input).isDirectory() ? input : dirname(input);
       env = load(files, {
+        unityVersion,
         onError: onError === "throw" ? onError : (failure) => onError(onDisk(root, failure)),
       });
     } else {
-      env = loadPath(input, { onError });
+      env = loadPath(input, { onError, unityVersion });
     }
   } catch (error) {
     io.err(errorLine(`${input}: ${describeError(error)}`));
@@ -324,6 +338,16 @@ function leftOutLine({ where: at, error }: Failure): string {
   const message = describeError(error);
   const why = message.startsWith(`${file}: `) ? message.slice(file.length + 2) : message;
   return `${escapeControls(`left out: ${what}: ${why}`)}\n`;
+}
+
+/** Whether `load()` takes `value` as its `unityVersion`. */
+function isUnityVersion(value: string): boolean {
+  try {
+    load([], { unityVersion: value });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** Whether `error` is one `parseArgs` throws for a bad command line. */
@@ -452,12 +476,20 @@ interface DiffRow {
  * `diff`: core `diff()` of the two builds, one line or JSON object per entry.
  * Its exit status differs from the other commands': 0 when nothing differs, 1
  * when something does, 2 when a build cannot be read or compared.
+ *
+ * @param unityVersion `--unity-version`, for the files of either build that record none
  */
-function diffBuilds(oldInput: string, newInput: string, json: boolean, io: Io): number {
+function diffBuilds(
+  oldInput: string,
+  newInput: string,
+  json: boolean,
+  unityVersion: string | undefined,
+  io: Io,
+): number {
   const envs: Env[] = [];
   for (const input of [oldInput, newInput]) {
     try {
-      envs.push(loadPath(input));
+      envs.push(loadPath(input, { unityVersion }));
     } catch (error) {
       io.err(errorLine(`${input}: ${describeError(error)}`));
       return 2;

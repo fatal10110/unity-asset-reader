@@ -1,13 +1,21 @@
-import type { Env, ObjectReader } from "unity-asset-reader";
+import { UnsupportedError, type Env, type ObjectReader } from "unity-asset-reader";
 
 /** A command line the CLI refuses: printed with the usage text, exit status 2. */
 export class UsageError extends Error {
   override name = "UsageError";
 }
 
-/** An error's message, for a report line. */
+/**
+ * An error's message, for a report line. For an object refused because its file records no Unity
+ * version, it names the option that supplies one.
+ */
 export function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  if (!(error instanceof Error)) return String(error);
+  // "0.0.0" is what a stripped file records. A real version that is refused is not one
+  // `--unity-version` could replace.
+  const unrecorded =
+    error instanceof UnsupportedError && error.kind === "Unity version" && error.found === "0.0.0";
+  return unrecorded ? `${error.message}; if you know it, pass --unity-version` : error.message;
 }
 
 /**
