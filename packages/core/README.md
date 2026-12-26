@@ -720,6 +720,7 @@ In the "Tested on" and "Fixture" columns:
 | UnityWeb, UnityRaw (legacy web player bundles) | The old level layout and the format 6 archive layout, LZMA-compressed (UnityWeb) or not (UnityRaw) | Generated (formats 2 and 3), unit tests (formats 4 and 6) |
 | `UnityWebData1.0` (WebGL `.data`) | Yes, and a bundle inside it is opened too | Generated |
 | A gzip-wrapped file | Unwrapped by `open()`, then opened as whatever is inside; `load()` refuses it | Generated |
+| A brotli-compressed file (WebGL `.data.br`) | Unwrapped by [`unity-asset-reader-node`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/node/README.md)'s `loadPath()`; `load()` and `open()` refuse it | Unit tests of `-node` |
 | A loose SerializedFile (`.assets`, `level0`, `globalgamemanagers`) | Yes | Fixtures' SerializedFile nodes, read on their own |
 | `.resS` / `.resource` resource files, loose or bundle nodes | Yes: `Texture2D`, `Cubemap`, `Texture2DArray`, `Texture3D`, `Mesh`, `AudioClip` and `VideoClip` read their data from them | Fixtures |
 | Split files (`.split0`, `.split1`, ...) | Pass the joined file to `load()`; [`unity-asset-reader-node`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/node/README.md)'s `loadPath()` joins them | Unit tests of `-node` |
@@ -1075,7 +1076,8 @@ knows nothing about Unity. To export models, use one of the functions built on i
 
 Each of these throws `UnsupportedError` naming what it found:
 
-- **Compression:** LZHAM, zstd, and brotli (a WebGL build's `.br` files: decompress them first).
+- **Compression:** LZHAM, zstd, and brotli (a WebGL build's `.br` files:
+  decompress them first, or read them with `unity-asset-reader-node`).
 - **Containers:** `UnityArchive`, and zip archives (extract the zip first).
 - **Encrypted bundles** (UnityCN and other game-specific encryption), and the containers of games
   that modified the format.
