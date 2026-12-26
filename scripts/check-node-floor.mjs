@@ -4,10 +4,12 @@
 // `import` and with `require()`, and uses each copy: it unpacks an LZMA bundle (`lzma1` is ES
 // modules only, so `require()` needs `require(esm)`), loads a fixture with `loadPath()`, and
 // decodes its textures after `initTexture()` (the decoder's ES-module glue needs ESM syntax
-// detection). The decoded pixels must match the oracle goldens.
+// detection). The decoded pixels must match the oracle goldens. unity-asset-reader-encode, the other
+// package with such glue, encodes one picture each way (#543).
 //
-// The decode needs `packages/decoder/wasm/`, built with Docker (`npm run build:wasm`). Without
-// it the decode is skipped, unless REQUIRE_WASM=1, which makes a missing WASM fail.
+// The decode needs `packages/decoder/wasm/`, and the encode `packages/encode/wasm/`, built with
+// Docker (`npm run build:wasm`). Without its WASM each is skipped, unless REQUIRE_WASM=1, which
+// makes a missing WASM fail.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
@@ -22,6 +24,7 @@ const LZMA = "lzma.bundle";
 /** A fixture of Texture2Ds whose goldens UnityPy and AssetStudio agree on (no `oracleNote`). */
 const TEXTURES = "editor/2019.4.41f2/block/ios";
 const WASM = "packages/decoder/wasm/texture2ddecoder.wasm";
+const ENCODE_WASM = "packages/encode/wasm/etcpak.wasm";
 
 const bundle = (name) => join(root, "fixtures/bundles", name);
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -47,7 +50,7 @@ function textureGoldens() {
  * Use one copy of the three packages.
  *
  * @param how "import" or "require", for the messages
- * @param packages the three packages, loaded that way: `{ core, texture, node }`
+ * @param packages the packages, loaded that way: `{ core, texture, node }`
  * @param decode whether to run `initTexture()` and decode
  * @returns the number of textures decoded
  */
@@ -73,20 +76,29 @@ async function check(how, packages, decode) {
   return textures.length;
 }
 
-const decode = existsSync(join(root, WASM));
-if (!decode && process.env.REQUIRE_WASM === "1") {
-  throw new Error(`REQUIRE_WASM=1 but ${WASM} is not built (npm run build:wasm)`);
+/** Whether a WASM is built. */
+function built(wasm) {
+  const exists = existsSync(join(root, wasm));
+  if (!exists && process.env.REQUIRE_WASM === "1") {
+    throw new Error(`REQUIRE_WASM=1 but ${wasm} is not built (npm run build:wasm)`);
+  }
+  return exists;
 }
+
+const decode = built(WASM);
+const encode = built(ENCODE_WASM);
 
 const imported = {
   core: await import("unity-asset-reader"),
   texture: await import("unity-asset-reader-texture"),
   node: await import("unity-asset-reader-node"),
+  encode: await import("unity-asset-reader-encode"),
 };
 const required = {
   core: require("unity-asset-reader"),
   texture: require("unity-asset-reader-texture"),
   node: require("unity-asset-reader-node"),
+  encode: require("unity-asset-reader-encode"),
 };
 
 for (const [how, packages] of [
@@ -96,4 +108,10 @@ for (const [how, packages] of [
   const decoded = await check(how, packages, decode);
   const what = decode ? `initTexture() and ${decoded} decodes` : "decode skipped, no WASM";
   console.log(`node ${process.version}, ${how}: load, loadPath, ${what}: ok`);
+
+  const { encodeTexture } = packages.encode;
+  const { ETC2_RGB, RGB24 } = packages.core.TextureFormat;
+  const image = { data: new Uint8Array(64), width: 4, height: 4 };
+  assert.equal((await encodeTexture(image, encode ? ETC2_RGB : RGB24)).length, encode ? 8 : 48);
+  console.log(`node ${process.version}, ${how}: ${encode ? "ETC2" : "RGB24, no WASM,"} encode: ok`);
 }
