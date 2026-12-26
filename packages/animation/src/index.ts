@@ -132,6 +132,7 @@ interface ExportedRoot {
  * hierarchy wins over what `findTOS` found for the same hash, as ModelConverter's
  * `GetPathFromHash` asks it (`CreateBonePathHash`) before the Avatar. Bindings
  * the scene does not write are left out, so one with no known name does no harm.
+ * Its keys have the slopes Unity plays, where `clipCurves()` has upstream's zeros.
  */
 function readClip(
   scene: Scene,
@@ -156,6 +157,7 @@ function readClip(
     tos,
     customCurveResolver(scene, clip, root?.gameObject),
     root?.written,
+    root ? "unity" : "upstream",
   );
   const transform = <T>(c: {
     curve: { m_Curve: Keyframe<T>[] };

@@ -82,7 +82,7 @@ writeFileSync("scene.glb", glb);
 ```
 
 See [glTF scene export](#gltf-scene-export) for what the file holds, and
-[Easing between keys](#easing-between-keys) for a known limitation of the exported animations.
+[Easing between keys](#easing-between-keys) for how the exported animations move.
 
 ### Read a clip's events
 
@@ -175,7 +175,8 @@ A Mecanim clip stores its curves in three forms, which are decoded as AssetStudi
 
 - **Streamed keys** keep their out slopes. Their in slopes are computed from the key before (a
   stepped segment, which holds its value until the next key, gives `Infinity`). In float curves both
-  slopes are 0.
+  slopes are 0. `sceneToGltf()` uses the slopes Unity plays instead, see
+  [Easing between keys](#easing-between-keys).
 - **Dense samples**, one value per frame, become a key per frame, with slopes of 0. Frame `i` is at
   `i / m_SampleRate`. The clip's `m_DenseClip.m_BeginTime` is not added: AssetStudio's `.anim`
   export does not add it, its FBX export does, and which one Unity follows is
@@ -240,7 +241,7 @@ channels.
   them. So the clips of an `AnimatorOverrideController` are written in full, although `clipCurves()`
   may not find their names.
 - Channels are cubic splines (`CUBICSPLINE`) with the keys' slopes as tangents, which is how Unity
-  draws its curves too. Where the slopes are 0, see [Easing between keys](#easing-between-keys).
+  draws its curves too. See [Easing between keys](#easing-between-keys).
 - A stepped key (an infinite slope) holds its value and jumps just before the next key. A channel
   with only stepped keys is `STEP`.
 - Unity's weighted tangents are written as plain ones: their weights are ignored.
@@ -261,15 +262,16 @@ Skipped, since glTF has no channel for them:
 
 ### Easing between keys
 
-Some exported animations slow down into every key and speed up out of it. This is a known
-limitation: AssetStudio's decoding gives these curves slopes of 0, and `sceneToGltf()` uses them as
-they are:
+Between the keys, the exported animation moves as Unity plays it. This was checked against the Unity
+6000.3 editor, at and between the keys:
 
-- the blend shape weights, humanoid muscles and body rotation (`RootQ`) of a Mecanim clip;
-- any curve a Mecanim clip stores as dense samples, one key per frame.
+- **Streamed keys** use the slopes stored in the clip, blend shape weights and humanoid muscles
+  included.
+- **Dense samples** (one value per frame) are joined by straight lines.
 
-The values at the keys are not affected. How Unity itself moves between these keys has not been
-checked yet: see [issue 379](https://github.com/fatal10110/unity-asset-reader/issues/379).
+`clipCurves()` is different on purpose: it gives the curves as AssetStudio's `.anim` export writes
+them, where the slopes of float curves and of dense samples are 0. To play those curves yourself,
+blend dense samples linearly instead of using their slopes.
 
 ### Coordinate conversion
 

@@ -6,8 +6,8 @@ Shared test data for every reader package. Nothing here is published. It holds t
   written by a script. No third-party game data, ever (R11).
 - **Goldens:** what an independent tool, the *oracle*, says each fixture contains. UnityPy is the
   oracle for parsing, AssetStudio `c37af7d` for export output, and the Unity editor for the humanoid
-  muscle-to-bone conversion and the pixels of texture mip levels, cubemap faces, array slices and
-  3D slices, and Imagination's PVRTC decoder for PVRTC textures below 2 x 2 blocks (plan §5).
+  muscle-to-bone conversion, the values of a Mecanim clip between its keys and the pixels of texture
+  mip levels, cubemap faces, array slices and 3D slices, and Imagination's PVRTC decoder for PVRTC textures below 2 x 2 blocks (plan §5).
   Goldens never come from this library's own output (R12).
 
 This page says what each fixture is and how each golden was made. [`BUILDING.md`](BUILDING.md) says
@@ -52,6 +52,8 @@ Other files here, each described further down or in `BUILDING.md`:
   `BUILDING.md` section 28).
 - `humanoid2-unity-goldens.json`: the same for the second and third humanoid rigs (`BUILDING.md`
   section 31).
+- `clip-sample-unity-goldens.json`: the values the Unity editor plays at and between the keys of
+  Mecanim clips (plan §5, `BUILDING.md` section 35).
 - `texture-pixel-unity-goldens.json`: the Unity editor's pixels of every mip level of the `mips`
   textures (plan §5, `BUILDING.md` section 29).
 - `texture-layer-pixel-unity-goldens.json`: the Unity editor's pixels of every level of each

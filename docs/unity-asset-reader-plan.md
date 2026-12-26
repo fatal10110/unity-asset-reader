@@ -23,10 +23,10 @@ At a glance:
 - Source of truth for behavior: Razviar/assetstudio (MIT). It is also the golden oracle for export
   output, executed outside the repo (§5).
 - Secondary reference and golden oracle for parsing: UnityPy (MIT).
-- The Unity editor is the golden oracle for two things no upstream does: the humanoid
-  muscle-to-bone conversion (2026-11-08e) and the pixels of texture mip levels past the first,
-  cubemap faces, texture array slices and 3D texture depth slices (2026-11-10a), run outside the
-  package (§5).
+- The Unity editor is the golden oracle for three things no upstream does: the humanoid
+  muscle-to-bone conversion (2026-11-08e), the pixels of texture mip levels past the first,
+  cubemap faces, texture array slices and 3D texture depth slices (2026-11-10a), and the values of a
+  Mecanim clip between its keys (2026-12-26a), run outside the package (§5).
 - Checkable rules derived from this plan:
   [unity-asset-reader-rules.md](unity-asset-reader-rules.md).
 - Workflows: `.claude/skills/{implement-issue,review-implementation,fix-pr-comments}`.
@@ -508,6 +508,15 @@ class field readers it needs are added to core.
     and position (`fixtures/BUILDING.md` section 28).
   - Compared within the tolerance the owner sets on #319, not by float32 bits, a quaternion matching
     its negation; the golden carries no bound of its own.
+- **Golden oracle for the values of a Mecanim clip between its keys: the Unity editor**
+  (2026-12-26a), for `sceneToGltf()` only; AssetStudio stays the oracle of the keys and of
+  `clipCurves()`.
+  - `scripts/make-clip-sample-goldens.py` runs outside the package on the Windows host, in a
+    scratch project per editor (its C# held in the script, R2).
+  - It loads the committed typed bundles with `AssetBundle.LoadFromFile` and records what
+    `AnimationClip.SampleAnimation` gives at and between the keys in
+    `fixtures/clip-sample-unity-goldens.json` (`fixtures/BUILDING.md` section 35).
+  - Compared within float32 rounding, a quaternion matching its negation.
 - **Golden oracle for the pixels of texture mip levels, cubemap faces, texture array slices and
   3D texture depth slices: the Unity editor** (2026-11-10a), for those pixels only; AssetStudio `c37af7d` and UnityPy decode level 0 only. Class fields stay
   UnityPy's.
@@ -1159,3 +1168,14 @@ generated BC6H blocks of 2026-12-23e.
   themselves, and the comparison is exact.
 - The blocks and the decoder do not change. The other uses of Pillow, inside UnityPy, stay.
 - §5, R12 and `CLAUDE.md` updated.
+
+**Revision 2026-12-26a** (#379): for the values of a Mecanim clip between its keys, the oracle is the
+Unity editor. AssetStudio's exports hold the keys, and slopes of 0 for float curves and dense
+samples, which made `sceneToGltf()` ease in and out at every one of them.
+
+- Measured in 6000.3.26f1: Unity blends dense samples linearly, each component by itself, and plays
+  a streamed float key with its stored slopes, as it does a transform key.
+- `sceneToGltf()` follows that. `clipCurves()` does not change: it stays AssetStudio's `.anim`.
+- The goldens are recorded by `scripts/make-clip-sample-goldens.py`, never by this library (R12).
+- 6000.3.26f1 is the only editor recorded.
+- §5 and R12 name it.
