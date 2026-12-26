@@ -40,17 +40,20 @@ import { load } from "unity-asset-reader";
 import { decodeImage, encodePng } from "unity-asset-reader-texture";
 import { spineSkeletons } from "unity-asset-reader-spine";
 
+// The names come from the game's file: replace what a file name cannot hold.
+const safe = (name) => name.replace(/[\\/:*?"<>|]/g, "_");
+
 const env = load(bundleBytes);
 for (const { name, skeleton, atlases } of spineSkeletons(env)) {
   console.log(name); // "hero_SkeletonData"
-  writeFileSync(`${skeleton.name}.json`, skeleton.data.bytes); // or .skel.bytes: binary export
+  writeFileSync(`${safe(skeleton.name)}.json`, skeleton.data.bytes); // binary export: .skel.bytes
   for (const { atlas, namedPages } of atlases) {
-    writeFileSync(`${atlas.name}.txt`, atlas.data.bytes); // "hero.atlas" -> hero.atlas.txt
+    writeFileSync(`${safe(atlas.name)}.txt`, atlas.data.bytes); // "hero.atlas" -> hero.atlas.txt
     for (const { name: file, texture } of namedPages) {
       if (!texture) continue; // no texture has the page's name
       const { rgba, width, height } = await decodeImage(texture); // RGBA8, top row first
-      // The name comes from the game's file: basename() keeps it in this folder.
-      writeFileSync(basename(file), encodePng({ data: rgba, width, height })); // "hero.png"
+      // A page's name can hold a folder: basename() leaves it out.
+      writeFileSync(safe(basename(file)), encodePng({ data: rgba, width, height })); // "hero.png"
     }
   }
 }
