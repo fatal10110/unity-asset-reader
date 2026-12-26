@@ -31,7 +31,8 @@ export type FileType =
  */
 const UNSUPPORTED = {
   UnityArchive: "no upstream implementation to port",
-  brotli: "no brotli decoder",
+  brotli:
+    "no brotli decoder here; unity-asset-reader-node unwraps it, or decompress the file first",
   zip: "extract the archive first",
   resource: "raw asset bytes, not a container",
 } as const satisfies Partial<Record<FileType, string>>;
@@ -144,8 +145,9 @@ export function detectFileType(data: Uint8Array): FileType {
   }
 
   if (hasMagic(data, GZIP_MAGIC)) return "gzip";
-  // Detected but never decoded: the plan ships no brotli decoder (§1, §7). It is
-  // sniffed so the refusal can name brotli instead of mislabelling it a resource.
+  // Detected but never decoded here: only unity-asset-reader-node unwraps it (plan
+  // §1, §7). It is sniffed so that one can tell it, and so the refusal can name
+  // brotli instead of mislabelling it a resource.
   if (hasMagic(data, BROTLI_MAGIC, BROTLI_MAGIC_OFFSET)) return "brotli";
   if (isSerializedFile(data)) return "serialized";
   if (hasMagic(data, ZIP_MAGIC) || hasMagic(data, ZIP_SPANNED_MAGIC)) return "zip";

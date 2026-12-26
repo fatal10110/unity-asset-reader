@@ -214,6 +214,7 @@ Three terms used below:
   - `.resS` and `.resource` files, which hold pixels, audio and video next to a bundle or
     SerializedFile.
   - Gzip-wrapped files, through `open()` or `unity-asset-reader-node`.
+  - Brotli-compressed files (a WebGL build's `.data.br`), through `unity-asset-reader-node`.
   - Split files (`.split0`, `.split1`, ...), through `unity-asset-reader-node`.
 - **Bundle compression:** none, LZ4, LZ4HC, LZMA.
 - **SerializedFile formats:** 2 to 23, little- and big-endian.
@@ -264,7 +265,8 @@ layout depends on the Unity version. If you know the editor that built the file,
 
 Each of these throws `UnsupportedError`, naming what it found:
 
-- **Compression:** LZHAM, brotli (a WebGL build's `.br` files), zstd.
+- **Compression:** LZHAM, zstd, and brotli (a WebGL build's `.br` files) outside
+  `unity-asset-reader-node`.
 - **Containers:** `UnityArchive`, zip archives, encrypted bundles (UnityCN and other game-specific
   encryption).
 - **Texture formats:** `ARGBFloat`, `RGBFloat`, and the signed uncompressed formats.
