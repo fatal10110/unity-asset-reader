@@ -271,7 +271,9 @@ test("format 8: metadata at the end, inline type tree, 32-bit path ids", () => {
   meta.str("TextAsset").str("Base").i32(-1).i32(0).i32(0).i32(1).i32(0).i32(1); // root, 1 child
   legacyLeaf(meta, "string", "m_Name", -1);
   meta.i32(0); // bigIDEnabled
-  meta.i32(1).i32(7).u32(0).u32(12).i32(49).u16(49).u16(0); // one object
+  meta.i32(1); // one object
+  const objectEntry = meta.length;
+  meta.i32(7).u32(0).u32(12).i32(49).u16(49).u16(0);
   meta.i32(1).str("").raw(new Uint8Array(16).fill(0xab)).i32(2).str("library/other.assets");
   meta.str("user info");
   const metadata = meta.done();
@@ -301,6 +303,8 @@ test("format 8: metadata at the end, inline type tree, 32-bit path ids", () => {
       pathId: 7n,
       byteStart: 16,
       byteSize: 12,
+      // The path id, 7, is the only Int32 before it in the entry.
+      byteStartPosition: 16 + dataSize + objectEntry + 4,
       typeId: 49,
       classId: 49,
       serializedType: sf.types[0],

@@ -14,6 +14,7 @@ that package's tarball:
   packages/spine/NOTICE      unity-asset-reader-spine
   packages/shader/NOTICE     unity-asset-reader-shader
   packages/animation/NOTICE  unity-asset-reader-animation
+  packages/write/NOTICE      unity-asset-reader-write
   packages/cli/NOTICE        unity-asset-reader-cli
   packages/decoder/LICENSE   texture2ddecoder-wasm
 
@@ -37,7 +38,8 @@ UnityPy -- https://github.com/K0lb3/UnityPy (MIT)
   source of the parts AssetStudio lacks or gets differently (see
   packages/core/NOTICE and packages/texture/NOTICE), including format-23
   type-tree metadata and blob headers from its files/SerializedFile.py and
-  helpers/TypeTreeNode.py (UnityPy 1.25.4).
+  helpers/TypeTreeNode.py (UnityPy 1.25.4). The file layout packages/write
+  writes is ported from it (see packages/write/NOTICE).
 
 AssetsTools.NET -- https://github.com/nesrak1/AssetsTools.NET (MIT)
   Copyright (c) 2020 nesrak1

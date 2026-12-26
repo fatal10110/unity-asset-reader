@@ -127,6 +127,7 @@ Parsing is synchronous, so a big bundle blocks the page while it loads. Run it i
 | Export Spine skeletons (2D animation) with their atlases and page textures | Add `unity-asset-reader-spine` |
 | Write shaders as readable text | Add `unity-asset-reader-shader` |
 | Read animation curves, or export an animated scene as glTF | Add `unity-asset-reader-animation` |
+| Write changed objects back into a SerializedFile | Add `unity-asset-reader-write` (not on npm yet) |
 | List, inspect, extract or compare bundles without writing code | `npx unity-asset-reader-cli` |
 | Decode raw texture blocks without reading Unity files | `texture2ddecoder-wasm` |
 
@@ -167,6 +168,9 @@ What each package does, and what it leaves out:
   decodes a clip into curves and keyframes. `sceneToGltf()` exports a hierarchy with its skinned
   meshes, blend shapes and clips as `.glb`; humanoid clips become bone rotations.
   It does not write `.anim` files, or export root motion and the body position of humanoid clips.
+- **[Writing](packages/write/README.md)** (`unity-asset-reader-write`, not on npm yet):
+  `writeSerializedFile()` writes a SerializedFile back with the bytes of some objects replaced.
+  It does not write bundles, or add and remove objects.
 - **[Command line](packages/cli/README.md)** (`unity-asset-reader-cli`): `ls`, `info`, `extract`,
   `dump` and `diff` for one file or folder.
   It does not export what the packages above do not.
@@ -282,7 +286,7 @@ Each of these throws `UnsupportedError`, naming what it found:
   the first and fails on the second.
 
 Not provided at all: decoding video, FBX export, the `CubemapArray` class, JPEG encoding, and
-writing or repacking bundles.
+writing or repacking bundles (`unity-asset-reader-write` writes SerializedFiles only).
 
 ## Development
 
