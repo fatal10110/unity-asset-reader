@@ -45,8 +45,8 @@ let loading: Promise<Etcpak> | undefined;
  * Load the WASM encoder that the ETC and BC formats need. The plain formats do not need it.
  *
  * In a browser, call it once and wait for it before {@link encodeTexture} with one of these
- * formats, with `wasmPath`. In Node.js it is optional: `encodeTexture` loads the encoder itself. Once the encoder
- * is loaded, further calls do nothing.
+ * formats, with `wasmPath`. In Node.js it is optional: `encodeTexture` loads the encoder itself.
+ * Once the encoder is loaded, further calls do nothing.
  *
  * @param options where the WASM files are
  * @throws {Error} when the WASM files cannot be loaded; it can then be called again

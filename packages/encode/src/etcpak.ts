@@ -21,8 +21,9 @@ const BLOCK: ReadonlyMap<number, BlockCodec> = new Map([
 ]);
 
 /**
- * `quality` -> bc7enc's `m_max_partitions` (0 to 64; 0 leaves out mode 1, the one with two colour
- * ramps per block) and `m_uber_level` (0 to 4). "normal" is bc7enc's default.
+ * `quality` -> bc7enc's `m_max_partitions` (0 to 64, how many ways to split a block in two it
+ * tries; 0 leaves out mode 1, and tries one split in mode 7) and `m_uber_level` (0 to 4).
+ * "normal" is bc7enc's default.
  */
 const BC7_QUALITY: ReadonlyMap<unknown, readonly [maxPartitions: number, uberLevel: number]> =
   new Map([
