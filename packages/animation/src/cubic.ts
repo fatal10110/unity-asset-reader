@@ -138,11 +138,14 @@ export function evaluator(keys: ScalarKey[]): (t: number) => number {
  *
  * Weighted tangents fall back to plain Hermite: the keys carry no weights.
  *
+ * glTF has no times below 0, so what a curve does before is left out: a sample
+ * at 0 holds its value there.
+ *
  * @param components each component's keys, in time order, at least one each
  */
 export function sampleCurves(components: ScalarKey[][]): Sampled {
   const times = new Set<number>();
-  for (const keys of components) for (const k of keys) times.add(k.time);
+  for (const keys of components) for (const k of keys) times.add(Math.max(k.time, 0));
   const allStepped = components.every((keys) =>
     keys.every((k, i) => i === 0 || stepped(keys[i - 1]!, k)),
   );
@@ -153,7 +156,7 @@ export function sampleCurves(components: ScalarKey[][]): Sampled {
         const [a, b] = [keys[i - 1]!, keys[i]!];
         if (!stepped(a, b) || a.value === b.value) continue;
         const end = floatBefore(b.time);
-        if (end > a.time) times.add(end);
+        if (end > a.time && end > 0) times.add(end);
       }
     }
   }

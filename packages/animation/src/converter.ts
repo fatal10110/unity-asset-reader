@@ -127,12 +127,13 @@ function at<T>(list: T[], i: number, what: string): T {
  * here; the two agree on a clip without discrete curves. Upstream's ACL
  * clips are not Unity's and are not read.
  *
- * `m_DenseClip.m_BeginTime` is not honoured: dense frame `i` is at
- * `i / m_SampleRate`, as upstream computes it here
- * (`AnimationClipConverter.cs:155`). Upstream's FBX path adds it to each dense
- * time (`ModelConverter.cs:939`), so its two paths disagree on a clip where it
- * is not 0. No fixture has such a clip, so which one Unity follows is not
- * known (#412).
+ * Deviation: dense frame `i` is at `m_DenseClip.m_BeginTime + i / m_SampleRate`,
+ * as Unity plays it (checked against the editor, #412) and as upstream's FBX path
+ * computes it (`ModelConverter.cs:939`). Its `.anim` path, ported here, leaves
+ * `m_BeginTime` out (`AnimationClipConverter.cs:155`), so the two differ on a
+ * clip whose first key is not at 0. The clip's last frame counts from it too,
+ * and a clip that ends before 0 gets one key per constant, at its last frame,
+ * where upstream writes two.
  *
  * @param clip the clip's fields
  * @param tos each path hash's path ({@link findTOS})
@@ -280,8 +281,11 @@ export function convertMuscleClip(
   const frames = readStreamedFrames(streamed.data, owner);
   // Upstream divides an `int` by a `float`: the count is a float32 first, which rounds it
   // from 2^24 frames on.
-  const lastDenseFrame = f32(f32(dense.m_FrameCount) / dense.m_SampleRate);
-  const lastSampleFrame = frames.length > 1 ? frames[frames.length - 2]!.time : 0;
+  const denseTime = (frame: number) =>
+    f32(dense.m_BeginTime + f32(f32(frame) / dense.m_SampleRate));
+  const lastDenseFrame = denseTime(dense.m_FrameCount);
+  // Without streamed frames the dense ones end the clip, which can be before 0.
+  const lastSampleFrame = frames.length > 1 ? frames[frames.length - 2]!.time : -Infinity;
   const lastFrame = Math.max(lastDenseFrame, lastSampleFrame);
 
   processStreams(frames, (frame, latest) => {
@@ -357,7 +361,6 @@ export function convertMuscleClip(
   }
   // A frame count without dense curves is valid and common: nothing to walk.
   const denseFrames = dense.m_CurveCount > 0 ? dense.m_FrameCount : 0;
-  const denseTime = (frame: number) => f32(f32(frame) / dense.m_SampleRate);
   /** The slope of the line from dense frame `from` to the next, for `floats` curves. */
   const lineSlopes = (from: number, curveIndex: number, floats: number): number[] => {
     if (slopes === "upstream" || from < 0 || from + 1 >= denseFrames) return noSlopes;
@@ -404,8 +407,9 @@ export function convertMuscleClip(
     }
   }
 
-  // Only the first and the last frame.
-  for (const time of [0, lastFrame]) {
+  // Only at 0 and the last frame. A clip that ends before 0 has one key, at its end: one at 0
+  // would make it longer.
+  for (const time of lastFrame < 0 ? [lastFrame] : [0, lastFrame]) {
     for (let curveIndex = 0; curveIndex < constant.data.length; ) {
       const binding = findBinding(streamCount + dense.m_CurveCount + curveIndex);
       if (!written(binding)) {
