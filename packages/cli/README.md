@@ -76,6 +76,24 @@ left out: build/notes.zip: notes.zip: unsupported container: zip (extract the ar
 - The path you give still fails the command when it does not exist or cannot be listed.
 - `diff` refuses the flag: a file left out of one build would show up as removed or added assets.
 
+### Files that do not say which Unity version built them: `--unity-version`
+
+A bundle can be built without its Unity version (`AssetBundleStripUnityVersion`). `info` then shows
+`Unity 0.0.0`, and `extract` reports its textures as `unsupported`, because their layout depends on
+the version. If you know the version, pass it, to any command:
+
+```bash
+npx unity-asset-reader-cli extract ui.bundle -o out/ --unity-version 2022.3.10f1
+```
+
+- A version that a file or its bundle records always wins, so on such files the option changes
+  nothing.
+- It is one version for all the files loaded. In `diff` it is used for both builds, so two builds
+  from different Unity versions that both do not record theirs are not supported. When only one of
+  them does not, pass that one's version.
+- Name the version in full, such as `2022.3.10f1`. Anything else is an error, with exit status 1
+  (2 for `diff`).
+
 ## Commands
 
 ### `ls`: list the objects
@@ -195,7 +213,7 @@ one. The last line counts them:
 | Reported as | What it means | Exit status |
 |---|---|---|
 | `skipped` | There is nothing to write, or an option is missing: an empty texture, a font without its font file, a scene with no mesh and no animation, a Vorbis clip without `--vorbis-headers`. | 0 |
-| `unsupported` | This tool cannot convert it: a Direct3D shader, an MPEG clip, a class written as JSON in a bundle without type trees, a texture in a file that does not say which Unity version built it. | 0 |
+| `unsupported` | This tool cannot convert it: a Direct3D shader, an MPEG clip, a class written as JSON in a bundle without type trees, a texture in a file that does not say which Unity version built it (pass [`--unity-version`](#files-that-do-not-say-which-unity-version-built-them---unity-version)). | 0 |
 | `failed` | Anything else went wrong, such as corrupt data or a missing `.resS` file. | 1 |
 
 ```text
@@ -369,7 +387,7 @@ Unix `diff` command.
 | Status | When |
 |---|---|
 | 0 | Done. Assets `extract` skips or does not support do not count as failures. |
-| 1 | The input could not be read, an asset failed, `dump` found no such object or no type tree, the output could not be written (a full disk), or [`--skip-errors`](#files-that-cannot-be-read---skip-errors) left something out. |
+| 1 | The input could not be read, an asset failed, `dump` found no such object or no type tree, the output could not be written (a full disk), the `--unity-version` value is not a Unity version, or [`--skip-errors`](#files-that-cannot-be-read---skip-errors) left something out. |
 | 2 | The command line is wrong: an unknown command, option or `--type` class, a missing `-o` or `--path-id`, several inputs, a `--vorbis-headers` file that cannot be read, or a `--path-id` that several files have. |
 
 `diff` is the exception:
@@ -378,7 +396,7 @@ Unix `diff` command.
 |---|---|
 | 0 | The two builds do not differ. |
 | 1 | They differ. |
-| 2 | An error: a build that cannot be read or compared, a standard output that cannot be written, or a wrong command line. |
+| 2 | An error: a build that cannot be read or compared, a standard output that cannot be written, a `--unity-version` value that is not a Unity version, or a wrong command line. |
 
 Results (the table, JSON, the list of files written) go to standard output, messages to standard
 error. A command whose output is cut off, as in `ls ui.bundle | head -1`, stops printing and exits
