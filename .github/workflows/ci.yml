@@ -108,13 +108,11 @@ jobs:
       - run: npm run verify
       - run: node scripts/check-node-floor.mjs
 
-  # Rebuilds both WASM modules, the decoder's and the encode package's (Docker, needs the C++
+  # Rebuilds the WASM modules, the decoder's and the encode package's two (Docker, needs the C++
   # submodules), and runs the decoder tests, then the texture package's tests, whose decode tests
-  # need that WASM and skip in `reader` (#119), then the encode package's, whose ETC and BC tests skip
-  # there too (#543),
-  # then the Playwright tests of examples/cdn.html (#35) and the docs/ demo (#209) in Chromium,
-  # then the Node.js floor check with
-  # the WASM (#172).
+  # need that WASM and skip in `reader` (#119), then the encode package's, whose ETC, BC
+  # and ASTC tests skip there too (#543, #545), then the Playwright tests of examples/cdn.html (#35)
+  # and the docs/ demo (#209) in Chromium, then the Node.js floor check with the WASM (#172).
   decoder:
     name: decoder
     needs: changes
@@ -139,7 +137,7 @@ jobs:
       - run: npm test -w unity-asset-reader-texture
         env:
           REQUIRE_WASM: "1"
-      # The encode package's ETC and BC tests encode with its own WASM and decode with the decoder's.
+      # The encode package's block format tests encode with its own WASM and decode with the decoder's.
       - run: npm test -w unity-asset-reader-encode
         env:
           REQUIRE_WASM: "1"
