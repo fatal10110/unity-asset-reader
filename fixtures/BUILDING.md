@@ -2849,10 +2849,10 @@ Extra fields:
 | 38 TextAsset | 38 files | |
 | 12 Font (`font` bundles, section 11) | 12 `.ttf` files, each `glyphs.ttf` to the byte | |
 | 12 VideoClip (`video` bundles, section 11) | 12 `.webm` files, each `clip.webm` to the byte | |
-| 222 AnimationClip (`animation`, `animator`, `scene`, `legacy-animation` and `ui-animation` bundles, sections 22 to 26; `humanoid` and `humanoid2`, sections 28 and 31; `clip-samples`, section 35) | 181 curve dumps: every clip of 2019.4, 2020.3, 2022.3 and 6000.3.26f1, typed and not; 6 with a `verdict` (below); and 6000.6.4f1's `legacy` and `dense` without type trees | The other 41 of the 43 in the 6000.6 bundles: with type trees `c37af7d` cannot read format 23; without them it reads the clips without `GenericBinding.metaData` (6000.5), so the bindings come out misread and `Convert()` throws (`ArgumentException`), or the object does not load. The two it exports have no binding or one whose misreading changes nothing, and match |
+| 225 AnimationClip (`animation`, `animator`, `scene`, `legacy-animation` and `ui-animation` bundles, sections 22 to 26; `humanoid` and `humanoid2`, sections 28 and 31; `clip-samples`, section 35) | 184 curve dumps: every clip of 2019.4, 2020.3, 2022.3 and 6000.3.26f1, typed and not; 6 with a `verdict` (below); and 6000.6.4f1's `legacy` and `dense` without type trees | The other 41 of the 43 in the 6000.6 bundles: with type trees `c37af7d` cannot read format 23; without them it reads the clips without `GenericBinding.metaData` (6000.5), so the bindings come out misread and `Convert()` throws (`ArgumentException`), or the object does not load. The two it exports have no binding or one whose misreading changes nothing, and match |
 | 58 Shader (`shader` and `shader-variants` bundles, section 18) | 31 `.shader` texts: 12 by `ExportShader`, the 2019.4 and 2020.3 Android and iOS ones; 19 by the composite of step 4c, `UAR/ShaderFixtureSecond` of the 2022.3.62f3 and 6000.3.26f1 Android and iOS and the 6000.6.4f1 Android `shader` bundles, and both shaders of the five `shader-variants` bundles (#283). The Vulkan programs of the 2020.3, 2022.3 and 6000.x Android ones from the hybrid of step 4b | 18 Windows ones: Direct3D 11, not exported (see step 4). 9 `UAR/ShaderFixture` of 2022.3 and 6000.x Android and iOS: its `Int` property `_Count` makes `ConvertSerializedShader` throw `ArgumentOutOfRangeException` |
 | 169 Sprite (section 12's `sprite`, the two of each `animation` bundle, and the `legacy-probe`, `rotation-probe`, `split-alpha` and `variant` bundles of section 14) | 150 PNG, every one but 6000.6's; 19 with a `verdict` (below) | 19 in the 6000.6 bundles: SerializedFile format 23 |
-| 241 Texture2D | 182 PNG | 40 in the 6000.6 bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 12 dynamic-font "Font Texture"s: 0x0, no image data (`ExportTexture2D` returns false). 7 in formats 66 to 74 (ASTC_HDR_4x4, ASTC_HDR_12x12, RG32, RGB48, RGBA64): AssetStudio's `TextureFormat` enum has an extra `R16_Alt` at 66, so from there on it names and decodes the next format (Unity's RG32, 72, as ASTC_HDR_12x12) |
+| 250 Texture2D | 191 PNG | 40 in the 6000.6 bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 12 dynamic-font "Font Texture"s: 0x0, no image data (`ExportTexture2D` returns false). 7 in formats 66 to 74 (ASTC_HDR_4x4, ASTC_HDR_12x12, RG32, RGB48, RGBA64): AssetStudio's `TextureFormat` enum has an extra `R16_Alt` at 66, so from there on it names and decodes the next format (Unity's RG32, 72, as ASTC_HDR_12x12) |
 
 ### Texture decoding checks
 
@@ -6476,7 +6476,7 @@ products.
 **What it is for:** the input of the humanoid oracle (plan section 5, revision 2026-11-08e),
 which records Unity's own muscle-to-bone conversion. The bundles are `humanoid/lz4/humanoid` for
 **2019.4.41f2**, **2020.3.30f1**, **6000.3.26f1** and **6000.6.4f1**: one typed bundle per
-editor, made from code by an editor script.
+editor, made from code by an editor script. **2022.3.62f3**'s is built in section 36's project.
 
 **Steps:**
 
@@ -6728,17 +6728,22 @@ What is and is not in the golden:
 
 - No Animator runs, so neither the clip's compression nor root motion baking is in the golden.
   A port checks its own curve evaluation against the inputs separately.
+- `HumanTrait.MuscleName` must be the golden's `muscleNames` in every editor recorded.
 - `bodyPosition` is in `HumanPose`'s normalized units (divided by the Avatar's human scale).
 - The script writes the editor's float32 values exactly, the sha256 of each bundle it read, and
   how plan section 5 compares it (`_comparison`: within the tolerance the owner sets on #319, a
   quaternion matching its negation).
 
 The oracle does not build a bundle, so it may be rerun, and it reproduces the golden byte for
-byte. Through `heavy --lock unity` (it runs the four editors):
+byte. `--unity` names the editors to record, one or more of the five; the entries of the others stay
+as committed (plan section 5, revision 2026-12-26d). Through `heavy --lock unity`, for all five:
 
 ```bash
-python3 scripts/make-humanoid-goldens.py --work <scratch dir on the Windows host> --settings '<section 24 project>/uar-305-scene-{version}' --unity 2019.4.41f2=<Unity.exe> --unity 2020.3.30f1=<Unity.exe> --unity 6000.3.26f1=<Unity.exe> --unity 6000.6.4f1=<Unity.exe>
+python3 scripts/make-humanoid-goldens.py --work <scratch dir on the Windows host> --settings '<section 24 project>/uar-305-scene-{version}' --unity 2019.4.41f2=<Unity.exe> --unity 2020.3.30f1=<Unity.exe> --unity 2022.3.62f3=<Unity.exe> --unity 6000.3.26f1=<Unity.exe> --unity 6000.6.4f1=<Unity.exe>
 ```
+
+`--settings` is a folder per editor that holds `ProjectSettings/` and `Packages/`. For 2022.3.62f3 it is
+a copy of the section 36 project's two.
 
 ## 29. The `mips` bundles and the texture pixel oracle (#331)
 
@@ -6746,6 +6751,7 @@ python3 scripts/make-humanoid-goldens.py --work <scratch dir on the Windows host
 and the oracle of their pixels (plan section 5, revision 2026-11-10a). The bundles are
 `mips/windows` and `mips/android` for **2019.4.41f2**, **2020.3.30f1**, **6000.3.26f1** and
 **6000.6.4f1**: two typed lz4 bundles per editor, made from code by an editor script.
+**2022.3.62f3**'s are built in section 36's project.
 
 **Steps:**
 
@@ -6933,7 +6939,8 @@ How it is compared (`packages/texture/tests/mips.test.ts`):
 
 - `RGBA32` levels match exactly.
 - A compressed format's levels are within the largest channel difference that format has at
-  level 0 against the editor, over all its textures in the four editors. Measured (2026-11-10):
+  level 0 against the editor, over all its textures in the five editors. Measured (2026-11-10; 2022.3 on 2026-12-26, the
+  same):
 
   | Format | Level 0 | Levels 1-5 |
   | --- | --- | --- |
@@ -6951,11 +6958,15 @@ The same runs also load the section 32 `cube-array-3d` bundles and write
 own size, also under a 4x4 block.
 
 The oracle does not build a bundle, so it may be rerun, and it reproduces the golden byte for
-byte. Through `heavy --lock unity` (it runs the four editors):
+byte. `--unity` names the editors to record, one or more of the five; the entries of the others stay
+as committed (plan section 5, revision 2026-12-26d). Through `heavy --lock unity`, for all five:
 
 ```bash
-python3 scripts/make-texture-pixel-goldens.py --work <scratch dir on the Windows host> --settings '<section 21 project>/uar-288-signed-eac-{version}' --unity 2019.4.41f2=<Unity.exe> --unity 2020.3.30f1=<Unity.exe> --unity 6000.3.26f1=<Unity.exe> --unity 6000.6.4f1=<Unity.exe>
+python3 scripts/make-texture-pixel-goldens.py --work <scratch dir on the Windows host> --settings '<section 21 project>/uar-288-signed-eac-{version}' --unity 2019.4.41f2=<Unity.exe> --unity 2020.3.30f1=<Unity.exe> --unity 2022.3.62f3=<Unity.exe> --unity 6000.3.26f1=<Unity.exe> --unity 6000.6.4f1=<Unity.exe>
 ```
+
+`--settings` is a folder per editor that holds `ProjectSettings/` and `Packages/`. For 2022.3.62f3 it is
+a copy of the section 36 project's two.
 
 ## 30. The `diff` bundles (#342)
 
@@ -7131,7 +7142,7 @@ the muscle-to-bone conversion unchecked: its bones are unrotated, its twist shar
 limits Unity's defaults, and it has no bone between human bones, no UpperChest, no fingers, eyes
 or jaw. The bundles are `humanoid2/lz4/humanoid2` for **2019.4.41f2**, **2020.3.30f1**,
 **6000.3.26f1** and **6000.6.4f1**: one typed bundle per editor, made from code by an editor
-script.
+script. **2022.3.62f3**'s is built in section 36's project.
 
 **Steps:**
 
@@ -7730,15 +7741,39 @@ owner on 2026-11-11, exactly as listed, with no other tolerance change
 (https://github.com/fatal10110/unity-asset-reader/issues/331#issuecomment-6788141425; plan §5,
 revision 2026-11-10a):
 
-1. **ASTC_4x4 within 1.** Against `Cubemap.GetPixels` (every editor), `Texture3D.GetPixels32`
-   (2020.3, 6000.3, 6000.6) and 2019.4's `Texture2DArray.GetPixels32`, an `ASTC_4x4` face or slice
+1. **ASTC_4x4 within 1.** Against `Cubemap.GetPixels` (2019.4, 2020.3, 6000.3, 6000.6),
+   `Texture3D.GetPixels32` (2020.3, 6000.3, 6000.6) and 2019.4's `Texture2DArray.GetPixels32`, an `ASTC_4x4` face or slice
    is off by 1, already at level 0, while 2020.3+ arrays match exactly. Each face or slice is a
-   view of the image data through the same block decoder as a `Texture2D`, so the difference is
-   the editor's own decode path for those classes. The test allows 1 for exactly these paths.
+   view of the image data through the same block decoder as a `Texture2D`. The test allows 1 for
+   exactly these paths, and for those of 2022.3 below.
 2. **2019.4's ETC2 cube level 3.** For the 2x2 level 3 of `cube_47_ETC2_RGBA8`, 2019.4's
    `Cubemap.GetPixels` returns the bottom row twice, on every face. The bytes of that level are
    the same in the 2019.4 and 2020.3 bundles, and 2020.3 and later return the pixels we decode,
    so the test compares that level with the 2020.3 editor's pixels and asserts the defect.
+
+**2022.3 (#334).** The owner extended exception 1 to 2022.3.62f3 on 2026-12-26: `Cubemap.GetPixels`
+and `Texture3D.GetPixels32`, within 1, at level 0 only, where the difference was measured. Its arrays
+match exactly. The channel values that differ, all at level 0 and all by 1:
+
+| Texture | 2019.4 | 2020.3 | 2022.3 | 6000.3 and 6000.6 |
+| --- | --- | --- | --- | --- |
+| `cube_48_ASTC_4x4`, of 6144 | 163 | 156 | 177 | 140 |
+| `volume_48_ASTC_4x4`, of 4096 | not built | 98 | 124 | 93 |
+
+**The likely cause of exception 1 (measured 2026-12-26)** is a rounding step:
+
+- An ASTC block gives each channel as a 16-bit value `c`. Our decoder, like AssetStudio's, rounds it
+  straight to 8 bits: `(c * 255 + 32768) / 65536`.
+- Take `c / 65536` instead (65535 counts as 1.0), cut it down to a half float (truncated, not
+  rounded), and round that to 8 bits. Then every channel of every level of every `ASTC_4x4` cubemap,
+  array and 3D texture here equals the editor's, in all five editors. Without that step about 2% of
+  the cubemap and 3D channel values are 1 off.
+- So the pixels are consistent with the editor reading these textures through a half float. Unity's
+  source was not seen.
+- The 2020.3+ arrays, and the `Texture2D`s of section 29, hold no value that the two ways round
+  differently. They match either way, so they do not show which way the editor reads them.
+
+The decoder keeps its rounding, which is AssetStudio's.
 
 ## 33. The small PVRTC oracle (#441)
 
@@ -8030,15 +8065,15 @@ start**.
 **Steps:**
 
 1. Make a fresh project, for example `uar-334-all-2022.3.62f3`, with the C# scripts, shaders and
-   media of every section in the table below, each at the path its section names. That includes
-   `BuildMipTextures.cs` of section 29: `BuildAll.cs` does not compile without it, though its
-   bundles are not copied.
+   media of every section in the table below, each at the path its section names.
 2. Add `Assets/Editor/BuildAll.cs` (below).
 3. Build with `-executeMethod BuildAll.Build` (same command as section 2, without `-quit`). The
    editor needs the Android and iOS modules. The exit code is the number of families that failed.
-4. Check the log: a `FAMILY-OK` line for each of the 21 families, no `FAMILY-FAIL`.
+4. Check the log: a `FAMILY-OK` line for each of the 23 families, no `FAMILY-FAIL`.
 5. Copy the bundles from `Out/<script>/` (table below).
 6. Rerun `make-goldens.py` (section 4), then `make-export-goldens.py` (section 17).
+7. Record this editor in the two Unity oracles (sections 28 and 29), with
+   `--unity 2022.3.62f3=<Unity.exe>` alone.
 
 ### Editor-specific parts
 
@@ -8089,6 +8124,8 @@ public static class BuildAll
         new KeyValuePair<string, Action>("BuildMeshes", BuildMeshes.Build),
         new KeyValuePair<string, Action>("BuildSkinnedMeshes", BuildSkinnedMeshes.Build),
         new KeyValuePair<string, Action>("BuildScene", BuildScene.Build),
+        new KeyValuePair<string, Action>("BuildHumanoid", BuildHumanoid.Build),
+        new KeyValuePair<string, Action>("BuildHumanoid2", BuildHumanoid2.Build),
         new KeyValuePair<string, Action>("BuildSprites", BuildSprites.Build),
         new KeyValuePair<string, Action>("BuildLayeredTextures", BuildLayeredTextures.Build),
         new KeyValuePair<string, Action>("BuildShaders", BuildShaders.Build),
@@ -8144,10 +8181,12 @@ To `fixtures/bundles/editor/2022.3.62f3/`, under the same names as the other edi
 | `BuildScene` | 24 | `scene/{lz4,lz4-notypetree}/scene` |
 | `BuildLegacyAnimation` | 25 | `legacy-animation/{lz4,lz4-notypetree}/legacy-animation` |
 | `BuildUiAnimation` | 26 | `ui-animation/{lz4,lz4-notypetree}/ui-animation` |
-| `BuildMipTextures` | 29 | not copied, see "Left out" |
+| `BuildHumanoid` | 28 | `humanoid/lz4/humanoid` |
+| `BuildMipTextures` | 29 | `mips/{windows,android}` |
+| `BuildHumanoid2` | 31 | `humanoid2/lz4/humanoid2` |
 | `BuildLayeredTextures` | 32 | `cube-array-3d/{windows,android}` |
 
-65 bundles, 0.6 MB. This editor has the macOS module, so `BuildShaders` also builds `osx`. It is not
+69 bundles, 0.7 MB. This editor has the macOS module, so `BuildShaders` also builds `osx`. It is not
 copied: no other editor has it, and `ios` covers Metal.
 
 ### What this editor writes
@@ -8167,13 +8206,17 @@ copied: no other editor has it, and `ios` covers Metal.
 - **Mesh:** `m_CookingOptions`; `SetMeshCompression` also compresses the skinned mesh, unlike in
   2020.3 (section 20).
 
+### Against this editor's own poses and pixels (2026-12-26)
+
+- **Humanoid clips** (sections 28 and 31): the largest errors are those of 2019.4 and 2020.3, and
+  within the owner's tolerance of #319.
+- **`mips`** (section 29): every level is within its format's bound, all 0 but `ASTC_6x6`'s 1.
+- **`cube-array-3d`** (section 32): exact, but for the `ASTC_4x4` cubemap and 3D texture, which are 1
+  off at level 0, as the owner accepted (section 32).
+
 ### Left out
 
-- **`mips` (29), `humanoid` (28) and `humanoid2` (31).** They are there for the Unity pixel and pose
-  oracles, whose scripts run all four of their editors at once, and two of those do not start on
-  the machine this was built on. `BuildMipTextures` is in the driver and was built, but its bundles
-  have no pixel golden without that oracle, so they are not committed. `cube-array-3d` is in for its three class layouts: its
-  fields and image bytes are checked against UnityPy, its pixels are not.
 - **`plain` (6) and PVRTC (9).** Decoding those pixels does not depend on the editor.
 - **`spine` (19) and `diff` (30).** They test this library's own logic on one editor's bundles.
 - **The variant, split-alpha and rotation bundles (13, 14).** They probe the packer, not a layout.
+- **`clip-samples` (35).** It is there for the clip sampling oracle, which records 6000.3.26f1 only.

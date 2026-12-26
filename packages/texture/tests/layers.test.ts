@@ -148,18 +148,26 @@ const MEASURED: Record<number, { bound: number; layers: number }> = {
 
 /**
  * Exception 1, accepted by the owner on #331 (comment 6788141425, plan §5
- * revision 2026-11-10a) and recorded in fixtures/BUILDING.md section 32: against `Cubemap.GetPixels` (every
- * editor), `Texture3D.GetPixels32` and 2019.4's `Texture2DArray.GetPixels32`
- * an ASTC_4x4 face or slice is within 1 of the editor, already at level 0,
- * while the same bytes as a Texture2D match exactly. 2020.3+ arrays match
- * exactly. No other format or class gets this limit.
+ * revision 2026-11-10a) and recorded in fixtures/BUILDING.md section 32: against
+ * `Cubemap.GetPixels` (2019.4, 2020.3, 6000.3 and 6000.6), `Texture3D.GetPixels32` (2020.3, 6000.3
+ * and 6000.6) and 2019.4's `Texture2DArray.GetPixels32` an ASTC_4x4 face or slice is within 1 of
+ * the editor, already at level 0, while the same bytes as a Texture2D match exactly. 2020.3+ arrays
+ * match exactly. On 2026-12-26 the owner extended it to 2022.3's `Cubemap.GetPixels` and
+ * `Texture3D.GetPixels32`, at level 0 only, where they differ (#334). No other format, class or
+ * editor gets this limit. Section 32 records the likely cause.
  */
-function astcException(t: Layered, version: string): boolean {
-  return (
-    t.editor.format === TextureFormat.ASTC_RGB_4x4 &&
-    (t.editor.class !== "Texture2DArray" || version === "2019.4.41f2")
-  );
-}
+const ASTC_EXCEPTION = [
+  "2019.4.41f2 Cubemap",
+  "2019.4.41f2 Texture2DArray",
+  "2020.3.30f1 Cubemap",
+  "2020.3.30f1 Texture3D",
+  "2022.3.62f3 Cubemap",
+  "2022.3.62f3 Texture3D",
+  "6000.3.26f1 Cubemap",
+  "6000.3.26f1 Texture3D",
+  "6000.6.4f1 Cubemap",
+  "6000.6.4f1 Texture3D",
+];
 
 /**
  * Exception 2, accepted in the same ruling: 2019.4's `Cubemap.GetPixels` returns the 2x2 level 3 of the
@@ -173,6 +181,7 @@ test("the bundles hold each class in each format, Texture3D compressed from 2020
   assert.deepEqual(Object.keys(LAYERS), [
     "2019.4.41f2",
     "2020.3.30f1",
+    "2022.3.62f3",
     "6000.3.26f1",
     "6000.6.4f1",
   ]);
@@ -212,7 +221,7 @@ wasmTest(
   "every level of every face and slice = the editor's, as plan section 5 compares",
   async () => {
     // A compressed format's bound is its largest error at level 0 of a plain
-    // Texture2D against the editor, over the mips fixtures of the four editors
+    // Texture2D against the editor, over the mips fixtures of the five editors
     // (the owner's rule on #331); uncompressed formats match exactly.
     const bound = new Map<number, number>();
     for (const sets of Object.values(MIPS)) {
@@ -272,25 +281,21 @@ wasmTest(
           const error = maxError(image.data, editorPixels(levels[layer]!, width, height));
           measured.set(t.editor.format, Math.max(measured.get(t.editor.format) ?? 0, error));
           let limit = t.editor.format === TextureFormat.RGBA32 ? 0 : bound.get(t.editor.format)!;
-          if (astcException(t, version)) {
+          const path = `${version} ${t.editor.class}`;
+          if (
+            t.editor.format === TextureFormat.ASTC_RGB_4x4 &&
+            ASTC_EXCEPTION.includes(path) &&
+            (mip === 0 || version !== "2022.3.62f3")
+          ) {
             limit = 1;
-            if (error > 0) astc.add(`${version} ${t.editor.class}`);
+            if (error > 0) astc.add(path);
           }
           assert.ok(error <= limit, `${at}: error ${error}, level 0 bound ${limit}`);
         });
       }
     }
     // The exception covers exactly the paths measured off by 1.
-    assert.deepEqual([...astc].sort(), [
-      "2019.4.41f2 Cubemap",
-      "2019.4.41f2 Texture2DArray",
-      "2020.3.30f1 Cubemap",
-      "2020.3.30f1 Texture3D",
-      "6000.3.26f1 Cubemap",
-      "6000.3.26f1 Texture3D",
-      "6000.6.4f1 Cubemap",
-      "6000.6.4f1 Texture3D",
-    ]);
+    assert.deepEqual([...astc].sort(), ASTC_EXCEPTION);
     // The table BUILDING.md section 32 records.
     for (const [format, { bound: b, layers }] of Object.entries(MEASURED)) {
       assert.equal(bound.get(Number(format)), b, `bound of ${format}`);
@@ -335,7 +340,7 @@ wasmTest(
       checked++;
     }
     // Six arrays in each windows bundle, two ETC2 ones in each android one.
-    assert.equal(checked, 4 * 8);
+    assert.equal(checked, 5 * 8);
   },
 );
 

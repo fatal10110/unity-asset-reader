@@ -2,7 +2,7 @@
 """Record Unity's humanoid muscle-to-bone conversion as goldens (#318).
 
 For the humanoid muscle-to-bone conversion only, the oracle is the Unity editor
-(plan section 5, revision 2026-11-08e). In each fixture editor this script
+(plan section 5, revision 2026-11-08e). In each editor given this script
 opens a scratch project outside the repository, loads the COMMITTED typed
 bundles with `AssetBundle.LoadFromFile`, instantiates the clip's humanoid
 prefab and, for each humanoid fixture clip, feeds the clip's muscle values at
@@ -27,6 +27,8 @@ lives in ORACLE_CS below and is written into each scratch project.
       --settings '<project with ProjectSettings/ and Packages/, {version} in it>' \\
       --unity 2019.4.41f2=<Unity.exe> --unity 2020.3.30f1=<Unity.exe> ...
 
+It records the editors given with `--unity`; the others keep their committed entries.
+
 `--probe` runs only the section 24 `muscle` clip and prints the result instead
 of writing the golden (the batchmode check the issue asks for first).
 """
@@ -44,7 +46,7 @@ BUNDLES = ROOT / "fixtures" / "bundles"
 GOLDEN = ROOT / "fixtures" / "humanoid-unity-goldens.json"
 # The second rig's clips (#325) have a golden of their own, so the first stays as it was.
 GOLDEN2 = ROOT / "fixtures" / "humanoid2-unity-goldens.json"
-EDITORS = ("2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1")
+EDITORS = ("2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1")
 # Clip name -> the committed typed bundle holding it, its humanoid prefab, the prefab's
 # Avatar and the golden it goes to, in golden order.
 CLIPS = {
@@ -261,6 +263,16 @@ def dump(value, indent=0):
     return json.dumps(value)
 
 
+def merged(path, recorded):
+    """The golden's editors in EDITORS order: the ones just recorded, else as committed."""
+    committed = json.loads(path.read_text())["editors"] if path.exists() else {}
+    unknown = [v for v in committed if v not in EDITORS]
+    if unknown:
+        raise SystemExit(f"{path.name} has entries of {', '.join(unknown)}, not in EDITORS")
+    both = {**committed, **recorded}
+    return {v: both[v] for v in EDITORS if v in both}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--work", required=True, type=pathlib.Path,
@@ -268,26 +280,30 @@ def main():
     ap.add_argument("--settings", required=True,
                     help="a project whose ProjectSettings/ and Packages/ are copied; {version}")
     ap.add_argument("--unity", action="append", default=[], metavar="VERSION=EXE",
-                    help="one per fixture editor")
+                    help="an editor to record; the others keep their committed entries")
     ap.add_argument("--probe", action="store_true",
                     help="only the section 24 muscle clip; print, do not write the golden")
     a = ap.parse_args()
     exes = dict(u.split("=", 1) for u in a.unity)
-    if sorted(exes) != sorted(EDITORS):
-        raise SystemExit(f"--unity wants exactly {', '.join(EDITORS)}")
+    if not exes or not set(exes) <= set(EDITORS):
+        raise SystemExit(f"--unity wants one or more of {', '.join(EDITORS)}")
+    for path in (GOLDEN, GOLDEN2):
+        merged(path, {})  # stops on an unknown editor before any editor runs
     clips = ["muscle"] if a.probe else list(CLIPS)
+    # Every editor names the 95 muscles alike, those with committed entries included.
+    names = json.loads(GOLDEN.read_text())["muscleNames"]
     editors = {}
-    for version in EDITORS:
+    for version in [v for v in EDITORS if v in exes]:
         data, used = run_editor(version, exes[version], a.work, a.settings, clips)
-        if data["muscleNames"] != editors.get(EDITORS[0], data).get("muscleNames"):
-            raise SystemExit(f"{version}: HumanTrait.MuscleName differs from {EDITORS[0]}")
+        if data["muscleNames"] != names:
+            raise SystemExit(f"{version}: HumanTrait.MuscleName differs from the committed one")
         for clip, info in used.items():
             data["clips"][clip] = {**info, **data["clips"][clip]}
         editors[version] = data
         print(f"{version}: " + ", ".join(f"{c} {len(d['samples'])} samples"
                                          for c, d in data["clips"].items()), flush=True)
     if a.probe:
-        print(json.dumps(editors["2019.4.41f2"]["clips"]["muscle"]["samples"][2])[:2000])
+        print(json.dumps(next(iter(editors.values()))["clips"]["muscle"]["samples"][2])[:2000])
         return
     for path in dict.fromkeys(c[3] for c in CLIPS.values()):
         golden = {
@@ -298,9 +314,10 @@ def main():
                        "metres, rotations as quaternions x, y, z, w, all in each transform's "
                        "parent space; bones in GetComponentsInChildren order, root first"),
             "_comparison": COMPARISON,
-            "muscleNames": editors[EDITORS[0]]["muscleNames"],
-            "editors": {v: {"clips": {c: d["clips"][c] for c in CLIPS if CLIPS[c][3] == path}}
-                        for v, d in editors.items()},
+            "muscleNames": names,
+            "editors": merged(path, {
+                v: {"clips": {c: d["clips"][c] for c in CLIPS if CLIPS[c][3] == path}}
+                for v, d in editors.items()}),
         }
         path.write_text(dump(golden) + "\n")
         print(f"wrote {path.relative_to(ROOT)}")
