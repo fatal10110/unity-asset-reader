@@ -13,9 +13,9 @@ import {
   readCount,
   readSerializedType,
   readSharedSubtrees,
+  type CopiedNodes,
   type SerializedType,
   type SharedHashes,
-  type SpareNodes,
 } from "./TypeTree.js";
 import { limitFileValues } from "./TypeTreeReader.js";
 
@@ -168,15 +168,15 @@ export interface SerializedFile {
  *   together take more than 8 times the file
  */
 export function readSerializedFile(data: Uint8Array): SerializedFile {
-  return readSerializedFileWithin(data, { used: 0 });
+  return readSerializedFileWithin(data, { count: 0 });
 }
 
 /**
  * {@link readSerializedFile} for a file that is one of several in an input.
  *
- * @param spare the type tree nodes the input's files took so far; counted up
+ * @param copied the type tree nodes copied for the input's files so far; counted up
  */
-export function readSerializedFileWithin(data: Uint8Array, spare: SpareNodes): SerializedFile {
+export function readSerializedFileWithin(data: Uint8Array, copied: CopiedNodes): SerializedFile {
   const reader = new BinaryReader(data, "big");
 
   const header: SerializedFileHeader = {
@@ -311,7 +311,7 @@ export function readSerializedFileWithin(data: Uint8Array, spare: SpareNodes): S
 
   // 6000.7+ (format 26): the subtrees the type trees above refer to by hash.
   if (format >= V.SharedSubtrees) {
-    readSharedSubtrees(reader, format, shared, spare);
+    readSharedSubtrees(reader, format, shared, copied);
   }
 
   limitFileValues(refTypes, data.length);

@@ -38,7 +38,7 @@ import {
   setUnityVersion,
   type SerializedFile,
 } from "./serialized/SerializedFile.js";
-import type { SpareNodes } from "./serialized/TypeTree.js";
+import type { CopiedNodes } from "./serialized/TypeTree.js";
 import {
   readTypeTreesOption,
   supplyTypeTrees,
@@ -933,15 +933,15 @@ function indexSerializedFiles(
   // over a loose one) and drops the rest with their objects.
   const byName = new Map<string, SerializedFileEntry[]>();
   // Counted here and not in the input's budget: when a file throws, the next call starts over.
-  const spareOf = new Map<OpenedInput, SpareNodes>();
+  const copiedOf = new Map<OpenedInput, CopiedNodes>();
   for (const { trail, at, data, from } of serialized) {
-    const spare = spareOf.get(from) ?? { used: 0 };
-    spareOf.set(from, spare);
+    const copied = copiedOf.get(from) ?? { count: 0 };
+    copiedOf.set(from, copied);
     const path = at.name;
     const source = `${trail}${path}`;
     let entry: SerializedFileEntry;
     try {
-      entry = readEntry(at, data, source, unityVersion, spare);
+      entry = readEntry(at, data, source, unityVersion, copied);
     } catch (error) {
       const named = withSource(source, error);
       if (!report) throw named;
@@ -980,7 +980,7 @@ function indexSerializedFiles(
  * @param at the file's name, and the container it came out of
  * @param source the containers it was found under, then its own path
  * @param unityVersion the caller's fallback editor version
- * @param spare the type tree nodes the other files of its input took so far
+ * @param copied the type tree nodes copied for the other files of its input so far
  * @throws {CorruptError} when the object table lists a path id twice. Unity
  *   never writes that, and either choice of object would leave a pointer to
  *   it meaning one of two things; upstream's `ObjectsDic.Add` throws too.
@@ -990,10 +990,10 @@ function readEntry(
   data: Uint8Array,
   source: string,
   unityVersion: string | undefined,
-  spare: SpareNodes,
+  copied: CopiedNodes,
 ): SerializedFileEntry {
   const path = at.name;
-  const file = readSerializedFileWithin(data, spare);
+  const file = readSerializedFileWithin(data, copied);
   const revision = at.container?.header?.unityRevision;
   // An empty revision names nothing; upstream checks `IsNullOrEmpty`.
   // `setUnityVersion` skips a revision that is itself stripped.

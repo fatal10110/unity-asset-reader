@@ -457,7 +457,7 @@ limits. These throw a `CorruptError`:
 | Files in one bundle or `UnityWebData` container | They overlap (empty ones may) |
 | Objects of one SerializedFile | They share bytes, and together take more than 8 times the file |
 | Field names and types of a type tree | Together they take more than 8 times the text stored for them |
-| Type trees of a Unity 6000.7 file | With the parts they share put in place, they have more than 4 nodes per node the file stores, plus 2097152 that all files of one input share. Or a part is missing, stored twice or inside itself |
+| Type trees of a Unity 6000.7 file | Putting the parts they share in place copies more than 4194304 nodes for all files of one input. Or a part is missing, stored twice or inside itself |
 | One object, read by its type tree | It holds more values than 4 per byte of its data, plus one per type tree node, plus 1024. Or its values nest more than 256 deep |
 | All objects of a file, read by their type trees | Beyond 4 values per byte of their own data, they together hold more than 4 per byte of the file. Or they hold more than 8 per byte of the file in all, which only objects that share bytes can |
 

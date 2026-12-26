@@ -469,14 +469,14 @@ test("format 26: shared parts that double at every level are refused before they
     assert.throws(
       () => readSerializedFile(data),
       (error: unknown) =>
-        error instanceof CorruptError && /expand to more than 4 nodes/.test(error.message),
+        error instanceof CorruptError && /copies more than \d+ nodes/.test(error.message),
     );
   }
 });
 
-test("format 26: the files of one input share the nodes they may take beyond what they store", () => {
-  // Each takes just under half of them.
-  const file = doubling(18);
+test("format 26: the files of one input share the nodes they may copy", () => {
+  // Each copies just under half of them.
+  const file = doubling(19);
   const paths = ["a", "b", "c"];
   const header = 16 + 4 + paths.length * 13;
   const entries = paths.flatMap((path, i) => [
@@ -493,18 +493,18 @@ test("format 26: the files of one input share the nodes they may take beyond wha
   const env = load(
     [
       { name: "one", data },
-      { name: "two", data },
+      { name: "two", data: file },
     ],
     {
       onError: ({ where, error }) => failed.push(`${where.container} ${where.file} ${error.name}`),
     },
   );
   assert.equal(env.objects.length, 0);
-  assert.deepEqual(failed, ["one c CorruptError", "two c CorruptError"]);
+  assert.deepEqual(failed, ["one c CorruptError"]);
 
   // Without `onError` a second try starts counting again, so it stops at the same file.
   const strict = load([{ name: "one", data }]);
-  for (let i = 0; i < 2; i++) assert.throws(() => strict.objects, /one: c: .*used up/);
+  for (let i = 0; i < 2; i++) assert.throws(() => strict.objects, /one: c: .*copies more/);
 });
 
 test("format 26: shared parts nested past the deepest level are refused", () => {

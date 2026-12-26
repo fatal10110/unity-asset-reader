@@ -34,27 +34,21 @@ const SHARED_SUBTREE_FLAG = 0x20;
 const SHARED_SUBTREE_BLOB_FORMAT = 33;
 
 /**
- * How many nodes the type trees of a file may take for each node it stores, once
- * their shared subtrees are put in place. What goes over that comes out of
- * {@link SPARE_NODES}.
+ * Most nodes that putting shared subtrees in place may copy, for all files of
+ * one input together.
  *
  * A subtree can refer to others several times over, so a small file could
- * otherwise ask for any number of nodes. Stored nodes are counted, not bytes of
- * metadata, as padding costs a compressed file nothing.
+ * otherwise ask for any number of nodes. The limit does not follow the size of
+ * the file: a script field of a nested class adds one stored node and copies as
+ * many as the class has (the `nested` fixture ends at 80 per stored node), and
+ * what a crafted file stores can pack to almost nothing. This is enough for
+ * about 240 scripts like the largest of that fixture.
  */
-const MAX_NODES_PER_STORED_NODE = 4;
+const MAX_COPIED_NODES = 2 ** 22;
 
-/**
- * Nodes the files of one input may take on top, all together. A script field of
- * a nested class adds one stored node and as many nodes as the class has, so
- * Unity's own files have no fixed share: the `nested` fixture takes 80 per
- * stored node. This is enough for about 120 scripts like its largest.
- */
-const SPARE_NODES = 2 ** 21;
-
-/** What the files of one input have taken of {@link SPARE_NODES} so far. */
-export interface SpareNodes {
-  used: number;
+/** Nodes copied so far for the files of one input, up to {@link MAX_COPIED_NODES}. */
+export interface CopiedNodes {
+  count: number;
 }
 
 /** Deepest a node may sit: a stored level is one byte. */
@@ -254,15 +248,15 @@ function readFramedBlob(
  * @param format the SerializedFile format version
  * @param shared the hashes {@link readSerializedType} collected; the types in it
  *   are changed in place
- * @param spare what the input's files took so far; counted up
+ * @param copied what the input's files took so far; counted up
  * @throws {CorruptError} when a subtree is missing, stored twice or part of
- *   itself, or when the trees come out far larger than what is stored
+ *   itself, or when they are used so often that the trees fill the memory
  */
 export function readSharedSubtrees(
   reader: BinaryReader,
   format: number,
   shared: SharedHashes,
-  spare: SpareNodes,
+  copied: CopiedNodes,
 ): void {
   const table = new Map<string, TypeTreeBlob>();
   for (let i = readCount(reader, "shared type tree"); i > 0; i--) {
@@ -275,10 +269,6 @@ export function readSharedSubtrees(
     table.set(key, blob);
   }
 
-  let stored = 0;
-  for (const type of shared.keys()) stored += type.nodes?.length ?? 0;
-  for (const blob of table.values()) stored += blob.nodes.length;
-  let left = stored * MAX_NODES_PER_STORED_NODE;
   // `null` while a subtree is being expanded: meeting it again means a cycle.
   const expanded = new Map<string, TypeTreeNode[] | null>();
 
@@ -301,14 +291,6 @@ export function readSharedSubtrees(
     if (nodes.every((node) => (node.typeFlags & SHARED_SUBTREE_FLAG) === 0)) return nodes;
     const out: TypeTreeNode[] = [];
     const add = (node: TypeTreeNode): void => {
-      if (left > 0) {
-        left--;
-      } else if (++spare.used > SPARE_NODES) {
-        throw new CorruptError(
-          `shared type trees expand to more than ${MAX_NODES_PER_STORED_NODE} nodes for each of ` +
-            `the ${stored} stored, and the ${SPARE_NODES} more for all files of an input are used up`,
-        );
-      }
       if (node.level > MAX_LEVEL) {
         throw new CorruptError(`type tree node "${node.name}" is more than ${MAX_LEVEL} deep`);
       }
@@ -332,6 +314,12 @@ export function readSharedSubtrees(
       add({ ...node, typeFlags: node.typeFlags & ~SHARED_SUBTREE_FLAG, refTypeHash: 0n });
       for (const [k, child] of subtree(hash, depth + 1).entries()) {
         if (k === 0) continue; // The root is the node itself.
+        if (++copied.count > MAX_COPIED_NODES) {
+          throw new CorruptError(
+            `putting shared type trees in place copies more than ${MAX_COPIED_NODES} nodes ` +
+              "for the files of one input",
+          );
+        }
         add({ ...child, level: child.level + node.level, index: child.index + node.index });
       }
     }
