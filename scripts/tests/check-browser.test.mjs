@@ -124,6 +124,11 @@ test("texture may import the core, and it stays external", async () => {
   assert.deepEqual(await checkPackage(root, PACKAGES.texture), []);
 });
 
+test("the generated glue in wasm/ may be missing: it stays external", async () => {
+  const src = 'export const load = () => import("../wasm/glue.js");\n';
+  assert.deepEqual(await checkPackage(pkg("wasm-glue", src), rules), []);
+});
+
 test("decoder package is dependency-checked without a browser bundle", async () => {
   const root = pkg("decoder", 'import "fs";\nimport "unity-asset-reader";\nexport {};\n');
   const problems = await checkPackage(root, PACKAGES.decoder);

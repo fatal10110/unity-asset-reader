@@ -1172,7 +1172,11 @@ Needs `unity-asset-reader` 2.2.0 or later.
 - **`DXT1`, `DXT5` and `BC7`** (#544) in `encodeTexture()`, through the same WASM. `DXT1` drops alpha:
   every pixel becomes opaque. BC7 is slower than the others, and has a third argument for that:
   `{ quality: "fast" | "normal" | "best" }`.
-- **`initEncoder({ wasmPath })`** (#543) loads that WASM. Browsers need it before the first ETC or BC
+- **The LDR ASTC formats** (#545), 4x4 to 12x12, in `encodeTexture()`, with astc-encoder 5.7.1. The
+  `ASTC_RGB_*` and `ASTC_RGBA_*` names write the same bytes and both keep alpha. `quality` works here
+  too. ASTC has a second WASM file, which the other formats do not load: browsers call
+  `initAstcEncoder({ wasmPath })` before the first ASTC picture.
+- **`initEncoder({ wasmPath })`** (#543) loads the ETC and BC WASM. Browsers need it before the first ETC or BC
   picture.
 
 ## unity-asset-reader-cli
