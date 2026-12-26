@@ -101,7 +101,7 @@ function stages(shader: Shader): Record<string, Stage> {
   return out;
 }
 
-test("the goldens list the Vulkan stages of 2019.4 (encoding 0), 2020.3 and 6000.x (encoding 1)", () => {
+test("the goldens list the Vulkan stages of 2019.4 (encoding 0), 2020.3, 2022.3 and 6000.x (encoding 1)", () => {
   const encodings = (editor: string): number[] => [
     ...new Set(
       WITH_STAGES.filter((s) => s.fixture.includes(`/${editor}/`)).flatMap((s) =>
@@ -109,11 +109,13 @@ test("the goldens list the Vulkan stages of 2019.4 (encoding 0), 2020.3 and 6000
       ),
     ),
   ];
-  // 8 by ExportShader; by the composite, 3 6000.x Android UAR/ShaderFixtureSecond
-  // (#259) and both shaders of the 6000.x Android shader-variants bundles (#283).
-  assert.equal(WITH_STAGES.length, 15);
+  // 8 by ExportShader; by the composite, 5 2022.3 and 6000.x Android
+  // UAR/ShaderFixtureSecond (#259) and both shaders of their Android shader-variants
+  // bundles (#283).
+  assert.equal(WITH_STAGES.length, 19);
   assert.deepEqual(encodings("2019.4.41f2"), [0]);
   assert.deepEqual(encodings("2020.3.30f1"), [1]);
+  assert.deepEqual(encodings("2022.3.62f3"), [1]);
   assert.deepEqual(encodings("6000.3.26f1"), [1]);
   assert.deepEqual(encodings("6000.6.4f1"), [1]);
 });

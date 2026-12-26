@@ -78,9 +78,9 @@ test("exactly the Shaders with variants in m_PlayerSubPrograms have the composit
     );
     if (players) composite++;
   }
-  // Every 6000.3.26f1 and 6000.6.4f1 Shader (the shader-variants ones too, #283);
+  // Every 2022.3.62f3, 6000.3.26f1 and 6000.6.4f1 Shader (the shader-variants ones too, #283);
   // none of 2019.4 or 2020.3.
-  assert.equal(composite, 22);
+  assert.equal(composite, 38);
 });
 
 test("Unity 6 GLES, Vulkan and Metal programs: one SubProgram per blob index and type, no hw_tier", () => {

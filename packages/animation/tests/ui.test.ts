@@ -18,8 +18,9 @@ import {
   objectOf,
 } from "./helpers.js";
 
-const FIXTURES = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"].flatMap((editor) =>
-  ["lz4", "lz4-notypetree"].map((kind) => `editor/${editor}/ui-animation/${kind}/ui-animation`),
+const FIXTURES = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"].flatMap(
+  (editor) =>
+    ["lz4", "lz4-notypetree"].map((kind) => `editor/${editor}/ui-animation/${kind}/ui-animation`),
 );
 
 for (const fixture of FIXTURES) {
@@ -58,7 +59,7 @@ for (const fixture of FIXTURES) {
 }
 
 test("the ui clips convert to AssetStudio's .anim curves, float32 bit for bit", () => {
-  // 2019.4, 2020.3 and 6000.3, typed and not: c37af7d cannot load 6000.6's
+  // 2019.4, 2020.3, 2022.3 and 6000.3, typed and not: c37af7d cannot load 6000.6's
   // (BUILDING.md section 17); cross-editor.test.ts holds those to the others.
   // c37af7d misreads 6000.3's Animator (m_AnimatePhysics, 2023.1+, read as
   // m_HasTransformHierarchy), so it names no path there: those goldens carry
@@ -72,7 +73,7 @@ test("the ui clips convert to AssetStudio's .anim curves, float32 bit for bit", 
           .map(([pathId, e]) => ({ fixture, file, pathId, entry: e })),
       ),
     );
-  assert.equal(goldens.length, 6);
+  assert.equal(goldens.length, 8);
   for (const { fixture, file, pathId, entry } of goldens) {
     const misread = fixture.includes("/6000.3.");
     if (misread) assert.match(entry.verdict ?? "", /^c37af7d's Animator reader lacks/, fixture);

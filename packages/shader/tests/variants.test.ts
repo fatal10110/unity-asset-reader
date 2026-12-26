@@ -49,10 +49,12 @@ const VARIANTS = Object.entries(goldens.fixtures)
 
 const COMPOSITE = /^composite \(plan section 5, revision 2026-11-08a\)/;
 
-test("the shader-variants bundles' six Shaders all have the composite oracle's text", () => {
+test("the shader-variants bundles' ten Shaders all have the composite oracle's text", () => {
   assert.deepEqual(
     VARIANTS.map((s) => `${s.fixture} ${s.name}`).sort(),
     [
+      "editor/2022.3.62f3/shader-variants/lz4/android",
+      "editor/2022.3.62f3/shader-variants/lz4/ios",
       "editor/6000.3.26f1/shader-variants/lz4/android",
       "editor/6000.3.26f1/shader-variants/lz4/ios",
       "editor/6000.6.4f1/shader-variants/lz4/android",

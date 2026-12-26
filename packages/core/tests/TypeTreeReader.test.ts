@@ -248,7 +248,7 @@ interface Data extends TypeTreeObject {
 test("passes a NaN's bits through: on V8 0xFFC00000 (lz4) and 0x7FC00000 (rest) survive", () => {
   const raw = new DataView(Uint8Array.from([0xff, 0xc0, 0, 0]).buffer).getFloat32(0);
   assert.equal(floatBits(raw, 4), "ffc00000", "this engine canonicalizes NaN; run on V8");
-  for (const editor of ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1"]) {
+  for (const editor of ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.25f1"]) {
     for (const [variant, bits] of [
       ["lz4", "ffc00000"],
       ["lzma", "7fc00000"],
@@ -292,7 +292,7 @@ test("TypelessData and byte vectors are views into the input, not copies (R7)", 
 });
 
 test("an empty TypelessData is an empty Uint8Array (Texture2D image data)", () => {
-  for (const editor of ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1"]) {
+  for (const editor of ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.25f1"]) {
     const { reader } = objectOf(`editor/${editor}/lz4/texture`, ClassID.Texture2D);
     const texture = reader.readTypeTree();
     const image = texture["image data"];
@@ -463,7 +463,7 @@ test("v1 registry: 13 entries come back named as in Unity's YAML (0000000A, not 
 // --- [SerializeReference] registry nested in a ref type -----------------------------
 
 test("a ref type's own registry node is in its type tree, in every editor", () => {
-  for (const editor of ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1"]) {
+  for (const editor of ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.25f1"]) {
     const { sf } = objectOf(`editor/${editor}/registry/refs`, ClassID.MonoBehaviour);
     const refType = sf.refTypes.find((r) => r.className === "RefHolder");
     const nested = refType?.nodes?.filter((n) => n.type === "ManagedReferencesRegistry");
@@ -472,7 +472,7 @@ test("a ref type's own registry node is in its type tree, in every editor", () =
 });
 
 test("a ref type's own registry is left out and reads no bytes, as in UnityPy (v1 and v2)", () => {
-  for (const editor of ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1"]) {
+  for (const editor of ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.25f1"]) {
     const { reader } = objectOf(`editor/${editor}/registry/refs`, ClassID.MonoBehaviour);
     const references = reader.readTypeTree().references as TypeTreeObject;
     assert.equal(reader.position, reader.byteSize, editor);

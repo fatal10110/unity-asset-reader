@@ -3,7 +3,7 @@
  * sprites, where the sprite golden carries an oracle note: the tight-mesh
  * images, and Rotate90. Cross-check values under plan §6, not goldens; how
  * they were made: `fixtures/README.md`, Oracle notes, "AssetStudio sprite
- * cross-check hashes". Both editors give the same images, so they are keyed by
+ * cross-check hashes". The editors give the same images, so they are keyed by
  * sprite name. Rows as stored, bottom row first, like the goldens. Shared by
  * `sprite.test.ts` and `sprite-6000-6.test.ts` (#229), which checks the same
  * sprites packed into a 6000.6 atlas against them.

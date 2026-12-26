@@ -42,7 +42,7 @@ const ETC2COMP_PAYLOAD: Record<number, string> = {
 };
 
 /** UnityPy 1.25.3 goldens (goldens.json); 6000.6 is in modern-goldens.json (UnityPy 1.25.4). */
-const FIXTURES = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1"].map(
+const FIXTURES = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1"].map(
   (v) => `editor/${v}/signed-eac/android`,
 );
 const MODERN = "editor/6000.6.4f1/signed-eac/android";
@@ -122,7 +122,7 @@ wasmTest("decodeTexture2D = UnityPy's RGBA (rows in Unity's stored order)", asyn
 wasmTest("decodeTexture2D = AssetStudio's ExportTexture2D PNG pixels (top row first)", async () => {
   // c37af7d cannot read the 6000.6 bundle (SerializedFile format 23).
   const exported = ALL.filter((t) => t.fixture !== MODERN);
-  assert.equal(exported.length, 6);
+  assert.equal(exported.length, 8);
   for (const t of exported) {
     const where = `${t.fixture} ${t.golden.name}`;
     const png = exportGoldens.fixtures[t.fixture]?.[t.file]?.[t.pathId]?.png;

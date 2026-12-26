@@ -34,7 +34,7 @@ const READERS = new Map<number, [string, Reader]>([
   [ClassID.SkinnedMeshRenderer, ["SkinnedMeshRenderer", readSkinnedMeshRenderer]],
 ]);
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"];
 /** Every scene bundle: typed and not, per editor (6000.6.4f1's in modern-goldens.json). */
 const SCENE = EDITORS.flatMap((editor) =>
   ["lz4", "lz4-notypetree"].map((kind) => `editor/${editor}/scene/${kind}/scene`),
@@ -83,9 +83,11 @@ test("the scene, animator, legacy-animation, ui-animation, humanoid and clip-sam
       ["lz4", "lz4-notypetree"].map((kind) => `editor/${e}/${set}/${kind}/${set}`),
     ),
   );
+  // The humanoid oracle has no 2022.3 bundles (fixtures/BUILDING.md section 36).
+  const HUMANOID = EDITORS.filter((e) => e !== "2022.3.62f3");
   const humanoid = [
-    ...EDITORS.filter((e) => e !== "6000.6.4f1").map((e) => `editor/${e}/humanoid/lz4/humanoid`),
-    ...EDITORS.map((e) => `editor/${e}/humanoid2/lz4/humanoid2`),
+    ...HUMANOID.filter((e) => e !== "6000.6.4f1").map((e) => `editor/${e}/humanoid/lz4/humanoid`),
+    ...HUMANOID.map((e) => `editor/${e}/humanoid2/lz4/humanoid2`),
   ];
   const clipSamples = ["lz4", "lz4-notypetree"].map(
     (kind) => `editor/6000.3.26f1/clip-samples/${kind}/clip-samples`,
@@ -184,7 +186,7 @@ test("the scene fixtures hold what the editor script made", () => {
   }
 });
 
-test("the 6000.3 and 6000.6 renderers have every later field; 2019.4's none of them", () => {
+test("the 6000.3 and 6000.6 renderers have every later field; 2022.3's one, older ones none", () => {
   const later = [
     "m_StaticShadowCaster",
     "m_RayTracingAccelStructBuildFlagsOverride",
@@ -204,7 +206,8 @@ test("the 6000.3 and 6000.6 renderers have every later field; 2019.4's none of t
     ];
     for (const r of renderers) {
       const has = later.filter((key) => key in r);
-      assert.deepEqual(has, editor.startsWith("6000.") ? later : [], editor);
+      const want = editor.startsWith("6000.") ? later : [];
+      assert.deepEqual(has, editor === "2022.3.62f3" ? ["m_StaticShadowCaster"] : want, editor);
       assert.equal("m_RayTracingMode" in r, true, editor);
       assert.equal("m_RayTraceProcedural" in r, editor !== "2019.4.41f2", editor);
     }

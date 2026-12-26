@@ -85,14 +85,14 @@ function checkAgainstGoldens(name: string, want: Expected): number {
 }
 
 // Acceptance (#289): every clip of the audiohdr bundles of 2019.4.41f2,
-// 2020.3.30f1 and 6000.3.26f1 (lz4) converts to AssetStudio's WAV byte for byte.
+// 2020.3.30f1, 2022.3.62f3 and 6000.3.26f1 (lz4) converts to AssetStudio's WAV byte for byte.
 
 test("a 37800 Hz clip's FREQUENCY chunk gives its rate, and it converts byte for byte", () => {
   // 37800 Hz is not in FMOD's frequency-id table: Unity writes id 0 and a
   // FREQUENCY chunk holding the rate.
   const want = { codec: Fsb5Codec.PCM16, frequency: 37800, channels: 1, frames: 4000 };
   const raw = { frequencyId: 0, channelBits: 0, chunks: true };
-  assert.equal(checkAgainstGoldens("mono37800-pcm", { ...want, ...raw }), 3);
+  assert.equal(checkAgainstGoldens("mono37800-pcm", { ...want, ...raw }), 4);
 });
 
 test("a 4-channel clip's CHANNELS chunk gives its channel count, PCM16 and IMAADPCM", () => {
@@ -100,16 +100,16 @@ test("a 4-channel clip's CHANNELS chunk gives its channel count, PCM16 and IMAAD
   // CHANNELS chunk.
   const raw = { frequency: 22050, channels: 4, frequencyId: 5, channelBits: 0, chunks: true };
   const pcm = { codec: Fsb5Codec.PCM16, frames: 4000 };
-  assert.equal(checkAgainstGoldens("quad-pcm", { ...raw, ...pcm }), 3);
+  assert.equal(checkAgainstGoldens("quad-pcm", { ...raw, ...pcm }), 4);
   // IMA ADPCM pads to whole 64-sample frames: 4032.
   const adpcm = { codec: Fsb5Codec.IMAADPCM, frames: 4032 };
-  assert.equal(checkAgainstGoldens("quad-adpcm", { ...raw, ...adpcm }), 3);
+  assert.equal(checkAgainstGoldens("quad-adpcm", { ...raw, ...adpcm }), 4);
 });
 
 test("a 5.1 clip's channel bits give 6 channels, PCM16 and IMAADPCM", () => {
   const raw = { frequency: 22050, channels: 6, frequencyId: 5, channelBits: 2, chunks: false };
   const pcm = { codec: Fsb5Codec.PCM16, frames: 4000 };
-  assert.equal(checkAgainstGoldens("surround-pcm", { ...raw, ...pcm }), 3);
+  assert.equal(checkAgainstGoldens("surround-pcm", { ...raw, ...pcm }), 4);
   const adpcm = { codec: Fsb5Codec.IMAADPCM, frames: 4032 };
-  assert.equal(checkAgainstGoldens("surround-adpcm", { ...raw, ...adpcm }), 3);
+  assert.equal(checkAgainstGoldens("surround-adpcm", { ...raw, ...adpcm }), 4);
 });

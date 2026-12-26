@@ -179,8 +179,8 @@ test("only the objects AssetStudio cannot export lack a golden, each for its kno
     const { exportError, input } = o.entry!;
     const where = `${at(o)}: ${exportError}`;
     if (o.cls === "Shader") {
-      // Not run for Direct3D programs (host-dependent text). A 6000.x Shader
-      // gets the composite oracle (#259), c37af7d's converter, which has no case
+      // Not run for Direct3D programs (host-dependent text). A 2022.3 or 6000.x
+      // Shader gets the composite oracle (#259), c37af7d's converter, which has no case
       // for UAR/ShaderFixture's Int property.
       assert.match(
         exportError!,
@@ -189,7 +189,7 @@ test("only the objects AssetStudio cannot export lack a golden, each for its kno
           : /^ShaderConverter\.ConvertSerializedShader throws ArgumentOutOfRangeException: /,
         where,
       );
-      assert.ok(o.fixture.includes("/6000.") || o.fixture.endsWith("/windows"), where);
+      assert.ok(/\/(2022\.3|6000)\./.test(o.fixture) || o.fixture.endsWith("/windows"), where);
     } else if (o.cls === "AnimationClip") {
       // c37af7d reads 6000.6's (format 23) clips without type trees, but without
       // GenericBinding's metaData (6000.5), so their bindings come out misread and
@@ -229,41 +229,41 @@ test("only the objects AssetStudio cannot export lack a golden, each for its kno
     all.filter((o) => o.cls === cls && !o.entry!.exportError).length;
   assert.equal(
     exported("Mesh"),
-    45,
+    59,
     "main's triangle; detail, compressed, skinned and skinned-compressed of the mesh bundles; " +
       "the scene bundles' skinned mesh (#305) and the legacy-animation bundles' quad (#314), " +
       "but 6000.6.4f1's typed ones; the clip-samples bundles' quad (#379)",
   );
   assert.equal(
     exported("AudioClip"),
-    51,
+    68,
     "both clips of every audio and adpcm bundle, the five of every audiohdr bundle",
   );
-  assert.equal(exported("TextAsset"), 32);
+  assert.equal(exported("TextAsset"), 38);
   // Both shaders of the 2019.4 and 2020.3 Android and iOS bundles; the composite's
-  // UAR/ShaderFixtureSecond of the 6000.3 Android and iOS and 6000.6 Android ones (#259),
-  // and both shaders of the shader-variants bundles of the same three (#283).
-  assert.equal(exported("Shader"), 23);
-  // And the animation bundles' two textures (#302) of 2019.4, 2020.3 and 6000.3.26f1, typed
+  // UAR/ShaderFixtureSecond of the 2022.3 (#334) and 6000.3 Android and iOS and 6000.6
+  // Android ones (#259), and both shaders of the shader-variants bundles of the same (#283).
+  assert.equal(exported("Shader"), 31);
+  // And the animation bundles' two textures (#302) of 2019.4, 2020.3, 2022.3 and 6000.3.26f1, typed
   // and not, and of 6000.6.4f1 without type trees: c37af7d fails on format 23's type trees,
   // and reads a format-23 file without them. And the nine of each mips bundle pair (#331) of
   // 2019.4, 2020.3 and 6000.3.26f1.
-  assert.equal(exported("Texture2D"), 146);
+  assert.equal(exported("Texture2D"), 182);
   assert.equal(
     exported("Sprite"),
-    124,
-    "every 2019.4.41f2 and 6000.3.25f1 fixture Sprite, and the animation bundles' two (#302) of " +
-      "2019.4, 2020.3 and 6000.3.26f1",
+    150,
+    "every 2019.4.41f2, 2022.3.62f3 and 6000.3.25f1 fixture Sprite, and the animation bundles' two (#302) of " +
+      "2019.4, 2020.3, 2022.3 and 6000.3.26f1",
   );
-  assert.equal(exported("Font"), 9, "the font bundles of 2019.4, 2020.3 and 6000.3");
-  assert.equal(exported("VideoClip"), 9, "the video bundles of 2019.4, 2020.3 and 6000.3");
+  assert.equal(exported("Font"), 12, "the font bundles of 2019.4, 2020.3, 2022.3 and 6000.3");
+  assert.equal(exported("VideoClip"), 12, "the video bundles of 2019.4, 2020.3, 2022.3 and 6000.3");
   assert.equal(
     exported("AnimationClip"),
-    141,
+    181,
     "the 17 clips of the animation, animator and scene bundles, the 2 of the legacy-animation " +
-      "bundles (#314) and the 1 of the ui-animation bundles (#315) of 2019.4, 2020.3 and 6000.3, typed and not (#304), and 6000.6.4f1's legacy and dense clips without type trees, " +
+      "bundles (#314) and the 1 of the ui-animation bundles (#315) of 2019.4, 2020.3, 2022.3 and 6000.3, typed and not (#304), and 6000.6.4f1's legacy and dense clips without type trees, " +
       "whose bindings c37af7d misreads harmlessly (none, or one Transform binding); the " +
-      "humanoid bundles' pose clip of the same three editors (#318), and the humanoid2 bundles' " +
+      "humanoid bundles' pose clip of 2019.4, 2020.3 and 6000.3 (#318), and the humanoid2 bundles' " +
       "pose2 and upperchest clips of those editors (#325), and the 5 of the clip-samples " +
       "bundles of 6000.3, typed and not (#379)",
   );
@@ -292,7 +292,7 @@ test("hello.txt exports back to the file it was imported from", () => {
   // fixtures/BUILDING.md section 1: ExportTextAsset writes m_Script as is, an
   // oracle check that needs no AssetStudio.
   const hello = all.filter((o) => o.cls === "TextAsset" && o.entry!.input.name === "hello");
-  assert.equal(hello.length, 16);
+  assert.equal(hello.length, 22);
   for (const o of hello) {
     assert.deepEqual(
       o.entry!.bytes,
@@ -306,7 +306,7 @@ test("the PCM clip exports back to the WAV it was imported from", () => {
   // tone.wav, fixtures/BUILDING.md section 11: AssetStudio's FMOD decode of a
   // PCM clip is that file to the byte, an oracle check that needs no AssetStudio.
   const pcm = all.filter((o) => o.cls === "AudioClip" && o.entry!.input.name === "tone-pcm");
-  assert.equal(pcm.length, 9);
+  assert.equal(pcm.length, 12);
   for (const o of pcm) {
     assert.deepEqual(
       o.entry!.wav,
@@ -334,7 +334,7 @@ test("the font and the video clip export back to the files they were imported fr
   } as const;
   for (const cls of ["Font", "VideoClip"] as const) {
     const objs = all.filter((o) => o.cls === cls);
-    assert.equal(objs.length, 9, cls);
+    assert.equal(objs.length, 12, cls);
     for (const o of objs) {
       assert.deepEqual(o.entry![OUTPUT[cls]], sources[cls], at(o));
     }
@@ -376,7 +376,7 @@ test("an AnimationClip golden has a verdict exactly where AssetStudio missed its
   // A clip nothing plays keeps path_<hash> and CRC-32 attributes with the
   // renderer too, so it gets no verdict though the renderer was not read (#314).
   const unlisted = clips.filter((o) => o.entry!.input.name === "unlisted");
-  assert.equal(unlisted.length, 6);
+  assert.equal(unlisted.length, 8);
   for (const o of unlisted) {
     assert.equal(o.entry!.verdict, undefined, at(o));
     const float = o.entry!.anim!.curves.float;

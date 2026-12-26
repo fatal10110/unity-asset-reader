@@ -348,7 +348,7 @@ own data (`m_Avatar.m_Human`) and Unity's public documentation:
 ## How it is tested
 
 - `clipCurves()` is tested against the curves of AssetStudio's own `.anim` export, from clips
-  built by Unity 2019.4, 2020.3 and 6000.3.
+  built by Unity 2019.4, 2020.3, 2022.3 and 6000.3.
 - Humanoid clips are checked against the bone poses the Unity editor makes from the same muscles.
   The three rigs differ in bind pose, joint limits, twist shares, and in having an UpperChest and
   fingers (see
@@ -368,7 +368,7 @@ or any browser `unity-asset-reader` runs in.
   `clipCurves()` is hand-ported from its `AnimationClipConverter.cs`, `AnimationClipExtensions.cs`,
   `CustomCurveResolver.cs` and `MuscleHelper.cs` (`AssetStudio.Utility/YAML/`), `StreamedClip.ReadData`
   and its CRC-32, and it is tested against the curves of AssetStudio's own `.anim` export, from
-  clips built by Unity 2019.4, 2020.3 and 6000.3.
+  clips built by Unity 2019.4, 2020.3, 2022.3 and 6000.3.
 - [UnityPy](https://github.com/K0lb3/UnityPy) (MIT, © K0lb3): names the fixture objects the tests
   convert.
 

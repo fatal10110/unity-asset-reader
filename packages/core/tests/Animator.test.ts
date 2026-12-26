@@ -37,7 +37,7 @@ const READERS = new Map<number, [string, Reader]>([
   [ClassID.Avatar, ["Avatar", readAvatar]],
 ]);
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"];
 /** Every animator bundle: typed and not, per editor (6000.6.4f1's in modern-goldens.json). */
 const FIXTURES = EDITORS.flatMap((editor) =>
   ["lz4", "lz4-notypetree"].map((kind) => `editor/${editor}/animator/${kind}/animator`),
@@ -206,7 +206,7 @@ test("the fixtures hold a humanoid and a generic Avatar, and the controller's pa
   }
 });
 
-test("the 2020.3.30f1 Animator predates the 2020.3.43 fields; 6000.x has the 2023.1 ones", () => {
+test("the 2020.3.30f1 Animator predates the 2020.3.43 fields; 2022.3 has them, 6000.x the 2023.1 ones too", () => {
   const animatorOf = (editor: string) =>
     loadName(`editor/${editor}/animator/lz4/animator`)
       .objects.filter((o) => o.type === ClassID.Animator)
@@ -215,6 +215,11 @@ test("the 2020.3.30f1 Animator predates the 2020.3.43 fields; 6000.x has the 202
     assert.equal("m_StabilizeFeet" in animator, false);
     assert.equal("m_KeepAnimatorStateOnDisable" in animator, false);
     assert.equal(typeof animator.m_KeepAnimatorControllerStateOnDisable, "boolean");
+  }
+  for (const animator of animatorOf("2022.3.62f3")) {
+    assert.ok("m_StabilizeFeet" in animator && "m_KeepAnimatorStateOnDisable" in animator);
+    assert.equal(typeof animator.m_WriteDefaultValuesOnDisable, "boolean");
+    assert.equal("m_AnimatePhysics" in animator, false);
   }
   for (const editor of ["6000.3.26f1", "6000.6.4f1"]) {
     for (const animator of animatorOf(editor)) {

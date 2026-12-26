@@ -87,8 +87,8 @@ const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 const at = (s: (typeof SHADERS)[number]): string => `${s.fixture} Shader ${s.pathId}`;
 const WITH_TEXT = SHADERS.filter((s) => s.entry.shader);
 
-test("the export goldens list the 42 fixture Shaders, 23 with text, 11 of them the composite's", () => {
-  assert.equal(SHADERS.length, 42);
+test("the export goldens list the 58 fixture Shaders, 31 with text, 19 of them the composite's", () => {
+  assert.equal(SHADERS.length, 58);
   assert.deepEqual(WITH_TEXT.map((s) => s.fixture).sort(), [
     ...Array(2).fill("editor/2019.4.41f2/shader/lz4-notypetree/android"),
     ...Array(2).fill("editor/2019.4.41f2/shader/lz4/android"),
@@ -96,6 +96,12 @@ test("the export goldens list the 42 fixture Shaders, 23 with text, 11 of them t
     ...Array(2).fill("editor/2020.3.30f1/shader/lz4-notypetree/ios"),
     ...Array(2).fill("editor/2020.3.30f1/shader/lz4/android"),
     ...Array(2).fill("editor/2020.3.30f1/shader/lz4/ios"),
+    ...Array(2).fill("editor/2022.3.62f3/shader-variants/lz4/android"),
+    ...Array(2).fill("editor/2022.3.62f3/shader-variants/lz4/ios"),
+    "editor/2022.3.62f3/shader/lz4-notypetree/android",
+    "editor/2022.3.62f3/shader/lz4-notypetree/ios",
+    "editor/2022.3.62f3/shader/lz4/android",
+    "editor/2022.3.62f3/shader/lz4/ios",
     ...Array(2).fill("editor/6000.3.26f1/shader-variants/lz4/android"),
     ...Array(2).fill("editor/6000.3.26f1/shader-variants/lz4/ios"),
     "editor/6000.3.26f1/shader/lz4-notypetree/android",
@@ -107,7 +113,11 @@ test("the export goldens list the 42 fixture Shaders, 23 with text, 11 of them t
   ]);
   assert.deepEqual(
     WITH_TEXT.filter((s) => s.entry.oracle).map((s) => s.fixture.split("/")[1]),
-    [...Array(8).fill("6000.3.26f1"), ...Array(3).fill("6000.6.4f1")],
+    [
+      ...Array(8).fill("2022.3.62f3"),
+      ...Array(8).fill("6000.3.26f1"),
+      ...Array(3).fill("6000.6.4f1"),
+    ],
   );
 });
 
@@ -156,7 +166,7 @@ test("2019.4's and 2020.3's Vulkan programs are both disassembled", () => {
 
 for (const s of SHADERS.filter((x) => !x.entry.shader)) {
   const windows = s.fixture.endsWith("/windows");
-  const modern = !windows && /\/6000\.[36]\./.test(s.fixture);
+  const modern = !windows && /\/(2022\.3|6000\.[36])\./.test(s.fixture);
   test(`${at(s)}: no golden (${modern ? "Int property" : "Direct3D"}), and shaderToText refuses it`, () => {
     assert.ok(windows || modern, s.fixture);
     const shader = readShader(s.fixture, s.file, s.pathId);
@@ -179,10 +189,10 @@ for (const s of SHADERS.filter((x) => !x.entry.shader)) {
         (modern
           ? error.kind === "shader property type" && error.found === "Int"
           : (error.kind === "shader program type" && error.found === "DX11VertexSM40") ||
-            // UAR/ShaderFixture of 6000.x: its Int property fails before its programs.
+            // UAR/ShaderFixture of 2022.3 and 6000.x: its Int property fails before its programs.
             (error.kind === "shader property type" &&
               error.found === "Int" &&
-              /\/6000\./.test(s.fixture))),
+              /\/(2022|6000)\./.test(s.fixture))),
     );
   });
 }

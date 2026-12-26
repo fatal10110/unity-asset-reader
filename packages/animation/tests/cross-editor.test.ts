@@ -1,5 +1,5 @@
 // Each fixture clip converts to the same curves under every editor that built it
-// (#304): 2019.4, 2020.3, 6000.3 and 6000.6, typed and not. AssetStudio c37af7d
+// (#304): 2019.4, 2020.3, 2022.3, 6000.3 and 6000.6, typed and not. AssetStudio c37af7d
 // cannot read 6000.6 (format 23), so this is its only check against the oracle's
 // algorithm (fixtures/BUILDING.md sections 22 to 26 build the same clips each time).
 import assert from "node:assert/strict";
@@ -8,17 +8,17 @@ import type { Env, ObjectReader, PPtr } from "unity-asset-reader";
 import { clipCurves } from "../src/index.js";
 import { fixtureEnv } from "./helpers.js";
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"];
 const SETS = ["animation", "animator", "scene", "legacy-animation", "ui-animation"];
 
 /**
  * The differences the editors' own data has, by clip, editor prefix and leaf:
- * 6000.x fits the `mixed` clip's position curve with coefficients a few ulps
+ * 2022.3 and 6000.x fit the `mixed` clip's position curve with coefficients a few ulps
  * from 2019.4's and 2020.3's (-15.625 for -15.624999), so one in slope differs
  * by a float32 rounding step. The values and times agree.
  */
 const DOCUMENTED: Record<string, { editors: RegExp; leaves: string[] }> = {
-  "animation/mixed": { editors: /^6000\./, leaves: ["position.0.keyframes.1.inSlope.x"] },
+  "animation/mixed": { editors: /^(2022|6000)\./, leaves: ["position.0.keyframes.1.inSlope.x"] },
 };
 
 /** A pointer as the name of the object it reaches, which the editors agree on. */
@@ -37,7 +37,7 @@ function leaves(value: unknown, path = "", out = new Map<string, unknown>()): Ma
   return out;
 }
 
-test("every fixture clip has the same curves under 2019.4, 2020.3, 6000.3 and 6000.6", () => {
+test("every fixture clip has the same curves under 2019.4, 2020.3, 2022.3, 6000.3 and 6000.6", () => {
   let compared = 0;
   for (const set of SETS) {
     const byEditor = new Map<string, Map<string, Map<string, unknown>>>();

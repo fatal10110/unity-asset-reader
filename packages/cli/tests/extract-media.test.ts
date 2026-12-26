@@ -50,7 +50,7 @@ test("extract writes the font and video files AssetStudio exports", () => {
     }
   }
   // Every one of them; font-video-export-goldens.test.ts of core has the same number.
-  assert.equal(count, 18);
+  assert.equal(count, 24);
 });
 
 test("without --type, fonts and videos are still not written", () => {
