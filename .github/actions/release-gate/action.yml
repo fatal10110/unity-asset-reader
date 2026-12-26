@@ -3,7 +3,7 @@ description: >-
   Picks the packages a Release run publishes (scripts/check-release.mjs) and, when there are any,
   runs the full gate. Shared by the dry-run and publish jobs of release.yml (#192), so a pull
   request's dry run plans and gates exactly as the push to main that publishes it. Needs a
-  checkout with the submodule and the base commit (fetch-depth 0).
+  checkout with the submodules and the base commit (fetch-depth 0).
 
 outputs:
   packages:
@@ -44,9 +44,9 @@ runs:
         fi
 
     # The gate: the same checks as CI's reader and decoder jobs (the root `verify`, plus the
-    # WASM built from the pinned emsdk (#57), since the decoder tarball ships it), one step per
-    # package so a failure names its package. Packages in PACKAGE_DIRS order: each test step
-    # builds its package first (`pretest`), after what it depends on.
+    # WASM built from the pinned emsdk (#57), since the decoder and encode tarballs ship theirs),
+    # one step per package so a failure names its package. Packages in PACKAGE_DIRS order: each
+    # test step builds its package first (`pretest`), after what it depends on.
     # scripts/tests/release.test.mjs keeps one test step per package.
     - name: Install
       if: steps.plan.outputs.packages != ''
@@ -56,7 +56,7 @@ runs:
       if: steps.plan.outputs.packages != ''
       shell: bash
       run: npm run check:lint
-    - name: "decoder: build WASM"
+    - name: "decoder and encode: build WASM"
       if: steps.plan.outputs.packages != ''
       shell: bash
       run: npm run build:wasm
@@ -104,6 +104,10 @@ runs:
       if: steps.plan.outputs.packages != ''
       shell: bash
       run: npm test -w unity-asset-reader-write
+    - name: "encode: build and test"
+      if: steps.plan.outputs.packages != ''
+      shell: bash
+      run: npm test -w unity-asset-reader-encode
     - name: "cli: build and test"
       if: steps.plan.outputs.packages != ''
       shell: bash
