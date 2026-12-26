@@ -444,6 +444,10 @@ about a thousand times the file's size. So with files you do not trust, also:
   a time;
 - run the reader [in a Worker](#run-it-in-a-worker), which you can terminate.
 
+**The limit does not make paths safe.** The `path` of an entry in `env.files` is the name the file
+records, unchecked. A crafted one, such as `../../evil`, can lead outside your folder, so replace
+the unsafe parts [before you write to it](#write-the-unpacked-files-to-disk).
+
 **Built-in checks.** Some crafted files are refused whatever the limit is. Unity does not write
 overlapping files or objects, and no object in our Unity-built test bundles comes near the value
 limits. These throw a `CorruptError`:
@@ -633,7 +637,9 @@ for (const obj of env.objects) {
 ```
 
 **`env.files`** lists every file after unpacking, which is all you need to just unpack a bundle.
-Nested containers are opened too, such as a bundle inside a `UnityWebData` file.
+Nested containers are opened too, such as a bundle inside a `UnityWebData` file. Each `path` is the
+name the file records, unchecked:
+[make it safe](#write-the-unpacked-files-to-disk) before you use it on disk.
 
 **`env.objects`** lists every object of every SerializedFile in `env.files`.
 
@@ -665,6 +671,34 @@ keeps its whole buffer alive. To keep a small piece and let the rest be garbage-
 with `new Uint8Array(data)`. (`data.slice()` does not copy when your input was a Node `Buffer`.) The
 one exception is input in shared memory (a `Uint8Array` over a `SharedArrayBuffer`): it is copied
 once when it comes in, because browsers do not decode text or inflate gzip there.
+
+### Write the unpacked files to disk
+
+The `path` of an entry in `env.files` comes from the file, and `load()` does not change it, because
+references between files are matched by it. In a crafted file it can hold `../`, start with `/`, or
+name a Windows drive (`C:\...`). Replace those parts, and then `join()` it to your folder. In Node.js:
+
+```js
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
+/** A path from a bundle as a relative path that cannot leave the folder it is joined to. */
+function safePath(path) {
+  return path
+    .replaceAll("..", "_") // no way up
+    .replace(/[\\:*?"<>|\x00-\x1f]/g, "_") // no drive letter or "\", nothing Windows refuses
+    // A name Windows reserves for a device, such as CON or NUL.txt
+    .replace(/(?<![^/])(con|prn|aux|nul|(com|lpt)[\d¹²³]|con(in|out)\$)(?= *([./]|$))/gi, "_$1");
+}
+
+for (const { path, data } of env.files) {
+  const file = join("out", safePath(path)); // join(), not resolve(): "/etc/x" gives out/etc/x
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, data);
+}
+```
+
+Two files can have the same path; the later one then overwrites the earlier one here.
 
 ## Supported
 
@@ -897,7 +931,7 @@ bundled type declarations, so your editor shows it on hover. All of it is stable
 | `LoadSource` | One input of `load()`: bytes, a `LoadInput`, or `{ data }` without a name (called `input <index>`) |
 | `LoadInput` | `{ name, data }`: one named file for `load()`; `data` is a `Uint8Array` or `ArrayBuffer`. `unpackedBytes` (optional): what you already unpacked to get it, counted against `maxDecompressedBytes` |
 | `LoadOptions` | `unityVersion`: fallback editor version for files that record none or have a stripped version; `typeTrees`: type trees for the MonoBehaviours of files built without them, by script ([details](#scripts-in-files-built-without-type-trees)); `maxDecompressedBytes`: the most one input may unpack to ([details](#limit-what-a-file-may-unpack-to)); `onError`: what to do with a file or an `AssetBundle` object that cannot be read ([details](#skip-what-cannot-be-read)) |
-| `LoadedFile` | `{ path, data }`: one unpacked file |
+| `LoadedFile` | `{ path, data }`: one unpacked file. `path` comes from the file: [make it safe](#write-the-unpacked-files-to-disk) before you use it on disk |
 | `ResourceRef` | `{ path, offset, size }`: a byte range of a resource file (a `StreamingInfo`) |
 | `PPtr` | `{ m_FileID, m_PathID }`: a pointer as a type tree holds it |
 | `PPtrResolution` | What `env.resolve` returns: `found` with the object, or why not |

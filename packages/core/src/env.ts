@@ -195,6 +195,10 @@ export interface LoadedFile {
   /**
    * Node path inside its container (`"CAB-1234"`, `"CAB-1234.resS"`), or the
    * input's own `name` when it was not packed in anything.
+   *
+   * The name a container records is returned as it is, unchecked: in a crafted
+   * file it can hold `../`, a drive letter or be absolute. Check or replace it
+   * before you use it as a path on disk; the README has an example.
    */
   path: string;
   /**
@@ -240,6 +244,9 @@ export interface Env {
    * Paths are not unique - two bundles can hold a node of the same name, and
    * nothing here drops or renames either. {@link readResource} says which one a
    * `.resS` reference means.
+   *
+   * They come from the file, so do not write to them on disk unchecked: a
+   * crafted one can lead outside your folder. See {@link LoadedFile.path}.
    */
   files: LoadedFile[];
   /**

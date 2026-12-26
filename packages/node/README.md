@@ -85,7 +85,10 @@ merges the parts in memory into one input named `<name>`. Nothing is written to 
 
 Each file is passed to `load()` under its path relative to the folder you gave (for a file: its
 own folder), with `/` as the separator on every platform, for example `bundles/main`. That is the
-`path` a loose file gets in `env.files`.
+`path` a loose file gets in `env.files`. A file inside a bundle keeps the name the bundle records,
+which can hold `../` in a crafted one:
+[make it safe](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/core/README.md#write-the-unpacked-files-to-disk)
+before you write to it.
 
 ### Two builds in one folder
 

@@ -49,6 +49,9 @@ versioning policy below explains when they ship in a minor version.
   `readTypeTree()` and `obj.readTypeTree()` throw a `CorruptError` for an object that would bring
   the values the objects of its file hold, read by their type trees, to more than 8 per byte of the
   file. Objects that share no bytes cannot reach that; Unity does not write objects that do.
+- **Documentation: the paths in `env.files` come from the file** (#529). A crafted one can hold
+  `../` and lead outside the folder you write to. The JSDoc and the README now say so, with an
+  example that writes the files safely.
 
 ### 2.1.0 - 2026-12-24
 
