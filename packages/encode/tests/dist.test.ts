@@ -51,6 +51,7 @@ test("the published tarball holds dist, wasm, the licenses, NOTICE and README on
   );
   assert.deepStrictEqual(files.filter((path) => !path.startsWith("dist/")).sort(), [
     "LICENSE",
+    "LICENSE-BC7ENC",
     "LICENSE-ETCPAK",
     "NOTICE",
     "README.md",
@@ -69,4 +70,13 @@ test("LICENSE-ETCPAK is the submodule's license", { skip: !existsSync(upstream) 
     readFileSync(join(packageRoot, "LICENSE-ETCPAK"), "utf8"),
     readFileSync(upstream, "utf8"),
   );
+});
+
+const bc7enc = join(packageRoot, "etcpak/bc7enc.cpp");
+test("LICENSE-BC7ENC is the license at the end of bc7enc.cpp", {
+  skip: !existsSync(bc7enc),
+}, () => {
+  const license = readFileSync(join(packageRoot, "LICENSE-BC7ENC"), "utf8");
+  assert.match(license, /^This software is available under 2 licenses/);
+  assert.ok(readFileSync(bc7enc, "utf8").includes(license));
 });
