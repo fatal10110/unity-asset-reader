@@ -279,10 +279,11 @@ export interface SceneToGltfOptions {
  *   stepped; weighted tangents fall back to plain Hermite (the curves carry
  *   no weights). A clip that starts before 0 (`m_StartTime`) is moved to start
  *   there, and what a clip has before its start is left out: glTF has no times
- *   below 0. A legacy clip is not moved, as no Animator plays it. A legacy clip's `m_CompressedRotationCurves` are unpacked as
- *   ModelConverter unpacks them, into `LINEAR` rotation channels: it reads
- *   their times and quaternions, not their packed slopes. A path with a plain
- *   quaternion curve too keeps the plain one. Skipped, as glTF has no channel
+ *   below 0. A legacy clip is not moved, as no Animator plays it; its
+ *   `m_CompressedRotationCurves` are unpacked as ModelConverter unpacks them,
+ *   into `LINEAR` rotation channels: it reads their times and quaternions, not
+ *   their packed slopes. A path with a plain quaternion curve too keeps the
+ *   plain one. Skipped, as glTF has no channel
  *   for them: `m_IsActive` and every other float or object reference curve,
  *   curves whose path names no node, and a clip left without channels. A
  *   binding glTF has no channel for is not named, so an unknown one, which
