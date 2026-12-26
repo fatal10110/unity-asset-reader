@@ -15,6 +15,7 @@ that package's tarball:
   packages/shader/NOTICE     unity-asset-reader-shader
   packages/animation/NOTICE  unity-asset-reader-animation
   packages/write/NOTICE      unity-asset-reader-write
+  packages/encode/NOTICE     unity-asset-reader-encode
   packages/cli/NOTICE        unity-asset-reader-cli
   packages/decoder/LICENSE   texture2ddecoder-wasm
 
@@ -61,7 +62,7 @@ ImageSharp -- https://github.com/SixLabors/ImageSharp
 The code derived from ImageSharp.Drawing and ImageSharp, and only that code,
 is under the Apache License 2.0, which makes unity-asset-reader-texture
 "MIT AND Apache-2.0"; the rest of the repository is under the MIT License,
-except the CSspv port below (BSD 2-Clause).
+except the CSspv port (BSD 2-Clause) and etcpak (BSD 3-Clause) below.
 
 Fmod5Sharp -- https://github.com/SamboyCoding/Fmod5Sharp (MIT)
   Copyright (c) 2021 Sam Byass
@@ -92,3 +93,14 @@ texture2ddecoder -- https://github.com/K0lb3/texture2ddecoder (MIT)
   Ishotihadus/mikunyan (ASTC, ETC, PVRTC), Maratyszcza/FP16 (MIT),
   BinomialLLC/crunch (public domain) and Unity-Technologies/crunch (zlib);
   see packages/decoder/LICENSE and the individual source files.
+
+etcpak -- https://github.com/wolfpld/etcpak
+  (BSD 3-Clause License, full text in packages/encode/LICENSE-ETCPAK)
+  Copyright (c) 2013-2026, Bartosz Taudul
+  The C++ ETC encoders that packages/encode compiles to WASM (git submodule).
+  They make unity-asset-reader-encode "MIT AND BSD-3-Clause".
+
+Emscripten -- https://github.com/emscripten-core/emscripten (MIT)
+  Copyright (c) 2010-2014 Emscripten authors
+  Compiles the WASM modules of packages/decoder and packages/encode, and
+  generates their JavaScript loaders.

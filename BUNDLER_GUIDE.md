@@ -22,6 +22,7 @@ For `texture2ddecoder-wasm` on its own, see its
 | `unity-asset-reader` | Nothing. Plain ES2020 with no WASM, no Node.js built-ins and no DOM. |
 | `unity-asset-reader-mesh`, `-audio`, `-spine`, `-shader`, `-animation`, `-write` | Nothing, like `unity-asset-reader`. |
 | `unity-asset-reader-texture` | Serve the two WASM files as static files, and pass the URL of their folder to `initTexture({ wasmPath })`. An app that reads only uncompressed formats (`RGBA32`, `RGB565`, ...) needs neither. |
+| `unity-asset-reader-encode` | Nothing for the uncompressed formats. For ETC, serve the two files of its `wasm/` folder as static files, and pass the URL of their folder to `initEncoder({ wasmPath })`. |
 | `unity-asset-reader-node` | Node.js only (`node:fs`). Never import it in browser code. |
 | `unity-asset-reader-cli` | Not for bundling: a command line tool, run with `npx unity-asset-reader-cli`. |
 

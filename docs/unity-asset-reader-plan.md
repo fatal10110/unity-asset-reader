@@ -19,9 +19,9 @@ At a glance:
 - Every package versions on its own and is released when its version changes (2026-09-28c).
 - License: MIT, except `unity-asset-reader-texture`, which is `MIT AND Apache-2.0` (see the
   2026-09-27b and 2026-10-06 revisions), `unity-asset-reader-shader`, which is
-  `MIT AND BSD-2-Clause` (see the 2026-10-16g revision), and the planned
-  `unity-asset-reader-encode`, which is `MIT AND BSD-3-Clause AND Apache-2.0` once it has both
-  encoders (2026-12-26a).
+  `MIT AND BSD-2-Clause` (see the 2026-10-16g revision), and `unity-asset-reader-encode`, which is
+  `MIT AND BSD-3-Clause`, and `MIT AND BSD-3-Clause AND Apache-2.0` once it has both encoders
+  (2026-12-26a).
 - Source of truth for behavior: Razviar/assetstudio (MIT). It is also the golden oracle for export
   output, executed outside the repo (§5).
 - Secondary reference and golden oracle for parsing: UnityPy (MIT). It is also the reference for
@@ -123,7 +123,7 @@ packages/
   write/                npm: unity-asset-reader-write    isomorphic, sync; deps: core (peer)   (M6, #340)
     src/         SerializedFile, UnityFS and type tree writers ← UnityPy; index.ts
     tests/
-  encode/               npm: unity-asset-reader-encode   isomorphic; deps: core (peer), own WASM   (M6, #341; planned)
+  encode/               npm: unity-asset-reader-encode   isomorphic; deps: core (peer), own WASM   (M6, #341)
     src/         plain formats in TS, ETC / BC / ASTC through the WASM; index.ts
     tests/ scripts/ etcpak/ astc-encoder/ (submodules) C++ bindings
   cli/                  npm: unity-asset-reader-cli      Node only, bin; deps: core and every feature package (regular, D7)   (#338, #401)
