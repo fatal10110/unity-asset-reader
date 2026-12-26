@@ -7740,8 +7740,8 @@ owner on 2026-11-11, exactly as listed, with no other tolerance change
 (https://github.com/fatal10110/unity-asset-reader/issues/331#issuecomment-6788141425; plan §5,
 revision 2026-11-10a):
 
-1. **ASTC_4x4 within 1.** Against `Cubemap.GetPixels` (every editor), `Texture3D.GetPixels32`
-   (2020.3, 6000.3, 6000.6) and 2019.4's `Texture2DArray.GetPixels32`, an `ASTC_4x4` face or slice
+1. **ASTC_4x4 within 1.** Against `Cubemap.GetPixels` (2019.4, 2020.3, 6000.3, 6000.6),
+   `Texture3D.GetPixels32` (2020.3, 6000.3, 6000.6) and 2019.4's `Texture2DArray.GetPixels32`, an `ASTC_4x4` face or slice
    is off by 1, already at level 0, while 2020.3+ arrays match exactly. Each face or slice is a
    view of the image data through the same block decoder as a `Texture2D`, so the difference is
    the editor's own decode path for those classes. The test allows 1 for exactly these paths.
@@ -7759,9 +7759,10 @@ by 1, at level 0 only. The numbers are the channel values that differ at level 0
 | `cube_48_ASTC_4x4`, of 6144 | 163 | 156 | 177 | 140 |
 | `volume_48_ASTC_4x4`, of 4096 | not built | 98 | 124 | 93 |
 
-No tolerance was added for it. Until the owner rules on it, a `todo` test holds these two textures to
-the bound of 0 and shows the difference. Every other face, slice and level of 2022.3 is within the
-bounds above.
+No tolerance was added for it. Until the owner rules on it, the test records the difference as
+measured, exactly 1 on each of the 6 faces and 4 slices at level 0, and fails on any other value. A
+`todo` test holds the same ten to the bound of 0 and shows the difference. Every other face, slice
+and level of 2022.3 is within the bounds above.
 
 ## 33. The small PVRTC oracle (#441)
 
