@@ -74,7 +74,7 @@ npm ci
 
 3. **Only to build the WebAssembly modules:** install
    [Docker](https://www.docker.com/get-started), and fetch the C++ sources, two git submodules:
-   the texture decoder in `packages/decoder/texture2ddecoder/`, and the ETC encoder in
+   the texture decoder in `packages/decoder/texture2ddecoder/`, and the ETC and BC encoders in
    `packages/encode/etcpak/`:
 
 ```bash
@@ -113,8 +113,8 @@ image (`emscripten/emsdk:4.0.7`) so that every build is the same, and writes
 | `npx tsx --test <file>` | One test file |
 
 Run `npm run build` once before you test a single package or file: the packages import each other's
-builds. The decoder tests, and the ETC tests of the encode package, are skipped, with a message, when
-their WASM is not built.
+builds. The decoder tests, and the ETC and BC tests of the encode package, are skipped, with a message,
+when their WASM is not built.
 
 ### Test Structure
 

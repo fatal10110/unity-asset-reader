@@ -19,6 +19,9 @@ const SUPPORTED = new Set([
   "ETC_RGB4",
   "ETC2_RGB",
   "ETC2_RGBA8",
+  "DXT1",
+  "DXT5",
+  "BC7",
 ]);
 const pixel = { data: new Uint8Array(4), width: 1, height: 1 };
 
@@ -48,5 +51,12 @@ test("a wrong size or data length throws RangeError, before any WASM is needed",
       const image = { data: new Uint8Array(length), width, height };
       await assert.rejects(encodeTexture(image, format), RangeError, `${width} x ${height}`);
     }
+  }
+});
+
+test("a quality that does not exist throws RangeError, before any WASM is needed", async () => {
+  for (const format of [TextureFormat.RGBA32, TextureFormat.BC7]) {
+    const options = { quality: "slow" as "best" };
+    await assert.rejects(encodeTexture(pixel, format, options), /RangeError: quality slow/);
   }
 });

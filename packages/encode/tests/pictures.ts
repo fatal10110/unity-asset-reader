@@ -5,7 +5,7 @@ import { ClassID, load, type Texture2DData } from "unity-asset-reader";
 import { decodeTexture2D, type RgbaImage } from "unity-asset-reader-texture";
 import { loadFixture } from "../../../fixtures/helpers.js";
 
-/** The WASM the ETC tests need, both built with Docker: this package's and the decoder's. */
+/** The WASM the ETC and BC tests need, both built with Docker: this package's and the decoder's. */
 const missing = ["encode/wasm/etcpak.wasm", "decoder/wasm/texture2ddecoder.wasm"].filter(
   (wasm) => !existsSync(fileURLToPath(new URL(`../../${wasm}`, import.meta.url))),
 );
@@ -53,4 +53,29 @@ export function picture(
     for (let x = 0; x < width; x++) data.set(pixel(x, y), (y * width + x) * 4);
   }
   return { data, width, height };
+}
+
+/** Four corners of different colours, and alpha rising from the top row down. */
+export const GRADIENT = picture(64, 64, (x, y) => [x * 4, y * 4, 255 - x * 4, 255 - y * 2]);
+
+/** A 128 x 128 atlas with transparent pixels, stored uncompressed in its bundle. */
+export function spriteAtlas(): Promise<RgbaImage> {
+  return fixturePicture(
+    "editor/6000.3.25f1/sprite/sprites",
+    "sactx-0-128x128-Uncompressed-packed-4ecdcd87",
+  );
+}
+
+/** Peak signal-to-noise ratio of these channels, in dB: higher is closer to the source. */
+export function psnr(source: RgbaImage, decoded: RgbaImage, channels: number[]): number {
+  let sum = 0;
+  for (let i = 0; i < source.data.length; i += 4) {
+    for (const c of channels) sum += (source.data[i + c]! - decoded.data[i + c]!) ** 2;
+  }
+  return 10 * Math.log10((255 ** 2 * (source.data.length / 4) * channels.length) / sum);
+}
+
+/** Whether every pixel's alpha is 255. */
+export function isOpaque({ data }: RgbaImage): boolean {
+  return data.every((v, i) => i % 4 !== 3 || v === 255);
 }
