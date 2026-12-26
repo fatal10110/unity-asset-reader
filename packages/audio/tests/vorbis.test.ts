@@ -7,7 +7,7 @@ import { Fsb5Codec, fsb5ToOgg, fsb5ToWav, readFsb5, type VorbisSetupHeader } fro
 import { concat, single, words } from "./bank.js";
 import { readPages } from "./pages.js";
 
-/** The section 11 audio bundles: three editors, each lz4, lz4-notypetree and stripped. */
+/** The section 11 audio bundles: four editors, each lz4, lz4-notypetree and stripped. */
 const AUDIO_FIXTURES = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.25f1"].flatMap(
   (editor) =>
     ["lz4", "lz4-notypetree", "stripped"].map((variant) => `editor/${editor}/${variant}/audio`),

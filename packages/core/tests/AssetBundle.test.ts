@@ -125,12 +125,12 @@ test("the AssetBundle checks cover formats 21 and 22, typed and not, every edito
   }
   // Every variant's four bundles, per editor, the Material bundle (#40),
   // audio, font and video (#41), the shader bundles (#237): two from
-  // 2019.4, three each from 2020.3 and 6000.3.26f1, the 2019.4 spine
+  // 2019.4, three each from 2020.3, 2022.3 and 6000.3.26f1, the 2019.4 spine
   // skeletons (#238) and split atlas (#254), the mesh bundle of each of the
-  // three editors (#253) and their adpcm bundles (#251), and their skinned
+  // four editors (#253) and their adpcm bundles (#251), and their skinned
   // mesh bundles (#285), and the animator (#303), animation (#302), scene
   // (#305), legacy-animation (#314) and ui-animation (#315) bundles of 2019.4,
-  // 2020.3 and 6000.3.26f1.
+  // 2020.3, 2022.3 and 6000.3.26f1. 19 of them are 2022.3.62f3's (#334).
   assert.equal(NO_TYPE_TREE.length, 77);
 });
 
