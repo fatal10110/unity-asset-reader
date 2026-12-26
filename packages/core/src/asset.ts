@@ -128,6 +128,7 @@ const NAMED_CLASSES: ReadonlySet<number> = new Set([
   ClassID.AudioClip,
   ClassID.Avatar,
   ClassID.Cubemap,
+  ClassID.CubemapArray,
   ClassID.Font,
   ClassID.Material,
   ClassID.Mesh,

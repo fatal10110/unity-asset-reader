@@ -126,7 +126,7 @@ function expected(type: string, low: Record<string, unknown>, reader: ObjectRead
       clips: m_Animations,
     };
   }
-  if (type === "Texture2DArray" || type === "Texture3D") {
+  if (type === "Texture2DArray" || type === "Texture3D" || type === "CubemapArray") {
     // Their m_DataSize is a byte count, `dataSize`; VertexData's is the bytes, `data` (#331).
     const { m_DataSize, ...rest } = low;
     return { ...(renamed(rest) as object), dataSize: m_DataSize };
@@ -165,6 +165,7 @@ test("asset.data is obj.read() under the friendly names, for every class on the 
     "AudioClip",
     "Avatar",
     "Cubemap",
+    "CubemapArray",
     "Font",
     "GameObject",
     "Material",

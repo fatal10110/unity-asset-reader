@@ -80,10 +80,13 @@ export type { GLTextureSettings, StreamingInfo, Texture2D } from "./classes/Text
 export { TextureFormat } from "./classes/TextureFormat.js";
 export { readCubemap } from "./classes/Cubemap.js";
 export type { Cubemap } from "./classes/Cubemap.js";
+export { readCubemapArray } from "./classes/CubemapArray.js";
+export type { CubemapArray } from "./classes/CubemapArray.js";
 export { readTexture2DArray, readTexture3D } from "./classes/Texture2DArray.js";
 export type { Texture2DArray, Texture3D } from "./classes/Texture2DArray.js";
 export { GraphicsFormat, textureFormatOfGraphicsFormat } from "./classes/GraphicsFormat.js";
 export type {
+  CubemapArrayData,
   CubemapData,
   ObjectData,
   ObjectDataMap,
@@ -95,6 +98,7 @@ export {
   toAnimationClipFields,
   toAnimationFields,
   toCubemapFields,
+  toCubemapArrayFields,
   toTexture2DArrayFields,
   toTexture3DFields,
   toAnimatorControllerFields,
@@ -229,6 +233,7 @@ export type {
   Texture2DArrayFields,
   Texture3DFields,
   CubemapFields,
+  CubemapArrayFields,
   TextureFields,
   TextureParameterFields,
   UAVParameterFields,
