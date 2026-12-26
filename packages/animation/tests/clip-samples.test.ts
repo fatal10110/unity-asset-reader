@@ -263,12 +263,16 @@ function slerp(a: number[], b: number[], s: number): number[] {
   return a.map((c, i) => (u * c + v * b[i]!) / Math.sin(angle));
 }
 
+/** The angle between two rotations, in degrees. */
+const degrees = (a: number[], b: number[]) =>
+  (Math.acos(Math.min(Math.abs(a.reduce((sum, c, i) => sum + c * b[i]!, 0)), 1)) * 360) / Math.PI;
+
 /**
- * How far a bone may be from Unity's between two of the export's samples, as a quaternion
- * component: 1.4 degrees. The samples are 0.1 s apart, and glTF turns the bone straight from
- * one to the next while the muscle's curve bends (measured: 1.33 degrees, LeftUpperArm).
+ * How many degrees a bone may be off Unity's between two of the export's samples. They are
+ * 0.1 s apart, and glTF turns the bone straight from one to the next while the muscle's curve
+ * bends (measured: 1.33, LeftUpperArm).
  */
-const BETWEEN_TOLERANCE = Math.sin((1.4 * Math.PI) / 360);
+const BETWEEN_DEGREES = 1.4;
 
 test("muscles: the bones are Unity's at the export's samples, and near them in between", () => {
   // One LINEAR sample per frame (0.1 s), and one per key: 0, 0.25, 0.5 and 1 s.
@@ -291,8 +295,9 @@ test("muscles: the bones are Unity's at the export's samples, and near them in b
           ? sample(exact)
           : slerp(sample(k), sample(k + 1), (time - times[k]!) / (times[k + 1]! - times[k]!));
       const want = converted.rotation!(values[id]!);
-      const tolerance = exact >= 0 ? POSE_TOLERANCE : BETWEEN_TOLERANCE;
-      assert.ok(turn(got, want) <= tolerance, `${id} at ${time}: ${got} vs Unity's ${want}`);
+      const near =
+        exact >= 0 ? turn(got, want) <= POSE_TOLERANCE : degrees(got, want) <= BETWEEN_DEGREES;
+      assert.ok(near, `${id} at ${time}: ${got} vs Unity's ${want}`);
       if (exact >= 0) atSamples++;
       else between++;
     }

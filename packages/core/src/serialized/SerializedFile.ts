@@ -59,6 +59,12 @@ export interface ObjectInfo {
   byteStart: number;
   /** Size of the object's data in bytes. */
   byteSize: number;
+  /**
+   * Where the table entry stores its `byteStart`, an absolute offset in the file:
+   * relative to `dataOffset`, Int64 in format 22+ and UInt32 before. `byteSize`
+   * follows it, always UInt32. Lets a writer change both in place.
+   */
+  byteStartPosition: number;
   /** Format 16+: index into `types`; before, the class id itself. */
   typeId: number;
   /** Unity class id. */
@@ -325,6 +331,7 @@ function readObjectInfo(
     pathId = reader.readInt64();
   }
 
+  const byteStartPosition = reader.position;
   // 2020.1+ (format 22): byteStart widens from UInt32 to Int64.
   const relativeStart =
     format >= V.LargeFilesSupport
@@ -366,7 +373,17 @@ function readObjectInfo(
     stripped = reader.readUInt8();
   }
 
-  return { pathId, byteStart, byteSize, typeId, classId, serializedType, isDestroyed, stripped };
+  return {
+    pathId,
+    byteStart,
+    byteSize,
+    byteStartPosition,
+    typeId,
+    classId,
+    serializedType,
+    isDestroyed,
+    stripped,
+  };
 }
 
 /**

@@ -120,7 +120,7 @@ packages/
   animation/            npm: unity-asset-reader-animation  isomorphic, sync; deps: core (peer)   (M6, #304)
     src/         converter.ts (AnimationClipConverter) streamed.ts tos.ts custom.ts muscle.ts crc.ts index.ts
     tests/
-  write/                npm: unity-asset-reader-write    isomorphic, sync; deps: core (peer)   (M6, #340; planned)
+  write/                npm: unity-asset-reader-write    isomorphic, sync; deps: core (peer)   (M6, #340)
     src/         SerializedFile, UnityFS and type tree writers ← UnityPy; index.ts
     tests/
   encode/               npm: unity-asset-reader-encode   isomorphic; deps: core (peer), own WASM   (M6, #341; planned)
@@ -1245,6 +1245,8 @@ AssetStudio's `.anim` export, which leaves `m_BeginTime` out; its FBX export add
   `m_BeginTime` off.
 - `sceneToGltf()` starts a clip where an `Animator` does, at `m_StartTime` when that is below 0, and
   leaves out what is before: glTF has no times below 0. A legacy clip is not moved.
+- A clip that ends before 0 gets one key per constant curve, at its last frame, in `clipCurves()`
+  too. AssetStudio writes two, at 0 and at the last frame.
 - Not followed: in the one frame before the first dense sample the editor extrapolates the first
   segment backwards, to values the clip does not hold. The export holds the first sample there
   (`fixtures/BUILDING.md` section 35).

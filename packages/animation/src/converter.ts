@@ -131,7 +131,9 @@ function at<T>(list: T[], i: number, what: string): T {
  * as Unity plays it (checked against the editor, #412) and as upstream's FBX path
  * computes it (`ModelConverter.cs:939`). Its `.anim` path, ported here, leaves
  * `m_BeginTime` out (`AnimationClipConverter.cs:155`), so the two differ on a
- * clip whose first key is not at 0. The clip's last frame counts from it too.
+ * clip whose first key is not at 0. The clip's last frame counts from it too,
+ * and a clip that ends before 0 gets one key per constant, at its last frame,
+ * where upstream writes two.
  *
  * @param clip the clip's fields
  * @param tos each path hash's path ({@link findTOS})
