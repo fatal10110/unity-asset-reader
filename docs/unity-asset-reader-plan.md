@@ -502,6 +502,14 @@ class field readers it needs are added to core.
   - One script `scripts/make-goldens.py` emits per fixture: raw file hashes (`env.files`), object
     table, typetree JSON (`read_typetree()`), RGBA hashes.
   - UnityPy also names the inputs of the export oracle.
+- **Golden oracle for parsing files of Unity 6000.7 and later: Unity's own tools** (2026-12-26e), for
+  those files only: UnityPy 1.25.4 cannot read UnityFS format 9 or SerializedFile format 26.
+  - `scripts/make-unity-tool-goldens.py` runs outside the package. It unpacks each 6000.7 fixture with
+    `WebExtract` and prints its SerializedFiles with `binary2text`, both from the editor's
+    `Data/Tools`. It records file hashes, type trees and values in
+    `fixtures/unity-tool-goldens.json` (`fixtures/BUILDING.md` section 39).
+  - Compared exactly, floats by their bits. Two things the tool does not print in full: floats inside
+    `[SerializeReference]` data are compared to its 6 digits, and a char array by its length.
 - **Golden oracle for export output: AssetStudio** at `c37af7d` (Razviar/assetstudio), the behavior
   source of truth itself, for images, models, audio, TextAsset files, shader text, fonts, videos and
   animation curves (2026-10-16b, 2026-10-16f, 2026-11-07a, 2026-11-07b, 2026-11-08c).
@@ -1214,3 +1222,15 @@ mention are in scope.
 - D1, D2, D4, D5, §1, §2, the M6+ table, §5, §6 and §7 updated. So are R3, R4, R5, R12 and R14, and
   the upstream and attribution lines of `CLAUDE.md`. R8 points to §1 and keeps its text. The package
   tables of `CLAUDE.md` and the README change when the packages exist.
+
+**Revision 2026-12-26e** (#558, owner's decision): Unity 6000.7 bundles are read, and Unity's own
+tools are the parsing oracle for them.
+
+- 6000.7.0f1 writes UnityFS format 9 and SerializedFile format 26. No upstream reads either, so both
+  readers are worked out from bundles we built, not ported.
+- `WebExtract` and `binary2text`, which come with the editor, are the oracle for files of 6000.7 and
+  later, and for nothing else. UnityPy stays the oracle of every other version. If a UnityPy release
+  reads format 26, its goldens can be added.
+- The fields new in 6000.7's `Shader` come from the type trees the editor writes.
+- `unity-asset-reader-write` does not write these formats.
+- §5, R12 and `CLAUDE.md` updated.

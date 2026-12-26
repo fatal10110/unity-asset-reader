@@ -716,7 +716,7 @@ In the "Tested on" and "Fixture" columns:
 
 | Input | Support | Tested on |
 |---|---|---|
-| UnityFS | Formats 6, 7 and 8. Blocks info at the end (flag `0x80`), 2019.4+ block padding (flag `0x200`), the 16-byte header padding of format 7 and of 2019.4.15+ format 6 | Fixtures (formats 7 and 8), generated (format 6) |
+| UnityFS | Formats 6 to 9. Blocks info at the end (flag `0x80`), 2019.4+ block padding (flag `0x200`), the 16-byte header padding of format 7 and of 2019.4.15+ format 6 | Fixtures (formats 7 to 9), generated (format 6) |
 | UnityWeb, UnityRaw (legacy web player bundles) | The old level layout and the format 6 archive layout, LZMA-compressed (UnityWeb) or not (UnityRaw) | Generated (formats 2 and 3), unit tests (formats 4 and 6) |
 | `UnityWebData1.0` (WebGL `.data`) | Yes, and a bundle inside it is opened too | Generated |
 | A gzip-wrapped file | Unwrapped by `open()`, then opened as whatever is inside; `load()` refuses it | Generated |
@@ -786,12 +786,15 @@ How to read the table:
 
 ### Unity versions
 
-- **Newer than 6000.6:** the class readers use the newest layout they know.
+- **Newer than 6000.7:** the class readers use the newest layout they know.
 - **`readTypeTree()` does not depend on the Unity version.** It reads every SerializedFile format
-  from 2 to 23.
+  from 2 to 23, and format 26.
 - **Format 23** (Unity 6000.6) is read as UnityPy 1.25.4 reads it. AssetStudio does not handle it
   yet. An object whose type has no tree in such a file throws `UnsupportedError`, as in a file built
   without type trees.
+- **Format 26 and UnityFS format 9** (Unity 6000.7) are read as Unity's own `WebExtract` and
+  `binary2text` read them; UnityPy 1.25.4 cannot. `[SerializeReference]` data has the same shape as
+  for Unity 2021 to 6000.6, `references: { version, RefIds }`, as the last field.
 - **Format 6 and older** records no Unity version. In a bundle, the file takes the version the
   bundle records. A loose file is treated as a version-stripped one (below).
 
@@ -970,7 +973,7 @@ you. Call one yourself only to read an object as a specific class.
 | `readMonoScript` | `MonoScript`, `Hash128` |
 | `readMonoBehaviour` | `MonoBehaviour` (the header); `MonoBehaviourData` is what `obj.read()` returns |
 | `readMaterial` | `Material`, `UnityPropertySheet`, `UnityTexEnv`, `BuildTextureStackReference`, `Color`, `Vector2` |
-| `readShader` | `Shader`, `SerializedShader`, `SerializedProperty`, `SerializedTextureProperty`, `SerializedSubShader`, `SerializedPass`, `SerializedTagMap`, `SerializedShaderState`, `SerializedShaderRTBlendState`, `SerializedStencilOp`, `SerializedShaderFloatValue`, `SerializedShaderVectorValue`, `SerializedProgram`, `SerializedSubProgram`, `SerializedPlayerSubProgram`, `ParserBindChannels`, `ShaderBindChannel`, `ProgramParameters`, `VectorParameter`, `MatrixParameter`, `StructParameter`, `TextureParameter`, `BufferBinding`, `ConstantBuffer`, `UAVParameter`, `SamplerParameter`, `Binding` |
+| `readShader` | `Shader`, `SerializedShader`, `SerializedProperty`, `SerializedTextureProperty`, `SerializedSubShader`, `SerializedPass`, `SerializedTagMap`, `SerializedShaderState`, `SerializedShaderRTBlendState`, `SerializedStencilOp`, `SerializedShaderFloatValue`, `SerializedShaderVectorValue`, `SerializedProgram`, `SerializedSubProgram`, `SerializedPlayerSubProgram`, `ParserBindChannels`, `ShaderBindChannel`, `ProgramParameters`, `VectorParameter`, `MatrixParameter`, `StructParameter`, `TextureParameter`, `BufferBinding`, `ConstantBuffer`, `UAVParameter`, `SamplerParameter`, `SpecializationConstantParameter`, `Binding` |
 | `readTexture`, `readTexture2D`, `TextureFormat` | `Texture`, `Texture2D`, `StreamingInfo`, `GLTextureSettings`; `Texture2DData` is what `obj.read()` returns |
 | `readCubemap`, `readTexture2DArray`, `readTexture3D` | `Cubemap`, `Texture2DArray`, `Texture3D`; `CubemapData`, `Texture2DArrayData`, `Texture3DData` are what `obj.read()` returns |
 | `GraphicsFormat`, `textureFormatOfGraphicsFormat(format)` | The `GraphicsFormat` values a fixture checks, and the `TextureFormat` a `Texture2DArray` or `Texture3D` `m_Format` decodes as (`UnsupportedError` of kind `"graphics format"` for any other value) |
@@ -1005,7 +1008,7 @@ it. `asset.data` calls them for you. Types in brackets are used inside the one b
 | `toTextAssetFields` | `TextAssetFields` |
 | `toMonoScriptFields` | `MonoScriptFields` |
 | `toMaterialFields` | `MaterialFields` (`UnityPropertySheetFields`, `UnityTexEnvFields`) |
-| `toShaderFields` | `ShaderFields` (`SerializedShaderFields`, `SerializedPropertyFields`, `SerializedSubShaderFields`, `SerializedPassFields`, `SerializedShaderStateFields`, `SerializedProgramFields`, `SerializedSubProgramFields`, `SerializedPlayerSubProgramFields`, `ProgramParametersFields`, `VectorParameterFields`, `MatrixParameterFields`, `StructParameterFields`, `TextureParameterFields`, `BufferBindingFields`, `ConstantBufferFields`, `UAVParameterFields`, `SamplerParameterFields`, `BindingFields`) |
+| `toShaderFields` | `ShaderFields` (`SerializedShaderFields`, `SerializedPropertyFields`, `SerializedSubShaderFields`, `SerializedPassFields`, `SerializedShaderStateFields`, `SerializedProgramFields`, `SerializedSubProgramFields`, `SerializedPlayerSubProgramFields`, `ProgramParametersFields`, `VectorParameterFields`, `MatrixParameterFields`, `StructParameterFields`, `TextureParameterFields`, `BufferBindingFields`, `ConstantBufferFields`, `UAVParameterFields`, `SamplerParameterFields`, `SpecializationConstantParameterFields`, `BindingFields`) |
 | `toTexture2DFields`, `toCubemapFields`, `toTexture2DArrayFields`, `toTexture3DFields` | `Texture2DFields` (`GLTextureSettingsFields`), `CubemapFields`, `Texture2DArrayFields`, `Texture3DFields` |
 | `toSpriteFields` | `SpriteFields` (`SpriteRenderDataFields`, `VertexDataFields`, `SubMeshFields`, `AABBFields`) |
 | `toSpriteAtlasFields` | `SpriteAtlasFields` (`SpriteAtlasDataFields`, `SpriteInstanceDataFields`) |
@@ -1111,13 +1114,14 @@ Texture and sprite pixels, and PNG encoding, are in
 
 Bundles built by the Unity editor from our own projects (the
 [fixtures](https://github.com/fatal10110/unity-asset-reader/blob/main/fixtures/README.md)) are read
-and compared with what UnityPy reads from the same files. The class readers are also checked against
-`readTypeTree()`.
+and compared with what UnityPy reads from the same files (Unity 6000.7: with what Unity's own tools
+read). The class readers are also checked against `readTypeTree()`.
 
 | Tested on bundles | Unity versions | What they cover |
 |---|---|---|
 | Containers and the basic classes | 2019.4.41f2, 2020.3.30f1, 6000.3.25f1 | SerializedFile formats 21 and 22; UnityFS formats 7 and 8; LZ4, LZMA and uncompressed blocks; with and without type trees, and version-stripped |
 | Format 23 | 6000.6.4f1 | Metadata and type tree dumps |
+| Format 26, UnityFS 9 | 6000.7.0f1 | Containers, type trees and values, compared with Unity's own tools; the class readers on the basic classes, a scene, meshes and shaders; `[SerializeReference]` data |
 | `Sprite`, `SpriteAtlas` | 2019.4.41f2, 6000.3.25f1, 6000.6.4f1 | Sprites on their own and in atlases: flipped by packing, trimmed, with tight meshes |
 | `Cubemap`, `Texture2DArray`, `Texture3D` | All four | Several formats, with mip levels (2019.4: `Texture3D` as RGBA32 only) |
 | `Shader` | All four | DX11, GLES3 and Vulkan builds, and Metal from 2020.3 and 6000.3 |

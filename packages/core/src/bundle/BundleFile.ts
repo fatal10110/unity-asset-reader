@@ -1,5 +1,6 @@
 // Ported from AssetStudio/BundleFile.cs (MIT, © Perfare / RazTools / Razviar)
 // Ported from UnityPy/files/BundleFile.py (MIT, © K0lb3)
+// Format 9 has no upstream: worked out from bundles built with Unity 6000.7 (#558)
 
 import { DEFAULT_MAX_DECOMPRESSED_BYTES, spend, type Budget } from "../codec/budget.js";
 import { checkLz4Size, decompressLz4 } from "../codec/lz4.js";
@@ -90,7 +91,7 @@ const MAX_BLOCKS_BYTES = 0x7fffffff;
 export interface BundleHeader {
   /** Container signature: `"UnityFS"`, `"UnityWeb"` or `"UnityRaw"`. */
   signature: string;
-  /** Bundle format version (not a Unity version): 3, 6 and 7 in the wild. */
+  /** Bundle format version (not a Unity version): 3 and 6 to 9 in the wild. */
   version: number;
   /** Unity's own `unityVersion` string, usually the useless `"5.x.x"`. */
   unityVersion: string;
@@ -155,6 +156,13 @@ export interface StorageBlock {
    */
   flags: number;
 }
+
+/** Newest archive format this reader knows. */
+const NEWEST_ARCHIVE_FORMAT = 9;
+
+/** 6000.7+: storage blocks record their offset and start on a boundary of this many bytes. */
+const ALIGNED_BLOCKS_FORMAT = 9;
+const BLOCK_ALIGNMENT = 16;
 
 interface DirectoryNode {
   offset: number;
@@ -242,6 +250,15 @@ function readArchiveBundle(
   budget: Budget,
   onBlock?: OnBlock,
 ): BundleFile {
+  // A later format would be read as garbage, not fail cleanly (R9).
+  if (base.version > NEWEST_ARCHIVE_FORMAT) {
+    throw new UnsupportedError(
+      "UnityFS format version",
+      base.version,
+      `expected at most ${NEWEST_ARCHIVE_FORMAT}`,
+    );
+  }
+
   const header: BundleHeader = {
     ...base,
     size: toSize(reader.readInt64(), "bundle size"),
@@ -316,7 +333,7 @@ function readStrippedPadded(
   try {
     layout = readBlocksInfoAndDirectory(reader, header, version, budget);
     let end = reader.position;
-    for (const block of layout.blocks) end += block.compressedSize;
+    for (const block of layout.blocks) end += block.compressedSize + padding(header, block);
     const atTheEnd = (header.flags & ArchiveFlags.BlocksInfoAtTheEnd) !== 0;
     const expected = header.size - (atTheEnd ? header.compressedBlocksInfoSize : 0);
     if (end !== expected) {
@@ -500,12 +517,25 @@ function readBlocksInfoAndDirectory(
 
   info.readBytes(UNCOMPRESSED_DATA_HASH_SIZE); // uncompressed data hash, unused
   const blocks: StorageBlock[] = [];
+  let expected = 0;
   for (let i = count(info.readInt32(), "storage block"); i > 0; i--) {
-    blocks.push({
+    const block = {
       uncompressedSize: info.readUInt32(),
       compressedSize: info.readUInt32(),
       flags: info.readUInt16(),
-    });
+    };
+    // 6000.7+: where the block starts in the data section. Blocks still follow
+    // each other, so the offset is checked rather than sought.
+    if (header.version >= ALIGNED_BLOCKS_FORMAT) {
+      const offset = toSize(info.readInt64(), "block offset");
+      if (offset !== expected) {
+        throw new CorruptError(
+          `block ${blocks.length} is at offset ${offset} of the data, expected ${expected}`,
+        );
+      }
+      expected += block.compressedSize + padding(header, block);
+    }
+    blocks.push(block);
   }
 
   const nodes: DirectoryNode[] = [];
@@ -532,6 +562,12 @@ function readBlocksInfoAndDirectory(
   }
 
   return { blocks, nodes };
+}
+
+/** Bytes after a storage block that fill it up to the next boundary; 0 before format 9. */
+function padding(header: BundleHeader, block: StorageBlock): number {
+  if (header.version < ALIGNED_BLOCKS_FORMAT) return 0;
+  return (BLOCK_ALIGNMENT - (block.compressedSize % BLOCK_ALIGNMENT)) % BLOCK_ALIGNMENT;
 }
 
 /**
@@ -567,13 +603,17 @@ function readBlocks(
   }
   spend(budget, Math.max(0, total - header.uncompressedBlocksInfoSize));
 
-  const unpack = (block: StorageBlock, i: number): Uint8Array =>
-    decompress(
+  const unpack = (block: StorageBlock, i: number): Uint8Array => {
+    const stored = reader.readBytes(block.compressedSize);
+    // Nothing needs the bytes after the last block, so a bundle cut there still reads.
+    if (i < blocks.length - 1) reader.readBytes(padding(header, block));
+    return decompress(
       block.flags & BLOCK_COMPRESSION_TYPE_MASK,
-      reader.readBytes(block.compressedSize),
+      stored,
       block.uncompressedSize,
       `block ${i}`,
     );
+  };
 
   // The usual LZMA shape: one block, whose decoder already returns a buffer of
   // its own with every byte. A stored block is a view of the caller's input

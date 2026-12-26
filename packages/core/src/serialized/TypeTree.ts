@@ -3,6 +3,7 @@
 // Ported from AssetStudio/TypeTreeNode.cs (MIT, © Perfare / RazTools / Razviar)
 // Ported from AssetStudio/TypeTree.cs (MIT, © Perfare / RazTools / Razviar)
 // Format 23 ported from UnityPy/files/SerializedFile.py and helpers/TypeTreeNode.py (MIT, © K0lb3)
+// Format 26 has no upstream: worked out from bundles built with Unity 6000.7 (#558)
 
 import { CorruptError } from "../errors.js";
 import { BinaryReader } from "../io/BinaryReader.js";
@@ -26,6 +27,25 @@ const COMMON_STRING_FLAG = 0x80000000;
  */
 const MAX_STRING_BYTES_PER_BUFFER_BYTE = 8;
 
+/** Format 26: type flag of a node that stands for a shared subtree. */
+const SHARED_SUBTREE_FLAG = 0x20;
+
+/** Format 26: the format number inside a type tree blob, no longer the file's own. */
+const SHARED_SUBTREE_BLOB_FORMAT = 33;
+
+/**
+ * Most nodes the type trees of one file may take once their shared subtrees are
+ * put in place, as a multiple of the metadata's bytes.
+ *
+ * A subtree can refer to others several times over, so a small file could
+ * otherwise ask for any number of nodes. The largest share in 125 bundles built
+ * with 6000.7 is 0.12 nodes per byte, a Shader's.
+ */
+const MAX_NODES_PER_METADATA_BYTE = 1;
+
+/** Deepest a node may sit: a stored level is one byte. */
+const MAX_LEVEL = 255;
+
 /**
  * One node of a type tree, flattened in pre-order: a node's children follow it
  * with `level` one higher.
@@ -47,9 +67,13 @@ export interface TypeTreeNode {
   metaFlag: number;
   /** Depth; the root is 0. */
   level: number;
-  /** Raw blob offset of `type`; 0 in the pre-blob layout. */
+  /**
+   * Raw blob offset of `type`; 0 in the pre-blob layout. For a node from a
+   * shared subtree (format 26) it counts in that subtree's strings, not in the
+   * type's `stringBuffer`.
+   */
   typeStrOffset: number;
-  /** Raw blob offset of `name`; 0 in the pre-blob layout. */
+  /** Raw blob offset of `name`, like `typeStrOffset`; 0 in the pre-blob layout. */
   nameStrOffset: number;
   /** 2019.1+ (format 19): hash of a `[SerializeReference]` type; 0n otherwise. */
   refTypeHash: bigint;
@@ -85,12 +109,27 @@ export interface SerializedType {
 }
 
 /**
+ * Format 26: the content hashes a type's blob lists, as hex. A node with
+ * {@link SHARED_SUBTREE_FLAG} names one of them by its position in the list.
+ */
+export type SharedHashes = Map<SerializedType, string[]>;
+
+/** One node blob: its nodes, their strings, and in format 26 the hashes they refer to. */
+interface TypeTreeBlob {
+  nodes: TypeTreeNode[];
+  stringBuffer: Uint8Array;
+  shared: string[];
+}
+
+/**
  * Read one `SerializedType` (upstream `SerializedFile.ReadSerializedType`).
  *
  * @param reader positioned at the entry, in the file's metadata byte order
  * @param format the SerializedFile format version
  * @param enableTypeTree whether the file stores type trees
  * @param isRefType `true` for an `m_RefTypes` entry
+ * @param shared format 26: takes the type's {@link SharedHashes}, for
+ *   {@link readSharedSubtrees}, without which its tree is incomplete
  * @throws {CorruptError} when the entry runs past the end or holds a count or
  *   string offset that cannot be right, or its strings take far more bytes than
  *   the buffer they share
@@ -100,6 +139,7 @@ export function readSerializedType(
   format: number,
   enableTypeTree: boolean,
   isRefType: boolean,
+  shared: SharedHashes = new Map(),
 ): SerializedType {
   const type: SerializedType = {
     classId: reader.readInt32(),
@@ -132,31 +172,14 @@ export function readSerializedType(
 
   // 5.0+ (format 12, and the odd 10) packs the tree into a node blob.
   if (format >= V.Unknown_12 || format === V.Unknown_10) {
-    let blobReader: BinaryReader | null = reader;
-    let blobOffset = reader.position;
-    // 6000.6+ (format 23): XXH3 content hash and the blob's byte length.
-    if (format >= V.TypeTreeWithHeader) {
-      reader.readBytes(HASH_SIZE); // Content hash is not needed to decode the tree.
-      const size = readCount(reader, "type tree blob size");
-      blobOffset = reader.position;
-      blobReader = size === 0 ? null : new BinaryReader(reader.readBytes(size), reader.endian);
-    }
-    if (blobReader) {
-      try {
-        const blob = readTypeTreeBlob(blobReader, format);
-        if (format >= V.TypeTreeWithHeader && blobReader.remaining !== 0) {
-          throw new CorruptError(
-            `read ${blobReader.position} bytes, expected ${blobReader.length}`,
-          );
-        }
-        type.nodes = blob.nodes;
-        type.stringBuffer = blob.stringBuffer;
-      } catch (error) {
-        if (format >= V.TypeTreeWithHeader && error instanceof CorruptError) {
-          error.message = `type tree blob at offset ${blobOffset}: ${error.message}`;
-        }
-        throw error;
-      }
+    const blob =
+      format >= V.TypeTreeWithHeader
+        ? readFramedBlob(reader, format).blob
+        : readTypeTreeBlob(reader, format);
+    if (blob) {
+      type.nodes = blob.nodes;
+      type.stringBuffer = blob.stringBuffer;
+      if (format >= V.SharedSubtrees) shared.set(type, blob.shared);
     }
   } else {
     type.nodes = readTypeTreeLegacy(reader, format);
@@ -173,6 +196,139 @@ export function readSerializedType(
     }
   }
   return type;
+}
+
+/**
+ * 6000.6+ (format 23): a node blob behind its XXH3 content hash and its length
+ * in bytes. `blob` is `null` when the length is zero.
+ */
+function readFramedBlob(
+  reader: BinaryReader,
+  format: number,
+): { hash: Uint8Array; blob: TypeTreeBlob | null } {
+  const hash = reader.readBytes(HASH_SIZE);
+  const size = readCount(reader, "type tree blob size");
+  if (size === 0) return { hash, blob: null };
+  const offset = reader.position;
+  try {
+    const blobReader = new BinaryReader(reader.readBytes(size), reader.endian);
+    const blob = readTypeTreeBlob(blobReader, format);
+    if (blobReader.remaining !== 0) {
+      throw new CorruptError(`read ${blobReader.position} bytes, expected ${blobReader.length}`);
+    }
+    return { hash, blob };
+  } catch (error) {
+    if (error instanceof CorruptError) {
+      error.message = `type tree blob at offset ${offset}: ${error.message}`;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Read the shared subtrees of a format 26 file and put them into the type trees
+ * that refer to them, so `nodes` holds whole trees as in every other format.
+ *
+ * Unity 6000.7 stores a subtree that a type tree uses (a `string`, a
+ * `PPtr<Texture>`) once, under its content hash, in a table after the ref types.
+ * In its place a tree keeps one node with {@link SHARED_SUBTREE_FLAG}. That
+ * node's field name, meta flag, level and index are its own; the nodes below it
+ * come from the subtree, whose levels and indexes start at 0. Subtrees refer to
+ * other subtrees in the same way.
+ *
+ * @param reader positioned at the table
+ * @param format the SerializedFile format version
+ * @param shared the hashes {@link readSerializedType} collected; the types in it
+ *   are changed in place
+ * @param metadataSize bytes of metadata, which limit how many nodes come out
+ * @throws {CorruptError} when a subtree is missing, stored twice or part of
+ *   itself, or when the trees come out far larger than the metadata
+ */
+export function readSharedSubtrees(
+  reader: BinaryReader,
+  format: number,
+  shared: SharedHashes,
+  metadataSize: number,
+): void {
+  const table = new Map<string, TypeTreeBlob>();
+  for (let i = readCount(reader, "shared type tree"); i > 0; i--) {
+    const { hash, blob } = readFramedBlob(reader, format);
+    const key = toHex(hash);
+    if (!blob || blob.nodes.length === 0) {
+      throw new CorruptError(`shared type tree ${key} is empty`);
+    }
+    if (table.has(key)) throw new CorruptError(`shared type tree ${key} is stored twice`);
+    table.set(key, blob);
+  }
+
+  const limit = metadataSize * MAX_NODES_PER_METADATA_BYTE;
+  let made = 0;
+  // `null` while a subtree is being expanded: meeting it again means a cycle.
+  const expanded = new Map<string, TypeTreeNode[] | null>();
+
+  const subtree = (hash: string, depth: number): TypeTreeNode[] => {
+    const done = expanded.get(hash);
+    if (done) return done;
+    if (done === null) throw new CorruptError(`shared type tree ${hash} contains itself`);
+    const blob = table.get(hash);
+    if (!blob) throw new CorruptError(`shared type tree ${hash} is not in the file`);
+    if (depth > MAX_LEVEL) {
+      throw new CorruptError(`shared type trees nest more than ${MAX_LEVEL} deep`);
+    }
+    expanded.set(hash, null);
+    const nodes = expand(blob.nodes, blob.shared, depth);
+    expanded.set(hash, nodes);
+    return nodes;
+  };
+
+  const expand = (nodes: TypeTreeNode[], hashes: string[], depth: number): TypeTreeNode[] => {
+    if (nodes.every((node) => (node.typeFlags & SHARED_SUBTREE_FLAG) === 0)) return nodes;
+    const out: TypeTreeNode[] = [];
+    const add = (node: TypeTreeNode): void => {
+      if (++made > limit) {
+        throw new CorruptError(
+          `shared type trees expand to more than ${limit} nodes in ${metadataSize} bytes of metadata`,
+        );
+      }
+      if (node.level > MAX_LEVEL) {
+        throw new CorruptError(`type tree node "${node.name}" is more than ${MAX_LEVEL} deep`);
+      }
+      out.push(node);
+    };
+    for (const [i, node] of nodes.entries()) {
+      if ((node.typeFlags & SHARED_SUBTREE_FLAG) === 0) {
+        add(node);
+        continue;
+      }
+      const hash = hashes[Number(node.refTypeHash)];
+      if (hash === undefined) {
+        throw new CorruptError(
+          `type tree node "${node.name}" refers to shared type tree ${node.refTypeHash} ` +
+            `of ${hashes.length}`,
+        );
+      }
+      if ((nodes[i + 1]?.level ?? 0) > node.level) {
+        throw new CorruptError(`type tree node "${node.name}" has children and a shared type tree`);
+      }
+      add({ ...node, typeFlags: node.typeFlags & ~SHARED_SUBTREE_FLAG, refTypeHash: 0n });
+      for (const [k, child] of subtree(hash, depth + 1).entries()) {
+        if (k === 0) continue; // The root is the node itself.
+        add({ ...child, level: child.level + node.level, index: child.index + node.index });
+      }
+    }
+    return out;
+  };
+
+  for (const [type, hashes] of shared) {
+    if (type.nodes) type.nodes = expand(type.nodes, hashes, 0);
+  }
+}
+
+/** A hash as lowercase hex, to compare by value. */
+function toHex(bytes: Uint8Array): string {
+  let text = "";
+  for (const byte of bytes) text += byte.toString(16).padStart(2, "0");
+  return text;
 }
 
 /**
@@ -227,10 +383,7 @@ function readTypeTreeLegacy(reader: BinaryReader, format: number): TypeTreeNode[
  * The 5.0+ layout: fixed-size node records, then one string buffer they index
  * into (upstream `TypeTreeBlobRead`).
  */
-function readTypeTreeBlob(
-  reader: BinaryReader,
-  format: number,
-): { nodes: TypeTreeNode[]; stringBuffer: Uint8Array } {
+function readTypeTreeBlob(reader: BinaryReader, format: number): TypeTreeBlob {
   // 6000.6+ (format 23): the bounded blob starts with mhtt and its format number.
   if (format >= V.TypeTreeWithHeader) {
     const magic = reader.readString(4);
@@ -238,8 +391,9 @@ function readTypeTreeBlob(
       throw new CorruptError(`magic ${JSON.stringify(magic)}, expected "mhtt"`);
     }
     const blobFormat = reader.readInt32();
-    if (blobFormat !== format) {
-      throw new CorruptError(`blob format ${blobFormat}, expected ${format}`);
+    const expected = format >= V.SharedSubtrees ? SHARED_SUBTREE_BLOB_FORMAT : format;
+    if (blobFormat !== expected) {
+      throw new CorruptError(`blob format ${blobFormat}, expected ${expected}`);
     }
   }
   const nodeCount = readCount(reader, "type tree node");
@@ -298,7 +452,15 @@ function readTypeTreeBlob(
     node.type = resolve(node.typeStrOffset);
     node.name = resolve(node.nameStrOffset);
   }
-  return { nodes, stringBuffer };
+
+  // 6000.7+ (format 26): the shared subtrees these nodes refer to.
+  const shared: string[] = [];
+  if (format >= V.SharedSubtrees) {
+    for (let i = readCount(reader, "shared type tree hash"); i > 0; i--) {
+      shared.push(toHex(reader.readBytes(HASH_SIZE)));
+    }
+  }
+  return { nodes, stringBuffer, shared };
 }
 
 /** Read the string at an offset into the blob's own string buffer. */

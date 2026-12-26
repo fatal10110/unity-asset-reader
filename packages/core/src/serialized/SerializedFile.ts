@@ -9,7 +9,13 @@ import { CorruptError, UnsupportedError } from "../errors.js";
 import { BinaryReader, toSize } from "../io/BinaryReader.js";
 import { BuildTarget, toBuildTarget } from "./BuildTarget.js";
 import { SerializedFileFormatVersion as V } from "./FormatVersion.js";
-import { readCount, readSerializedType, type SerializedType } from "./TypeTree.js";
+import {
+  readCount,
+  readSerializedType,
+  readSharedSubtrees,
+  type SerializedType,
+  type SharedHashes,
+} from "./TypeTree.js";
 import { limitFileValues } from "./TypeTreeReader.js";
 
 /** Size of an external's GUID. */
@@ -41,7 +47,7 @@ export interface SerializedFileHeader {
   metadataSize: number;
   /** Size of the whole file as the header records it. */
   fileSize: number;
-  /** Format version, 2 to 23; see `SerializedFileFormatVersion`. */
+  /** Format version, 2 to 23 or 26; see `SerializedFileFormatVersion`. */
   version: number;
   /** Where object data starts; object `byteStart`s are relative to it on disk. */
   dataOffset: number;
@@ -149,12 +155,13 @@ export interface SerializedFile {
  *
  * Object data is not read; each {@link ObjectInfo} says where it is. Every
  * format version AssetStudio handles is ported (2 to 22), with format 23's
- * type-tree additions from UnityPy. Formats 21–23 have editor-built fixtures.
+ * type-tree additions from UnityPy and format 26 worked out from bundles built
+ * with 6000.7. Formats 21–23 and 26 have editor-built fixtures.
  *
  * @param data the whole SerializedFile, e.g. one of `load().files`; kept by
  *   reference, and hashes and GUIDs in the result are views into it (R7)
  * @returns the header and metadata
- * @throws {UnsupportedError} for a format version outside 2 to 23
+ * @throws {UnsupportedError} for a format version outside 2 to 23 and other than 26
  * @throws {CorruptError} when the metadata is truncated or holds a count,
  *   offset or type index that cannot be right, or when objects share bytes and
  *   together take more than 8 times the file
@@ -171,8 +178,9 @@ export function readSerializedFile(data: Uint8Array): SerializedFile {
     reserved: new Uint8Array(0),
   };
   const format = header.version;
-  if (format <= V.Unsupported || format > V.TypeTreeWithHeader) {
-    throw new UnsupportedError("SerializedFile format version", format, "expected 2 to 23");
+  const known = format > V.Unsupported && format <= V.TypeTreeWithHeader;
+  if (!known && format !== V.SharedSubtrees) {
+    throw new UnsupportedError("SerializedFile format version", format, "expected 2 to 23 or 26");
   }
 
   if (format >= V.Unknown_9) {
@@ -221,10 +229,11 @@ export function readSerializedFile(data: Uint8Array): SerializedFile {
     format >= V.Unknown_8 ? toBuildTarget(reader.readInt32()) : BuildTarget.UnknownPlatform;
   const enableTypeTree = format >= V.HasTypeTreeHashes ? reader.readUInt8() !== 0 : true;
 
+  const shared: SharedHashes = new Map();
   const typeCount = readCount(reader, "type");
   const types: SerializedType[] = [];
   for (let i = 0; i < typeCount; i++) {
-    types.push(readSerializedType(reader, format, enableTypeTree, false));
+    types.push(readSerializedType(reader, format, enableTypeTree, false, shared));
   }
   // Before format 16 an object names its type by class id; the first of a class wins.
   const byClassId = new Map<number, SerializedType>();
@@ -286,8 +295,13 @@ export function readSerializedFile(data: Uint8Array): SerializedFile {
   if (format >= V.SupportsRefObject) {
     const refTypeCount = readCount(reader, "ref type");
     for (let i = 0; i < refTypeCount; i++) {
-      refTypes.push(readSerializedType(reader, format, enableTypeTree, true));
+      refTypes.push(readSerializedType(reader, format, enableTypeTree, true, shared));
     }
+  }
+
+  // 6000.7+ (format 26): the subtrees the type trees above refer to by hash.
+  if (format >= V.SharedSubtrees) {
+    readSharedSubtrees(reader, format, shared, header.metadataSize);
   }
 
   limitFileValues(refTypes, data.length);
