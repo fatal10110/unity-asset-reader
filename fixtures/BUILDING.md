@@ -56,6 +56,7 @@ How to use it:
 - [29. The `mips` bundles and the texture pixel oracle](#29-the-mips-bundles-and-the-texture-pixel-oracle-331) - mipmapped textures and the Unity-decoded pixels of every level
 - [31. The `humanoid2` bundles: two more humanoid rigs](#31-the-humanoid2-bundles-two-more-humanoid-rigs-325) - rotated bind pose, fingers, UpperChest, and a rig without one
 - [33. The small PVRTC oracle](#33-the-small-pvrtc-oracle-441) - Imagination's pixels of PVRTC textures below 2 x 2 blocks, no Unity build
+- [35. The `clip-samples` bundles and the clip sampling oracle](#35-the-clip-samples-bundles-and-the-clip-sampling-oracle-379-412) - what Unity plays between the keys of a Mecanim clip
 - [36. The Unity 2022.3 LTS bundles](#36-the-unity-20223-lts-bundles-334) - the bundle families from 2022.3.62f3, in one project
 - [38. The `cubemap-array` bundles](#38-the-cubemap-array-bundles-357) - cubemap arrays, inline and in a `.resS`
 
@@ -2844,12 +2845,12 @@ Extra fields:
 
 | Objects | Golden | Why not |
 | --- | --- | --- |
-| 69 Mesh (`main` bundles; `mesh` bundles, section 20; the `scene` skinned mesh and the `legacy-animation` quad, sections 24 and 25) | 57 OBJ; the skinned ones also their decoded `m_Skin` (`skin`, #285) | 4 in the typed 6000.6 `mesh-skinned`, `scene` and `legacy-animation` bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 8 `basevertex` (section 20): `ExportMesh` writes the indices without their submesh's `baseVertex`, which unity-asset-reader adds (#257). Not a golden, so the entry holds an `exportError` and that OBJ's size and hash as `objWithoutBaseVertex` |
+| 71 Mesh (`main` bundles; `mesh` bundles, section 20; the `scene` skinned mesh and the `legacy-animation` quad, sections 24 and 25; the `clip-samples` quad, section 35) | 59 OBJ; the skinned ones also their decoded `m_Skin` (`skin`, #285) | 4 in the typed 6000.6 `mesh-skinned`, `scene` and `legacy-animation` bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 8 `basevertex` (section 20): `ExportMesh` writes the indices without their submesh's `baseVertex`, which unity-asset-reader adds (#257). Not a golden, so the entry holds an `exportError` and that OBJ's size and hash as `objWithoutBaseVertex` |
 | 68 AudioClip (`audio`, `adpcm` and `audiohdr` bundles, section 11) | 68 WAV | |
 | 38 TextAsset | 38 files | |
 | 12 Font (`font` bundles, section 11) | 12 `.ttf` files, each `glyphs.ttf` to the byte | |
 | 12 VideoClip (`video` bundles, section 11) | 12 `.webm` files, each `clip.webm` to the byte | |
-| 200 AnimationClip (`animation`, `animator`, `scene`, `legacy-animation` and `ui-animation` bundles, sections 22 to 26) | 162 curve dumps: every clip of 2019.4, 2020.3, 2022.3 and 6000.3.26f1, typed and not; 6 with a `verdict` (below); and 6000.6.4f1's `legacy` and `dense` without type trees | The other 38 of the 40 in the 6000.6 bundles: with type trees `c37af7d` cannot read format 23; without them it reads the clips without `GenericBinding.metaData` (6000.5), so the bindings come out misread and `Convert()` throws (`ArgumentException`), or the object does not load. The two it exports have no binding or one whose misreading changes nothing, and match |
+| 225 AnimationClip (`animation`, `animator`, `scene`, `legacy-animation` and `ui-animation` bundles, sections 22 to 26; `humanoid` and `humanoid2`, sections 28 and 31; `clip-samples`, section 35) | 184 curve dumps: every clip of 2019.4, 2020.3, 2022.3 and 6000.3.26f1, typed and not; 6 with a `verdict` (below); and 6000.6.4f1's `legacy` and `dense` without type trees | The other 41 of the 43 in the 6000.6 bundles: with type trees `c37af7d` cannot read format 23; without them it reads the clips without `GenericBinding.metaData` (6000.5), so the bindings come out misread and `Convert()` throws (`ArgumentException`), or the object does not load. The two it exports have no binding or one whose misreading changes nothing, and match |
 | 58 Shader (`shader` and `shader-variants` bundles, section 18) | 31 `.shader` texts: 12 by `ExportShader`, the 2019.4 and 2020.3 Android and iOS ones; 19 by the composite of step 4c, `UAR/ShaderFixtureSecond` of the 2022.3.62f3 and 6000.3.26f1 Android and iOS and the 6000.6.4f1 Android `shader` bundles, and both shaders of the five `shader-variants` bundles (#283). The Vulkan programs of the 2020.3, 2022.3 and 6000.x Android ones from the hybrid of step 4b | 18 Windows ones: Direct3D 11, not exported (see step 4). 9 `UAR/ShaderFixture` of 2022.3 and 6000.x Android and iOS: its `Int` property `_Count` makes `ConvertSerializedShader` throw `ArgumentOutOfRangeException` |
 | 169 Sprite (section 12's `sprite`, the two of each `animation` bundle, and the `legacy-probe`, `rotation-probe`, `split-alpha` and `variant` bundles of section 14) | 150 PNG, every one but 6000.6's; 19 with a `verdict` (below) | 19 in the 6000.6 bundles: SerializedFile format 23 |
 | 250 Texture2D | 191 PNG | 40 in the 6000.6 bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 12 dynamic-font "Font Texture"s: 0x0, no image data (`ExportTexture2D` returns false). 7 in formats 66 to 74 (ASTC_HDR_4x4, ASTC_HDR_12x12, RG32, RGB48, RGBA64): AssetStudio's `TextureFormat` enum has an extra `R16_Alt` at 66, so from there on it names and decodes the next format (Unity's RG32, 72, as ASTC_HDR_12x12) |
@@ -7857,6 +7858,208 @@ python3 scripts/make-bc6h-goldens.py --work <scratch dir outside the repository>
 - **The rest of the decoder is the submodule's:** with its endpoint test put back, the decoder in
   `wasm_bindings.cpp` gave the submodule's pixels on 3,000,000 random blocks, bit for bit.
 
+## 35. The `clip-samples` bundles and the clip sampling oracle (#379, #412)
+
+**What it is for:** what Unity plays between the keys of a Mecanim clip, which `sceneToGltf()`
+follows (plan section 5, revision 2026-12-26b). The bundles are
+`clip-samples/{lz4,lz4-notypetree}/clip-samples` for **6000.3.26f1** only, made from code by an
+editor script.
+
+**Steps:**
+
+1. Make a fresh project named `uar-379-clip-samples-6000.3.26f1`, holding `ProjectSettings/` and
+   `Packages/` of the section 23 project and only `Assets/Editor/BuildClipSamples.cs` under `Assets/`.
+2. Build it once with `-executeMethod BuildClipSamples.Build` (same command as section 2). The log
+   must hold two `FIXTURE-OK clip-samples` lines.
+3. Copy `Build/<variant>/clip-samples` to
+   `fixtures/bundles/editor/6000.3.26f1/clip-samples/<variant>/clip-samples`.
+4. Rerun `make-goldens.py` and the section 17 export goldens.
+5. Rerun the clip sampling oracle (below); it records each bundle's sha256.
+
+### What is in a bundle
+
+- `rig`, a prefab: `Body`, `Body/Arm`, and `Skin`, a `SkinnedMeshRenderer` of the `quad` mesh with
+  the blend shapes `smile` and `blink`. Its root has an `Animator` without an Avatar.
+- Five Mecanim clips at 10 frames per second:
+
+| Clip | Curves | Stored as |
+|---|---|---|
+| `smooth` | both blend shape weights, keys with smooth tangents | streamed |
+| `muscles` | `Spine Front-Back` and `Left Arm Down-Up`, keys with smooth tangents | streamed |
+| `frames` | `Body/Arm` rotation and the `smile` weight, a key every frame | dense |
+| `late` | `Body` position, a key every frame from 0.5 s to 1.5 s; `Body/Arm` scale, flat | dense, constant |
+| `early` | the same from -0.5 s to 0.5 s | dense, constant |
+
+The keys of the older fixtures' weights and muscles have flat tangents, so an export that ignores the
+stored slopes still matched them. The `m_DenseClip.m_BeginTime` of `late` and `early` is 0.5 and -0.5
+(#412): the editor writes the time of the clip's first key there.
+
+`Assets/Editor/BuildClipSamples.cs`:
+
+```csharp
+using System;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+
+// The clip-samples fixture (#379, #412), created from code: a prefab "rig" (Body, Body/Arm and
+// Skin, a quad with two blend shapes) and Mecanim clips whose values between the keys tell how
+// Unity interpolates: keys with smooth tangents, dense samples, and dense samples that do not
+// start at 0 (m_BeginTime).
+public static class BuildClipSamples
+{
+    const string Dir = "Assets/Fixtures/clip-samples";
+
+    public static void Build()
+    {
+        Directory.CreateDirectory(Dir);
+        AssetDatabase.CreateAsset(Quad(), Dir + "/quad.asset");
+        var rig = new GameObject("rig");
+        var body = Child(rig.transform, "Body");
+        Child(body, "Arm");
+        var skin = Child(rig.transform, "Skin").gameObject.AddComponent<SkinnedMeshRenderer>();
+        skin.sharedMesh = AssetDatabase.LoadAssetAtPath<Mesh>(Dir + "/quad.asset");
+        rig.AddComponent<Animator>();
+        PrefabUtility.SaveAsPrefabAsset(rig, Dir + "/rig.prefab");
+        UnityEngine.Object.DestroyImmediate(rig);
+
+        // smooth: streamed keys, each with the slope AddKey gives it.
+        var smooth = NewClip("smooth");
+        smooth.SetCurve("Skin", typeof(SkinnedMeshRenderer), "blendShape.smile", Smooth(0f, 0f, 0.5f, 60f, 1f, 100f));
+        smooth.SetCurve("Skin", typeof(SkinnedMeshRenderer), "blendShape.blink", Smooth(0f, 80f, 0.25f, 20f, 1f, 50f));
+        Save(smooth, false);
+
+        // muscles: the same for two humanoid muscles, played by the section 24 humanoid.
+        var muscles = NewClip("muscles");
+        muscles.SetCurve("", typeof(Animator), "Spine Front-Back", Smooth(0f, -0.5f, 0.5f, 0.25f, 1f, 0.75f));
+        muscles.SetCurve("", typeof(Animator), "Left Arm Down-Up", Smooth(0f, 0f, 0.25f, 0.5f, 1f, -0.5f));
+        Save(muscles, false);
+
+        // frames: dense rotations and weights.
+        var frames = NewClip("frames");
+        for (int j = 0; j < 4; j++) frames.SetCurve("Body/Arm", typeof(Transform), "localRotation." + "xyzw"[j], Rotation(j));
+        frames.SetCurve("Skin", typeof(SkinnedMeshRenderer), "blendShape.smile", PerFrame(0f, 1, 50f));
+        Save(frames, true);
+
+        // late and early: dense samples from 0.5 s and from -0.5 s, and a constant curve.
+        foreach (var start in new[] { 0.5f, -0.5f })
+        {
+            var clip = NewClip(start > 0f ? "late" : "early");
+            for (int j = 0; j < 3; j++)
+            {
+                clip.SetCurve("Body", typeof(Transform), "localPosition." + "xyz"[j], PerFrame(start, j + 2, 1f));
+                clip.SetCurve("Body/Arm", typeof(Transform), "localScale." + "xyz"[j],
+                    new AnimationCurve(new Keyframe(start, 1.5f + j), new Keyframe(start + 1f, 1.5f + j)));
+            }
+            Save(clip, true);
+        }
+
+        AssetDatabase.SaveAssets();
+        var lz4 = BuildAssetBundleOptions.ChunkBasedCompression;
+        Emit("lz4", lz4);
+        Emit("lz4-notypetree", lz4 | BuildAssetBundleOptions.DisableWriteTypeTree);
+    }
+
+    static Transform Child(Transform parent, string name)
+    {
+        var t = new GameObject(name).transform;
+        t.SetParent(parent, false);
+        return t;
+    }
+
+    static AnimationClip NewClip(string name) { return new AnimationClip { name = name, frameRate = 10f }; }
+
+    static void Save(AnimationClip clip, bool dense)
+    {
+        // As in section 23: off, a curve keyed every frame goes to the dense part.
+        var so = new SerializedObject(clip);
+        so.FindProperty("m_UseHighQualityCurve").boolValue = !dense;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        AssetDatabase.CreateAsset(clip, Dir + "/" + clip.name + ".anim");
+        Debug.Log("FIXTURE-INFO clip " + clip.name + " curves=" + AnimationUtility.GetCurveBindings(clip).Length);
+    }
+
+    // (time, value) pairs; AddKey gives each key a smooth tangent.
+    static AnimationCurve Smooth(params float[] tv)
+    {
+        var c = new AnimationCurve();
+        for (int i = 0; i < tv.Length; i += 2) c.AddKey(tv[i], tv[i + 1]);
+        return c;
+    }
+
+    // A key every frame for 1 s from `start`.
+    static AnimationCurve PerFrame(float start, int seed, float scale)
+    {
+        return new AnimationCurve(Enumerable.Range(0, 11)
+            .Select(i => new Keyframe(start + i / 10f, scale * (1f + Mathf.Sin(i * 1.7f + seed)))).ToArray());
+    }
+
+    static AnimationCurve Rotation(int component)
+    {
+        return new AnimationCurve(Enumerable.Range(0, 11)
+            .Select(i => new Keyframe(i / 10f, Quaternion.Euler(35f * i, 20f * Mathf.Sin(i), 15f * i)[component])).ToArray());
+    }
+
+    static Mesh Quad()
+    {
+        var mesh = new Mesh { name = "quad" };
+        mesh.vertices = new[] { new Vector3(0f, 0f), new Vector3(0f, 1f), new Vector3(1f, 0f), new Vector3(1f, 1f) };
+        mesh.triangles = new[] { 0, 1, 2, 2, 1, 3 };
+        foreach (var shape in new[] { "smile", "blink" })
+        {
+            var delta = Enumerable.Repeat(shape == "smile" ? Vector3.up : Vector3.right, 4).ToArray();
+            mesh.AddBlendShapeFrame(shape, 100f, delta, null, null);
+        }
+        return mesh;
+    }
+
+    static void Emit(string name, BuildAssetBundleOptions opts)
+    {
+        var dir = Path.Combine("Build", name);
+        Directory.CreateDirectory(dir);
+        var assets = new[] { "rig.prefab", "quad.asset", "smooth.anim", "muscles.anim", "frames.anim", "late.anim", "early.anim" };
+        var builds = new[] { new AssetBundleBuild { assetBundleName = "clip-samples", assetNames = assets.Select(x => Dir + "/" + x).ToArray() } };
+        if (BuildPipeline.BuildAssetBundles(dir, builds, opts, BuildTarget.StandaloneWindows64) == null) throw new Exception("build failed: " + name);
+        Debug.Log("FIXTURE-OK clip-samples " + name + " -> " + dir);
+    }
+}
+```
+
+### The clip sampling oracle
+
+`scripts/make-clip-sample-goldens.py` writes `fixtures/clip-sample-unity-goldens.json`. In a scratch
+project of its own it loads the committed typed bundles, runs `AnimationClip.SampleAnimation` on a new
+hierarchy for each time, and records the values of the channels the clip drives. A clip loaded from a
+bundle has no editor curves, so this samples `m_MuscleClip`, as a player does.
+
+It samples each segment at its key and at 0.1, 0.25, 0.5, 0.75 and 0.9 of it, for `smooth`, `muscles`
+(on section 24's `humanoid` prefab), `frames`, `late` and `early` of this section, `dense`, `dense60`, `mixed` and
+`mecanim` of section 23, and `walk` of section 25.
+
+```bash
+python3 scripts/make-clip-sample-goldens.py --work <scratch dir on the Windows host> \
+  --settings '<section 23 projects, {version} in the path>' --unity 6000.3.26f1=<Unity.exe>
+```
+
+### Measured (2026-12-26, 6000.3.26f1)
+
+- **Dense samples are blended linearly**, each component by itself, rotations included (then
+  normalized). On `dense`, `dense60` and `mixed` a straight line is within 4.1e-7 of Unity; easing
+  with slopes of 0, as the export did, is up to 4.1e-2 off.
+- **Streamed float keys play their stored slopes**, as transform keys do.
+- **Dense frame `i` is at `m_BeginTime + i / m_SampleRate`** (#412), as in AssetStudio's FBX export
+  and not as in its `.anim` export.
+- **Before the first dense sample Unity holds its value, but not in the last frame before it**: there
+  `SampleAnimation` runs the line of the first two samples backwards. `late` jumps to
+  3.348 at 0.4 s and comes back to its first value, 1.909, at 0.5 s. No key of the clip has such a
+  value, so `sceneToGltf()` does not follow it: it holds the first sample.
+- **An `Animator` starts a clip at its `m_StartTime`** (#412), also when that is below 0. The build
+  writes 0 there unless `AnimationClipSettings.startTime` is set, so by default an `Animator` does
+  not play what `early` has before 0. `SampleAnimation` takes the clip's own times and does.
+- An `Animator` that plays the clip through a `PlayableGraph` gives the same values as
+  `SampleAnimation` for the three dense clips.
+
 ## 36. The Unity 2022.3 LTS bundles (#334)
 
 **What it is for:** the bundle families of the other sections from **2022.3.62f3**, an LTS version
@@ -8021,6 +8224,7 @@ copied: no other editor has it, and `ios` covers Metal.
 - **`plain` (6) and PVRTC (9).** Decoding those pixels does not depend on the editor.
 - **`spine` (19) and `diff` (30).** They test this library's own logic on one editor's bundles.
 - **The variant, split-alpha and rotation bundles (13, 14).** They probe the packer, not a layout.
+- **`clip-samples` (35).** It is there for the clip sampling oracle, which records 6000.3.26f1 only.
 
 ## 38. The `cubemap-array` bundles (#357)
 

@@ -229,10 +229,10 @@ test("only the objects AssetStudio cannot export lack a golden, each for its kno
     all.filter((o) => o.cls === cls && !o.entry!.exportError).length;
   assert.equal(
     exported("Mesh"),
-    57,
+    59,
     "main's triangle; detail, compressed, skinned and skinned-compressed of the mesh bundles; " +
       "the scene bundles' skinned mesh (#305) and the legacy-animation bundles' quad (#314), " +
-      "but 6000.6.4f1's typed ones",
+      "but 6000.6.4f1's typed ones; the clip-samples bundles' quad (#379)",
   );
   assert.equal(
     exported("AudioClip"),
@@ -259,12 +259,13 @@ test("only the objects AssetStudio cannot export lack a golden, each for its kno
   assert.equal(exported("VideoClip"), 12, "the video bundles of 2019.4, 2020.3, 2022.3 and 6000.3");
   assert.equal(
     exported("AnimationClip"),
-    174,
+    184,
     "the 17 clips of the animation, animator and scene bundles, the 2 of the legacy-animation " +
       "bundles (#314) and the 1 of the ui-animation bundles (#315) of 2019.4, 2020.3, 2022.3 and 6000.3, typed and not (#304), and 6000.6.4f1's legacy and dense clips without type trees, " +
       "whose bindings c37af7d misreads harmlessly (none, or one Transform binding); the " +
       "humanoid bundles' pose clip of 2019.4, 2020.3, 2022.3 and 6000.3 (#318), and the humanoid2 bundles' " +
-      "pose2 and upperchest clips of those editors (#325)",
+      "pose2 and upperchest clips of those editors (#325), and the 5 of the clip-samples " +
+      "bundles of 6000.3, typed and not (#379)",
   );
 });
 

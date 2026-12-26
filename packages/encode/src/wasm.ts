@@ -1,4 +1,4 @@
-/** What etc.ts uses of the Emscripten module of wasm/etcpak.js (exports: wasm_bindings.cpp). */
+/** What etcpak.ts uses of the Emscripten module of wasm/etcpak.js (exports: wasm_bindings.cpp). */
 export interface Etcpak extends Record<EncoderName, EncodeBlocks> {
   /** The WASM heap. Read it again after each `_malloc`, which may replace it. */
   readonly HEAPU8: Uint8Array;
@@ -7,9 +7,22 @@ export interface Etcpak extends Record<EncoderName, EncodeBlocks> {
 }
 
 /** The encoders of wasm_bindings.cpp. Emscripten puts a `_` before the names of C functions. */
-export type EncoderName = "_encode_etc1_rgb" | "_encode_etc2_rgb" | "_encode_etc2_rgba8";
+export type EncoderName =
+  | "_encode_etc1_rgb"
+  | "_encode_etc2_rgb"
+  | "_encode_etc2_rgba8"
+  | "_encode_bc1"
+  | "_encode_bc3"
+  | "_encode_bc7";
 
-type EncodeBlocks = (bgra: number, out: number, blocks: number, width: number) => void;
+type EncodeBlocks = (
+  pixels: number,
+  out: number,
+  blocks: number,
+  width: number,
+  maxPartitions: number,
+  uberLevel: number,
+) => void;
 
 /** Options of {@link initEncoder}. */
 export interface InitEncoderOptions {
@@ -29,11 +42,11 @@ const scope = globalThis as { location?: { href?: string } };
 let loading: Promise<Etcpak> | undefined;
 
 /**
- * Load the WASM encoder that the ETC formats need. The plain formats do not need it.
+ * Load the WASM encoder that the ETC and BC formats need. The plain formats do not need it.
  *
- * In a browser, call it once and wait for it before {@link encodeTexture} with an ETC format, with
- * `wasmPath`. In Node.js it is optional: `encodeTexture` loads the encoder itself. Once the encoder
- * is loaded, further calls do nothing.
+ * In a browser, call it once and wait for it before {@link encodeTexture} with one of these
+ * formats, with `wasmPath`. In Node.js it is optional: `encodeTexture` loads the encoder itself.
+ * Once the encoder is loaded, further calls do nothing.
  *
  * @param options where the WASM files are
  * @throws {Error} when the WASM files cannot be loaded; it can then be called again
@@ -81,7 +94,7 @@ async function instantiate(wasmPath?: string): Promise<Etcpak> {
     return await glue.default();
   } catch (error) {
     throw new Error(
-      `cannot load the ETC encoder from ${url ?? "the package's wasm/etcpak.js"}: ` +
+      `cannot load the texture encoder from ${url ?? "the package's wasm/etcpak.js"}: ` +
         (error instanceof Error ? error.message : String(error)),
     );
   }

@@ -1051,6 +1051,7 @@ Do not build on them in an application: a minor version may change one.
 |---|---|
 | `crc32(bytes, start?, end?)` | CRC-32 (reflected polynomial `0xEDB88320`, as PNG, gzip and zip use it) of `bytes[start..end)`, unsigned |
 | `formatSingle(value)`, `formatSingleInvariant(value)` | Write a float32 as .NET 8's `float.ToString()` does, under en-US and invariant culture |
+| `sourceFileOf(env, object)`, `SourceFile`, `SourceContainer` | The SerializedFile an object is in: its bytes, and where `load()` found it, through every bundle around it. `unity-asset-reader-write` puts changed files back with it |
 | `GltfWriter` and its types | See [glTF writer](#gltf-writer) |
 
 #### glTF writer

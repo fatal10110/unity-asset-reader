@@ -32,7 +32,7 @@ function legacyScene(): { env: Env; root: ObjectReader; walk: ObjectReader } {
 function patch(clip: ObjectReader, change: (data: AnimationClip) => Partial<AnimationClip>): void {
   const data = clip.read<AnimationClip>();
   const patched = { ...data, ...change(data) };
-  Object.defineProperty(clip, "read", { value: () => patched });
+  Object.defineProperty(clip, "read", { value: () => patched, configurable: true });
 }
 
 interface Channel {
@@ -157,6 +157,15 @@ test("a legacy clip's compressed rotation curve is a rotation channel (#484)", a
   assert.deepEqual(arm.output, EXPECTED);
   const report = await gltfValidator.validateBytes(glb);
   assert.equal(report.issues.numErrors, 0, JSON.stringify(report.issues.messages));
+});
+
+test("a legacy clip is not moved to a start time below 0: no Animator plays it (#412)", () => {
+  const { env, root, walk } = legacyScene();
+  makeLegacy(walk, [compressed()]);
+  patch(walk, (data) => ({ m_MuscleClip: { ...data.m_MuscleClip, m_StartTime: -0.5 } }));
+  const { channels } = parse(sceneToGltf(env, root, { clips: [walk] }));
+  assert.deepEqual(channels["Arm.rotation"]!.input, EXPECTED_TIMES);
+  assert.deepEqual(channels["Body.translation"]!.input, [0, 1]);
 });
 
 test("clipCurves() leaves the compressed rotation curves out, as the .anim export does", () => {

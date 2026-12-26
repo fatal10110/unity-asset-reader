@@ -23,7 +23,7 @@ import {
   type Human,
 } from "unity-asset-reader";
 import type { FloatCurve } from "./converter.js";
-import { evaluator } from "./cubic.js";
+import { evaluator, floatBefore, stepped } from "./cubic.js";
 import { MUSCLE_COUNT, muscleIndex } from "./muscle.js";
 
 /** A quaternion as x, y, z, w. */
@@ -403,7 +403,9 @@ const valueAt = (curve: FloatCurve | undefined, absent: number): ((t: number) =>
  *
  * The conversion is not linear in the muscles, so the curves' tangents do not
  * carry over: the clip is sampled at its `m_SampleRate` from 0 to its last
- * key, and at every key, for linear interpolation between the samples. A
+ * key, and at every key, for linear interpolation between the samples. Where a
+ * stepped key's value jumps, a sample one float32 step before the jump ends the
+ * hold, as `sampleCurves()` has it. A
  * muscle without a curve is 0 and a missing `RootQ` the identity, as
  * `HumanPose` defaults them; each sample's rotation keeps the hemisphere of
  * the one before, so interpolating takes the short way. The muscles are found
@@ -413,7 +415,8 @@ const valueAt = (curve: FloatCurve | undefined, absent: number): ((t: number) =>
  * translation DoFs are left out.
  *
  * @param avatar the Avatar, with a human description
- * @param curves the clip's float curves ({@link clipCurves}'s `float`)
+ * @param curves the clip's float curves, with the slopes Unity plays (`convertMuscleClip()`'s
+ *   `"unity"`), where {@link clipCurves} has slopes of 0
  * @param sampleRate the clip's `m_SampleRate`, samples per second
  * @param clip the clip's name, for an error
  * @returns the samples, or `undefined` when the clip has no muscle or
@@ -444,10 +447,17 @@ export function sampleHumanoid(
   const times = new Set<number>();
   let end = 0;
   for (const c of used) {
-    for (const k of c.keyframes) {
+    for (const [i, k] of c.keyframes.entries()) {
       // As float32, the sampler's input type: two times the same there are one sample.
-      times.add(Math.fround(k.time));
+      // glTF has none below 0: the sample at 0 has the curves' values there.
+      const time = Math.fround(k.time);
+      times.add(Math.max(time, 0));
       end = Math.max(end, k.time);
+      const prev = c.keyframes[i - 1];
+      if (prev && prev.value !== k.value && stepped(prev, k)) {
+        const hold = floatBefore(time);
+        if (hold > prev.time && hold > 0) times.add(hold);
+      }
     }
   }
   if (sampleRate > 0) {

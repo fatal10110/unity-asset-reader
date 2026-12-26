@@ -132,6 +132,7 @@ interface ExportedRoot {
  * hierarchy wins over what `findTOS` found for the same hash, as ModelConverter's
  * `GetPathFromHash` asks it (`CreateBonePathHash`) before the Avatar. Bindings
  * the scene does not write are left out, so one with no known name does no harm.
+ * Its keys have the slopes Unity plays, where `clipCurves()` has upstream's zeros.
  */
 function readClip(
   scene: Scene,
@@ -156,6 +157,7 @@ function readClip(
     tos,
     customCurveResolver(scene, clip, root?.gameObject),
     root?.written,
+    root ? "unity" : "upstream",
   );
   const transform = <T>(c: {
     curve: { m_Curve: Keyframe<T>[] };
@@ -197,11 +199,25 @@ function readClip(
   return { data, curves };
 }
 
+/**
+ * Move a clip that starts before 0 to start there, as an Animator plays it from
+ * `m_StartTime` on: glTF has no times below 0. A later start moves nothing.
+ */
+function startAtZero(curves: Curves, start: number): void {
+  if (!(start < 0)) return;
+  for (const kind of ["rotation", "euler", "position", "scale", "float"] as const) {
+    for (const { keyframes } of curves[kind]) {
+      for (const k of keyframes) k.time = Math.fround(k.time - start);
+    }
+  }
+}
+
 /** Options of {@link sceneToGltf}. */
 export interface SceneToGltfOptions {
   /**
    * The AnimationClips (class 74, objects of the same `env`) to write as glTF
-   * animations, each read as {@link clipCurves} reads it, with its paths and
+   * animations, each read as {@link clipCurves} reads it, but with the slopes
+   * Unity plays between the keys of a Mecanim clip, with its paths and
    * blend shapes named from the root's hierarchy too, without the bindings glTF
    * has no channel for, and with a legacy clip's compressed rotation curves.
    * None by default.
@@ -261,10 +277,13 @@ export interface SceneToGltfOptions {
  *   key (infinite slope) holds its value and jumps one float32 step before
  *   the next key, or makes the whole channel `STEP` when every key is
  *   stepped; weighted tangents fall back to plain Hermite (the curves carry
- *   no weights). A legacy clip's `m_CompressedRotationCurves` are unpacked as
- *   ModelConverter unpacks them, into `LINEAR` rotation channels: it reads
- *   their times and quaternions, not their packed slopes. A path with a plain
- *   quaternion curve too keeps the plain one. Skipped, as glTF has no channel
+ *   no weights). A clip that starts before 0 (`m_StartTime`) is moved to start
+ *   there, and what a clip has before its start is left out: glTF has no times
+ *   below 0. A legacy clip is not moved, as no Animator plays it; its
+ *   `m_CompressedRotationCurves` are unpacked as ModelConverter unpacks them,
+ *   into `LINEAR` rotation channels: it reads their times and quaternions, not
+ *   their packed slopes. A path with a plain quaternion curve too keeps the
+ *   plain one. Skipped, as glTF has no channel
  *   for them: `m_IsActive` and every other float or object reference curve,
  *   curves whose path names no node, and a clip left without channels. A
  *   binding glTF has no channel for is not named, so an unknown one, which
@@ -326,6 +345,8 @@ export function sceneToGltf(
   };
   const clips = (options.clips ?? []).map((clip) => {
     const { data, curves } = readClip(scene, clip, exported);
+    // An Animator does not play legacy clips.
+    if (!data.m_Legacy) startAtZero(curves, data.m_MuscleClip.m_StartTime);
     // Only a legacy clip plays them (ModelConverter.cs:811).
     const packed = data.m_Legacy ? data.m_CompressedRotationCurves : [];
     return {
