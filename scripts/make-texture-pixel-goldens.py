@@ -239,6 +239,9 @@ def dump(value, indent=0):
 def merged(path, recorded):
     """The golden's editors in EDITORS order: the ones just recorded, else as committed."""
     committed = json.loads(path.read_text())["editors"] if path.exists() else {}
+    unknown = [v for v in committed if v not in EDITORS]
+    if unknown:
+        raise SystemExit(f"{path.name} has entries of {', '.join(unknown)}, not in EDITORS")
     both = {**committed, **recorded}
     return {v: both[v] for v in EDITORS if v in both}
 
@@ -255,6 +258,8 @@ def main():
     exes = dict(u.split("=", 1) for u in a.unity)
     if not exes or not set(exes) <= set(EDITORS):
         raise SystemExit(f"--unity wants one or more of {', '.join(EDITORS)}")
+    for path in (GOLDEN, LAYER_GOLDEN):
+        merged(path, {})  # stops on an unknown editor before any editor runs
     editors = {}
     layered = {}
     for version in [v for v in EDITORS if v in exes]:
