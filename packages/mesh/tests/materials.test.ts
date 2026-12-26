@@ -89,8 +89,8 @@ function sceneMesh(fixture: string): MeshData {
   return env.objects.find((o) => o.type === ClassID.Mesh)!.read<MeshData>();
 }
 
-const SCENES = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"].flatMap((editor) =>
-  ["lz4", "lz4-notypetree"].map((build) => `editor/${editor}/scene/${build}/scene`),
+const SCENES = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"].flatMap(
+  (editor) => ["lz4", "lz4-notypetree"].map((build) => `editor/${editor}/scene/${build}/scene`),
 );
 for (const fixture of SCENES) {
   test(`${fixture}: its mesh exports with a texture and both UV channels`, async () => {

@@ -742,7 +742,7 @@ How to read the table:
   layout. Unity 2019.1 is the oldest version this project supports; layouts before that are covered
   by unit tests, not by bundles.
 - **Fixture** lists the Unity versions whose bundles the reader is tested on. "Yes" is 2019.4,
-  2020.3 and 6000.3.
+  2020.3, 2022.3 and 6000.3.
 
 | Class | Main fields of `asset.data` | From | Fixture |
 |---|---|---|---|
@@ -751,13 +751,13 @@ How to read the table:
 | `MonoBehaviour` (`MonoBehaviourFields`) | `script` (the `MonoScript` pointer), `gameObject`, `enabled`, `name`, and `fields`: every field of the script, with a type tree only, the file's own or [a supplied one](#scripts-in-files-built-without-type-trees) | Any | Yes |
 | `MonoScript` (`MonoScriptFields`) | `className`, `namespace`, `assemblyName` | 3.4 | Yes |
 | `Material` (`MaterialFields`) | `shader` pointer, keywords, and `savedProperties`: `texEnvs` (texture slots), `floats`, `ints`, `colors` | 3.4 | Yes |
-| `Shader` (`ShaderFields`) | `parsedForm`: the parsed ShaderLab (`name`, properties, sub-shaders, passes, render state, keywords, each variant's parameters); `platforms` and `compressedBlob`: every platform's compiled programs, LZ4-compressed, not decoded | 2019.1 | 2019.4, 2020.3, 6000.3.26f1, 6000.6 |
+| `Shader` (`ShaderFields`) | `parsedForm`: the parsed ShaderLab (`name`, properties, sub-shaders, passes, render state, keywords, each variant's parameters); `platforms` and `compressedBlob`: every platform's compiled programs, LZ4-compressed, not decoded | 2019.1 | 2019.4, 2020.3, 2022.3, 6000.3.26f1, 6000.6 |
 | `Texture2D` (`Texture2DFields`) | `width`, `height`, `format` (a `TextureFormat`), `mipCount`, `textureSettings`, `platform` and `imageData`, still encoded (inline or from the `.resS`). Decode it with [`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md) | Any (gates from 2.6; tested from 3.4) | Yes |
-| `Cubemap` (`CubemapFields`) | The `Texture2D` fields of its six faces (`imageData` holds each face with its own mip levels, one after the other) and `sourceTextures`. Decode it with [`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md) | 2019.1 | 2019.4, 2020.3, 6000.3, 6000.6 |
-| `Texture2DArray` (`Texture2DArrayFields`) | `width`, `height`, `depth` (the slice count), `format` (a `GraphicsFormat`; `textureFormatOfGraphicsFormat` maps it), `mipCount`, `colorSpace`, `textureSettings`, `platform` and `imageData`: each slice with its own mip levels, still encoded | 2019.1 | 2019.4, 2020.3, 6000.3, 6000.6 |
-| `Texture3D` (`Texture3DFields`) | The same fields as `Texture2DArray`; `depth` is the depth of level 0, and `imageData` holds the levels one after the other, level `n` `max(1, depth >> n)` slices deep | 2019.1 | 2019.4, 2020.3, 6000.3, 6000.6 |
-| `Sprite` (`SpriteFields`) | `rect`, `pivot`, `border`, `pixelsToUnits`, `renderData` (texture area and mesh). Cut it out with `unity-asset-reader-texture` | 4.3 | 2019.4, 6000.3, 6000.6 |
-| `SpriteAtlas` (`SpriteAtlasFields`) | `renderDataMap`; before 6000.6 also `packedSprites`, from 6000.6 each entry holds its sprite instead (`spriteInstanceData`: name, rect, pivot, border, mesh) | 2017.1 | 2019.4, 6000.3, 6000.6 |
+| `Cubemap` (`CubemapFields`) | The `Texture2D` fields of its six faces (`imageData` holds each face with its own mip levels, one after the other) and `sourceTextures`. Decode it with [`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md) | 2019.1 | 2019.4, 2020.3, 2022.3, 6000.3, 6000.6 |
+| `Texture2DArray` (`Texture2DArrayFields`) | `width`, `height`, `depth` (the slice count), `format` (a `GraphicsFormat`; `textureFormatOfGraphicsFormat` maps it), `mipCount`, `colorSpace`, `textureSettings`, `platform` and `imageData`: each slice with its own mip levels, still encoded | 2019.1 | 2019.4, 2020.3, 2022.3, 6000.3, 6000.6 |
+| `Texture3D` (`Texture3DFields`) | The same fields as `Texture2DArray`; `depth` is the depth of level 0, and `imageData` holds the levels one after the other, level `n` `max(1, depth >> n)` slices deep | 2019.1 | 2019.4, 2020.3, 2022.3, 6000.3, 6000.6 |
+| `Sprite` (`SpriteFields`) | `rect`, `pivot`, `border`, `pixelsToUnits`, `renderData` (texture area and mesh). Cut it out with `unity-asset-reader-texture` | 4.3 | 2019.4, 2022.3, 6000.3, 6000.6 |
+| `SpriteAtlas` (`SpriteAtlasFields`) | `renderDataMap`; before 6000.6 also `packedSprites`, from 6000.6 each entry holds its sprite instead (`spriteInstanceData`: name, rect, pivot, border, mesh) | 2017.1 | 2019.4, 2022.3, 6000.3, 6000.6 |
 | `AudioClip` (`AudioClipFields`) | `channels`, `frequency`, `length`, `compressionFormat` and `audioData`: the sound bank as stored (usually FSB5), not decoded | 3.4 | Yes |
 | `VideoClip` (`VideoClipFields`) | `width`, `height`, `frameRate`, `frameCount` and `videoData`: the video file as imported (e.g. WebM, MP4), not decoded | 5.6 | Yes |
 | `Font` (`FontFields`) | `fontData`: the TrueType/OpenType file; `fontNames`, `fontSize`, `characterRects` | 3.4 | Yes |
@@ -1117,17 +1117,17 @@ and compared with what UnityPy reads from the same files. The class readers are 
 
 | Tested on bundles | Unity versions | What they cover |
 |---|---|---|
-| Containers and the basic classes | 2019.4.41f2, 2020.3.30f1, 6000.3.25f1 | SerializedFile formats 21 and 22; UnityFS formats 7 and 8; LZ4, LZMA and uncompressed blocks; with and without type trees, and version-stripped |
+| Containers and the basic classes | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.25f1 | SerializedFile formats 21 and 22; UnityFS formats 7 and 8; LZ4, LZMA and uncompressed blocks; with and without type trees, and version-stripped |
 | Format 23 | 6000.6.4f1 | Metadata and type tree dumps |
-| `Sprite`, `SpriteAtlas` | 2019.4.41f2, 6000.3.25f1, 6000.6.4f1 | Sprites on their own and in atlases: flipped by packing, trimmed, with tight meshes |
-| `Cubemap`, `Texture2DArray`, `Texture3D` | All four | Several formats, with mip levels (2019.4: `Texture3D` as RGBA32 only) |
-| `Shader` | All four | DX11, GLES3 and Vulkan builds, and Metal from 2020.3 and 6000.3 |
-| `Mesh` skin and blend shapes | All four | Up to four bone influences per vertex and two blend shapes; plain and compressed (not 2020.3). The skin is also compared with AssetStudio's (not 6000.6) |
-| `Avatar`, `AnimatorController`, `Animator`, `AnimatorOverrideController` | All four | A humanoid and a generic avatar, and a controller with layers, a mask, a sub-state machine and blend trees |
-| `AnimationClip`, `Animation` | All four | Legacy clips with every curve kind, and Mecanim clips with bindings, a sprite swap and events |
-| `GameObject`, `Transform`, `RectTransform`, `MeshFilter`, `MeshRenderer`, `SkinnedMeshRenderer` | All four | Two prefabs, one skinned and one humanoid, and a Canvas with three children |
+| `Sprite`, `SpriteAtlas` | 2019.4.41f2, 2022.3.62f3, 6000.3.25f1, 6000.6.4f1 | Sprites on their own and in atlases: flipped by packing, trimmed, with tight meshes |
+| `Cubemap`, `Texture2DArray`, `Texture3D` | All five | Several formats, with mip levels (2019.4: `Texture3D` as RGBA32 only) |
+| `Shader` | All five | DX11, GLES3 and Vulkan builds, and Metal from 2020.3, 2022.3 and 6000.3 |
+| `Mesh` skin and blend shapes | All five | Up to four bone influences per vertex and two blend shapes; plain and compressed (not 2020.3). The skin is also compared with AssetStudio's (not 6000.6) |
+| `Avatar`, `AnimatorController`, `Animator`, `AnimatorOverrideController` | All five | A humanoid and a generic avatar, and a controller with layers, a mask, a sub-state machine and blend trees |
+| `AnimationClip`, `Animation` | All five | Legacy clips with every curve kind, and Mecanim clips with bindings, a sprite swap and events |
+| `GameObject`, `Transform`, `RectTransform`, `MeshFilter`, `MeshRenderer`, `SkinnedMeshRenderer` | All five | Two prefabs, one skinned and one humanoid, and a Canvas with three children |
 
-"All four" is 2019.4.41f2, 2020.3.30f1, 6000.3.26f1 and 6000.6.4f1. For the classes in those rows,
+"All five" is 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1 and 6000.6.4f1. For the classes in those rows,
 every layout from 2019.1 to 6000.6 is also tested against Unity's own type trees.
 
 - **Only in unit tests:** the class readers' layouts from Unity 3.4 on that no bundle has, and their

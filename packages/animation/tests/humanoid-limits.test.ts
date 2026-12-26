@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Animator, Avatar, Axes, Env } from "unity-asset-reader";
+import { floatBefore } from "../src/cubic.js";
 import {
   axesRotation,
   humanRotations,
@@ -104,6 +105,41 @@ test("muscleIndex is muscleName's inverse over the 95 muscles", () => {
     assert.equal(muscleIndex(other), -1, other);
   }
   assert.equal(muscleName(7 + 7 + 28 + 41), "Left Arm Twist In-Out");
+});
+
+test("sampling: a stepped muscle holds its value until just before its next key", () => {
+  const key = (time: number, value: number, slope: number) => ({
+    time,
+    value,
+    inSlope: slope,
+    outSlope: slope,
+  });
+  const arm = (slope: number, value: number) => [
+    {
+      path: "",
+      attribute: "Left Arm Down-Up",
+      classId: 95,
+      keyframes: [key(0, 0, slope), key(0.25, value, slope), key(0.5, value, slope)],
+    },
+  ];
+  const { times, bones } = sampleHumanoid(avatar, arm(Infinity, 0.5), 10, "clip")!;
+  const hold = floatBefore(0.25);
+  assert.deepEqual(times, [
+    0,
+    Math.fround(0.1),
+    Math.fround(0.2),
+    hold,
+    0.25,
+    Math.fround(0.3),
+    Math.fround(0.4),
+    0.5,
+  ]);
+  const upperArm = bones.find((b) => b.node === nodeOf(14))!.rotations;
+  assert.deepEqual(upperArm[3], upperArm[0], "held until the jump");
+  assert.notDeepEqual(upperArm[4], upperArm[3]);
+  // No jump, no extra sample: a stepped key of the same value, or a curve that is not stepped.
+  assert.equal(sampleHumanoid(avatar, arm(Infinity, 0), 10, "clip")!.times.length, 7);
+  assert.equal(sampleHumanoid(avatar, arm(0, 0.5), 10, "clip")!.times.length, 7);
 });
 
 test("sampling: the clip's rate plus every key, one hemisphere, the curves' end held", () => {

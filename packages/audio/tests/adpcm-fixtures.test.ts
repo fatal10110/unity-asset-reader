@@ -60,15 +60,15 @@ function checkAgainstGoldens(name: string, channels: number, frames: number): nu
 }
 
 // Acceptance (#251): the IMAADPCM clips of every adpcm bundle, 2019.4.41f2,
-// 2020.3.30f1 and 6000.3.26f1, each lz4, lz4-notypetree and stripped.
+// 2020.3.30f1, 2022.3.62f3 and 6000.3.26f1, each lz4, lz4-notypetree and stripped.
 test("mono IMAADPCM tone-adpcm converts to AssetStudio's ConvertToWav() WAV, byte for byte", () => {
   // tone.wav of section 11 has 5512 frames; Unity encodes 87 whole IMA ADPCM
   // frames of 64 samples and the bank header says 5568.
-  assert.equal(checkAgainstGoldens("tone-adpcm", 1, 5568), 9);
+  assert.equal(checkAgainstGoldens("tone-adpcm", 1, 5568), 12);
 });
 
 test("stereo IMAADPCM stereo-adpcm converts to AssetStudio's ConvertToWav() WAV, byte for byte", () => {
   // A different sine per channel. 4000 frames in the WAV, 63 whole IMA ADPCM
   // frames (4032) in the bank.
-  assert.equal(checkAgainstGoldens("stereo-adpcm", 2, 4032), 9);
+  assert.equal(checkAgainstGoldens("stereo-adpcm", 2, 4032), 12);
 });
