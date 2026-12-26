@@ -45,7 +45,7 @@ jobs:
       # The texture decode tests fail instead of skipping when the WASM is missing.
       REQUIRE_WASM: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           # The plan reads the package.json files at the base commit.
@@ -84,7 +84,7 @@ jobs:
     env:
       REQUIRE_WASM: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
           fetch-depth: 0
@@ -146,7 +146,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Tag
         env:
           PUBLISHED: ${{ needs.publish.outputs.published }}
