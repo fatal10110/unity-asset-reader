@@ -52,7 +52,7 @@ const models = (
   ) as { models: Record<string, Record<string, Record<string, ModelDump>>> }
 ).models;
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"];
 const VARIANTS = ["lz4", "lz4-notypetree"];
 const fixture = (editor: string, variant: string) => `editor/${editor}/scene/${variant}/scene`;
 
@@ -139,7 +139,7 @@ const z = (b: string) => (b === "80000000" ? "00000000" : b);
 const zs = (list: string[]) => list.map(z);
 const hexOf = (values: number[]) => values.map(bits);
 
-/** The scene fixtures ModelConverter has a dump for: 2019.4, 2020.3, 6000.3 (and what else c37af7d reads). */
+/** The scene fixtures ModelConverter has a dump for: 2019.4, 2020.3, 2022.3, 6000.3 (and what else c37af7d reads). */
 const dumped = Object.keys(models).filter((key) => /^editor\/[^/]+\/scene\//.test(key));
 
 const exported = new Map<string, Gltf>();
@@ -160,8 +160,8 @@ function dumpOf(key: string): ModelDump {
   return dumps[0]!;
 }
 
-test("the oracle has a ModelConverter dump of the scene for 2019.4, 2020.3 and 6000.3, both builds", () => {
-  for (const editor of EDITORS.slice(0, 3)) {
+test("the oracle has a ModelConverter dump of the scene for 2019.4, 2020.3, 2022.3 and 6000.3, both builds", () => {
+  for (const editor of EDITORS.slice(0, 4)) {
     for (const variant of VARIANTS)
       assert.ok(dumped.includes(fixture(editor, variant)), fixture(editor, variant));
   }
@@ -247,7 +247,7 @@ test("skin joints, inverse bind matrices and vertices equal ModelConverter's, fl
       });
     }
   }
-  assert.equal(compared, 2 * 2 * 2, "the Skin and the Prop mesh of 2019.4 and 2020.3, both builds");
+  assert.equal(compared, 3 * 2 * 2, "the Skin and the Prop mesh of 2019.4 to 2022.3, both builds");
 });
 
 test("morph targets are ModelConverter's morph vertices of each channel's last frame", () => {
@@ -288,7 +288,7 @@ test("morph targets are ModelConverter's morph vertices of each channel's last f
       compared++;
     }
   }
-  assert.equal(compared, 4, "the Skin of 2019.4 and 2020.3, both builds");
+  assert.equal(compared, 6, "the Skin of 2019.4 to 2022.3, both builds");
 });
 
 /** Our sampler of a channel: its times and each key's [in, value, out] components. */
@@ -450,8 +450,8 @@ test("sampler values at the keys equal clipCurves() and ModelConverter's tracks,
       }
     }
   }
-  // 2019.4 and 2020.3: 5 tracks per build; 6000.3: the 3 transform tracks per build.
-  assert.ok(tracks >= 4 * 5 + 2 * 3, `${tracks} tracks compared`);
+  // 2019.4, 2020.3 and 2022.3: 5 tracks per build; 6000.3: the 3 transform tracks per build.
+  assert.ok(tracks >= 6 * 5 + 2 * 3, `${tracks} tracks compared`);
 });
 
 /** Unity's Hermite segment, written out independently of src/cubic.ts. */
@@ -620,7 +620,7 @@ function semantic(g: Gltf) {
   };
 }
 
-test("the four editors' scenes export the same glTF, typed and not, 6000.6 included", () => {
+test("the five editors' scenes export the same glTF, typed and not, 6000.6 included", () => {
   const reference = semantic(exportOf(fixture("2019.4.41f2", "lz4")));
   for (const editor of EDITORS) {
     for (const variant of VARIANTS) {

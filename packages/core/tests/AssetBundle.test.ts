@@ -120,7 +120,7 @@ test("the AssetBundle checks cover formats 21 and 22, typed and not, every edito
       seen.add(`${name.split("/")[1]} ${sf.formatVersion} ${kind}`);
     }
   }
-  for (const editor of ["2019.4.41f2 21", "2020.3.30f1 22", "6000.3.25f1 22"]) {
+  for (const editor of ["2019.4.41f2 21", "2020.3.30f1 22", "2022.3.62f3 22", "6000.3.25f1 22"]) {
     for (const kind of ["typed", "notypetree"]) assert.ok(seen.has(`${editor} ${kind}`));
   }
   // Every variant's four bundles, per editor, the Material bundle (#40),
@@ -131,7 +131,7 @@ test("the AssetBundle checks cover formats 21 and 22, typed and not, every edito
   // mesh bundles (#285), and the animator (#303), animation (#302), scene
   // (#305), legacy-animation (#314) and ui-animation (#315) bundles of 2019.4,
   // 2020.3 and 6000.3.26f1.
-  assert.equal(NO_TYPE_TREE.length, 58);
+  assert.equal(NO_TYPE_TREE.length, 77);
 });
 
 // --- m_Container entries, resolved ----------------------------------------------
@@ -182,12 +182,13 @@ for (const name of [...TYPED, ...NO_TYPE_TREE]) {
 
 // --- a version-stripped build, read from its bytes ----------------------------------
 
-test("the version-stripped fixtures record no version, and cover both stripped editors", () => {
+test("the version-stripped fixtures record no version, and cover every stripped editor", () => {
   // Their AssetBundles go through the typed checks above: read() equals the
   // oracle's dump and readTypeTree(), the 2017.3+ layout picked by the bytes.
   assert.deepEqual([...new Set(VERSION_STRIPPED.map((n) => n.split("/")[1]))].sort(), [
     "2019.4.41f2",
     "2020.3.30f1",
+    "2022.3.62f3",
     "6000.3.25f1",
     "6000.3.26f1",
   ]);

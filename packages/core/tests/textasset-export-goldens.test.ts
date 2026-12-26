@@ -12,7 +12,7 @@ import { load, type Asset } from "../src/index.js";
 const EXPORT_GOLDENS = "../../../fixtures/assetstudio-export-goldens.json";
 
 /** The number of TextAssets the export goldens hold; a new one must raise it. */
-const TEXT_ASSETS = 32;
+const TEXT_ASSETS = 38;
 
 interface TextAssetEntry {
   class: string;

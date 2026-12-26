@@ -120,6 +120,8 @@ test("a dynamic font's 0x0 Font Texture: fields as the golden, read() has empty 
     "2019.4.41f2 lz4-notypetree",
     "2020.3.30f1 lz4",
     "2020.3.30f1 lz4-notypetree",
+    "2022.3.62f3 lz4",
+    "2022.3.62f3 lz4-notypetree",
     "6000.3.25f1 lz4",
     "6000.3.25f1 lz4-notypetree",
   ]);

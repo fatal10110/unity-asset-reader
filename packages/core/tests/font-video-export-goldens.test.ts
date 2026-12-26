@@ -13,8 +13,8 @@ import { load, type Asset } from "../src/index.js";
 const EXPORT_GOLDENS = "../../../fixtures/assetstudio-export-goldens.json";
 
 /** The number of Fonts and VideoClips the export goldens hold; a new one must raise it. */
-const FONTS = 9;
-const VIDEO_CLIPS = 9;
+const FONTS = 12;
+const VIDEO_CLIPS = 12;
 
 type Exported = { size: number; sha256: string; extension: string };
 interface Entry {

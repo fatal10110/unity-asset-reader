@@ -36,7 +36,7 @@ import {
 } from "./media.js";
 import { filled, serializedOf, TPK, tpkReader, versionOf } from "./tpk-layouts.js";
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"];
 const BUNDLES = EDITORS.flatMap((v) =>
   ["windows", "android"].map((b) => `editor/${v}/cube-array-3d/${b}`),
 );

@@ -19,7 +19,7 @@ import { typedTwin } from "./class-readers.js";
 import { readerOf, versionRefusal, withTail, type Template } from "./media.js";
 import { filled, serializedOf, TPK, tpkReader, treeAt, versionOf } from "./tpk-layouts.js";
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"];
 /** Every ui-animation bundle: typed and not, per editor (6000.6.4f1's in modern-goldens.json). */
 const FIXTURES = EDITORS.flatMap((editor) =>
   ["lz4", "lz4-notypetree"].map((kind) => `editor/${editor}/ui-animation/${kind}/ui-animation`),

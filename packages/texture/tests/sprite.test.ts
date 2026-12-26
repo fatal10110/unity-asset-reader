@@ -58,7 +58,9 @@ before(async () => {
 
 const wasmTest = (name: string, fn: () => Promise<void>) => test(name, { skip }, fn);
 
-const FIXTURES = ["editor/2019.4.41f2/sprite/sprites", "editor/6000.3.25f1/sprite/sprites"];
+const FIXTURES = ["2019.4.41f2", "2022.3.62f3", "6000.3.25f1"].map(
+  (editor) => `editor/${editor}/sprite/sprites`,
+);
 
 /** One fixture sprite, where its pixels are, and what the oracle says it is. */
 interface FixtureSprite {
@@ -127,7 +129,7 @@ for (const s of SPRITES) {
   });
 }
 
-test("the sprite checks cover both editors, every packing flip, and masks that cut", () => {
+test("the sprite checks cover every editor, every packing flip, and masks that cut", () => {
   const seen = new Set<string>();
   for (const s of SPRITES) {
     seen.add(s.fixture);

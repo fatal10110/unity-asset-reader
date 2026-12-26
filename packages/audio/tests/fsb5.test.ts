@@ -6,7 +6,7 @@ import { golden, loadFixture } from "../../../fixtures/helpers.js";
 import { Fsb5Codec, fsb5ToWav, readFsb5 } from "../src/index.js";
 import { bank, concat, int16be, single, words } from "./bank.js";
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.25f1"];
 const VARIANTS = ["lz4", "lz4-notypetree", "stripped"];
 
 /** A float golden (`"f32:<hex>"`, plan §5) as a number. */

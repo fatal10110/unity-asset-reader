@@ -18,7 +18,7 @@ import { typedTwin } from "./class-readers.js";
 import { readerOf, versionRefusal, withTail, type Template } from "./media.js";
 import { filled, serializedOf, TPK, tpkReader, treeAt, versionOf } from "./tpk-layouts.js";
 
-const EDITORS = ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"];
+const EDITORS = ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"];
 const KINDS = ["lz4", "lz4-notypetree"];
 
 /**
@@ -103,9 +103,9 @@ test("the fixtures fill the streamed, dense and constant parts, the bindings and
     };
     // Streamed: sparse keys; dense: a key every frame without high-quality
     // curves; constant: flat curves; mixed: all three.
-    const sixThousand = editor.startsWith("6000.");
-    // 6000.x counts the sprite swap apart, as its one discrete curve.
-    assert.deepEqual(parts("mecanim"), [sixThousand ? 18 : 19, 0, 0], editor);
+    const split = !/^20(19|20)\./.test(editor);
+    // From 2022.3.19 the sprite swap is counted apart, as the one discrete curve.
+    assert.deepEqual(parts("mecanim"), [split ? 18 : 19, 0, 0], editor);
     assert.deepEqual(parts("dense"), [0, 3, 0], editor);
     assert.deepEqual(parts("dense60"), [0, 4, 0], editor);
     assert.deepEqual(parts("constant"), [0, 0, 4], editor);
@@ -114,7 +114,7 @@ test("the fixtures fill the streamed, dense and constant parts, the bindings and
     assert.equal(dense.m_SampleArray.length, dense.m_CurveCount * dense.m_FrameCount, editor);
     const streamed = clips.get("mecanim")!.m_MuscleClip.m_Clip.data.m_StreamedClip;
     assert.ok(streamed.data.length > 0, editor);
-    assert.equal(streamed.discreteCurveCount, sixThousand ? 1 : undefined, editor);
+    assert.equal(streamed.discreteCurveCount, split ? 1 : undefined, editor);
 
     // The legacy clip keeps every curve kind in the curve arrays, its muscle
     // clip empty; the Mecanim clips empty the curve arrays and keep the events.
@@ -152,17 +152,17 @@ test("the fixtures fill the streamed, dense and constant parts, the bindings and
   }
 });
 
-test("the version-gated fields: 2022.x ones in 6000.x, metaData in 6000.6 only", () => {
+test("the version-gated fields: 2022.x ones from 2022.3 on, metaData in 6000.6 only", () => {
   for (const editor of EDITORS) {
     const mecanim = clipsOf(editor).get("mecanim")!;
     const legacy = clipsOf(editor).get("legacy")!;
     const binding = mecanim.m_ClipBindingConstant.genericBindings[0]!;
-    const sixThousand = editor.startsWith("6000.");
-    assert.equal("isIntCurve" in binding, sixThousand, editor);
-    assert.equal("isSerializeReferenceCurve" in binding, sixThousand, editor);
+    const from2022 = !/^20(19|20)\./.test(editor);
+    assert.equal("isIntCurve" in binding, from2022, editor);
+    assert.equal("isSerializeReferenceCurve" in binding, from2022, editor);
     assert.equal("metaData" in binding, editor === "6000.6.4f1", editor);
-    assert.equal("flags" in legacy.m_FloatCurves[0]!, sixThousand, editor);
-    assert.equal("flags" in legacy.m_PPtrCurves[0]!, sixThousand, editor);
+    assert.equal("flags" in legacy.m_FloatCurves[0]!, from2022, editor);
+    assert.equal("flags" in legacy.m_PPtrCurves[0]!, from2022, editor);
   }
 });
 
