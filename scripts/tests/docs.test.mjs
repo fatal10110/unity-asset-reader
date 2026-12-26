@@ -22,6 +22,7 @@ test("package repository metadata points at the renamed repo (#199)", () => {
     "shader",
     "animation",
     "write",
+    "encode",
     "cli",
     "decoder",
   ]) {
@@ -46,6 +47,7 @@ const PACKAGE_READMES = {
   shader: "packages/shader/README.md",
   animation: "packages/animation/README.md",
   write: "packages/write/README.md",
+  encode: "packages/encode/README.md",
 };
 
 /** READMEs of applications, which ship in a tarball too but have no API to document (#338). */
