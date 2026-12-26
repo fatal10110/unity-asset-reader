@@ -39,7 +39,9 @@ const env = load({ name: "ui.bundle", data: readFileSync("ui.bundle") });
 for await (const image of images(env)) {
   const { kind, name, pathId, rgba, width, height } = image;
   if (width === 0 || height === 0) continue; // a dynamic font's empty texture has no PNG
-  writeFileSync(`${kind}-${name}-${pathId}.png`, encodePng({ data: rgba, width, height }));
+  // The name comes from the game's file: replace what a file name cannot hold.
+  const file = `${kind}-${name.replace(/[\\/:*?"<>|]/g, "_")}-${pathId}.png`;
+  writeFileSync(file, encodePng({ data: rgba, width, height }));
 }
 ```
 
@@ -188,7 +190,9 @@ for (const entry of diff(oldEnv, newEnv)) {
     console.log(entry.path, "resized", result.before, "->", result.after);
   } else {
     console.log(entry.path, `${(result.changedShare * 100).toFixed(1)}% of pixels changed`);
-    writeFileSync(`${entry.name}.diff.png`, encodePng(result.image));
+    // The name comes from the game's file: replace what a file name cannot hold.
+    const name = entry.name.replace(/[\\/:*?"<>|]/g, "_");
+    writeFileSync(`${name}.diff.png`, encodePng(result.image));
   }
 }
 ```

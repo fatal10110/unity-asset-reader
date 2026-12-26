@@ -54,13 +54,15 @@ See [Leave out what cannot be converted](#leave-out-what-cannot-be-converted).
 ### Save a .shader file in Node.js
 
 `writeFileSync` writes a string as UTF-8, which gives the file AssetStudio writes. Shader names
-can contain `/`, so replace it for the file name.
+can contain `/` and other characters that a file name cannot hold, so replace them.
 
 ```js
 import { writeFileSync } from "node:fs";
 
 const text = shaderToText(asset.reader);
-writeFileSync(`${asset.name.replaceAll("/", "_")}.shader`, text);
+// The name comes from the game's file: replace what a file name cannot hold.
+const name = asset.name.replace(/[\\/:*?"<>|]/g, "_");
+writeFileSync(`${name}.shader`, text);
 ```
 
 ### Leave out what cannot be converted
