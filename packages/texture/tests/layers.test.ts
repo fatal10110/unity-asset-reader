@@ -28,9 +28,10 @@ import {
   decodeTexture3D,
 } from "../src/layers.js";
 
-// Cubemap faces, Texture2DArray slices and Texture3D depth slices (#331). The
-// pixels of every level of each face and slice of the cube-array-3d bundles
-// (fixtures/BUILDING.md section 32) are the Unity editor's, recorded by
+// Cubemap faces, Texture2DArray slices, Texture3D depth slices (#331) and
+// CubemapArray faces (#357). The pixels of every level of each face and slice of
+// the cube-array-3d and cubemap-array bundles (fixtures/BUILDING.md sections 32
+// and 38) are the Unity editor's, recorded by
 // scripts/make-texture-pixel-goldens.py (plan section 5, revision
 // 2026-11-10a); UnityPy's level 0 of each array slice is a second check.
 // Without a built WASM the decode tests skip, as in decode.test.ts.
@@ -55,7 +56,7 @@ interface EditorTexture {
   format: number;
   width: number;
   height: number;
-  /** Faces (6), slices or depth. */
+  /** Faces (6 a cube), slices or depth. */
   depth: number;
   mipCount: number;
   /** levels[mip][face or slice]: RGBA8, rows bottom first, base64. */
@@ -77,7 +78,7 @@ const MIPS = json<{ editors: Sets<{ levels: string[] }> }>(
   "texture-pixel-unity-goldens.json",
 ).editors;
 
-/** One texture of a cube-array-3d bundle, as `obj.read()` returns it, and the editor's pixels. */
+/** One texture of a cube-array-3d or cubemap-array bundle, as `obj.read()` returns it, and the editor's pixels. */
 interface Layered {
   where: string;
   bundle: string;
@@ -92,7 +93,9 @@ const LAYERED: Layered[] = Object.entries(LAYERS).flatMap(([version, sets]) =>
     assert.equal(sha256(data), hash, bundle);
     return load([{ name: bundle, data }])
       .objects.filter((obj) =>
-        [ClassID.Cubemap, ClassID.Texture2DArray, ClassID.Texture3D].includes(obj.type),
+        [ClassID.Cubemap, ClassID.CubemapArray, ClassID.Texture2DArray, ClassID.Texture3D].includes(
+          obj.type,
+        ),
       )
       .map((reader) => {
         const name = reader.read<{ m_Name: string }>().m_Name;
@@ -107,6 +110,9 @@ const LAYERED: Layered[] = Object.entries(LAYERS).flatMap(([version, sets]) =>
 function decode(t: Layered, mip: number): Promise<RgbaImage[]> {
   if (t.reader.type === ClassID.Cubemap)
     return decodeCubemap(t.reader.read<CubemapData>(), { mip });
+  if (t.reader.type === ClassID.CubemapArray) {
+    return decodeCubemapArray(t.reader.read<CubemapArrayData>(), { mip });
+  }
   if (t.reader.type === ClassID.Texture3D) {
     return decodeTexture3D(t.reader.read<Texture3DData>(), { mip });
   }
@@ -168,16 +174,15 @@ function astcException(t: Layered, version: string): boolean {
 }
 
 /**
- * Not covered by exception 1, whose ruling names four editors: 2022.3 (#334) shows the same
- * difference of 1 for ASTC_4x4 cubemap faces and 3D slices. Until the owner rules on it, these two
- * textures are left out of the comparison and held to the plan's bound in a `todo` test below.
+ * Not covered by exception 1, whose ruling names four editors and three classes: 2022.3 (#334)
+ * shows the same difference of 1 for ASTC_4x4 cubemap faces and 3D slices, and `CubemapArray`
+ * (#357) in both its editors. Until the owner rules on it, these textures are left out of the
+ * comparison and held to the plan's bound in a `todo` test below.
  */
 function awaitsRuling(t: Layered): boolean {
-  return (
-    t.where.startsWith("2022.3.62f3 ") &&
-    t.editor.format === TextureFormat.ASTC_RGB_4x4 &&
-    t.editor.class !== "Texture2DArray"
-  );
+  if (t.editor.format !== TextureFormat.ASTC_RGB_4x4) return false;
+  if (t.editor.class === "CubemapArray") return true;
+  return t.where.startsWith("2022.3.62f3 ") && t.editor.class !== "Texture2DArray";
 }
 
 /**
@@ -210,16 +215,26 @@ test("the bundles hold each class in each format, Texture3D compressed from 2020
       version === "2019.4.41f2" ? [4] : [4, 10, 25, 47, 48],
       version,
     );
+    // UNorm and sRGB each, in the two editors of section 38.
+    assert.deepEqual(
+      by("CubemapArray"),
+      ["2022.3.62f3", "6000.3.26f1"].includes(version)
+        ? [4, 4, 10, 10, 25, 25, 47, 47, 48, 48]
+        : [],
+      version,
+    );
     for (const t of own) {
-      const data = t.reader.read<Texture2DData & Texture3DData>();
+      const data = t.reader.read<Texture2DData & Texture3DData & CubemapArrayData>();
       const format =
         t.editor.class === "Cubemap"
           ? data.m_TextureFormat
           : textureFormatOfGraphicsFormat(data.m_Format);
       assert.equal(format, t.editor.format, t.where);
-      const depth = t.editor.class === "Cubemap" ? 6 : data.m_Depth;
+      const array = t.editor.class === "CubemapArray";
+      const depth =
+        t.editor.class === "Cubemap" ? 6 : array ? 6 * data.m_CubemapCount : data.m_Depth;
       assert.deepEqual(
-        [data.m_Width, data.m_Height, depth, data.m_MipCount],
+        [data.m_Width, array ? data.m_Width : data.m_Height, depth, data.m_MipCount],
         [t.editor.width, t.editor.height, t.editor.depth, t.editor.mipCount],
         t.where,
       );
@@ -324,12 +339,13 @@ wasmTest(
   },
 );
 
-test("2022.3's ASTC_4x4 cubemap faces and 3D slices = the editor's", {
+test("ASTC_4x4 of 2022.3's cubemap faces and 3D slices, and of CubemapArray = the editor's", {
   skip,
-  todo: "off by 1; the owner's ruling on #331 does not name 2022.3 (#334)",
+  todo: "off by 1; the owner's ruling on #331 names neither 2022.3 (#334) nor CubemapArray (#357)",
 }, async () => {
   const own = LAYERED.filter(awaitsRuling);
-  assert.equal(own.length, 2);
+  // 2022.3's cubemap and 3D texture; two cubemap arrays in each of two editors.
+  assert.equal(own.length, 2 + 4);
   const errors: Record<string, number> = {};
   for (const t of own) {
     for (let mip = 0; mip < t.editor.mipCount; mip++) {
@@ -342,6 +358,28 @@ test("2022.3's ASTC_4x4 cubemap faces and 3D slices = the editor's", {
   }
   assert.deepEqual(errors, {});
 });
+
+wasmTest(
+  "an ASTC_4x4 CubemapArray's first cube is the Cubemap of the same bytes, for the editor and here",
+  async () => {
+    // So the difference of 1 above is exception 1's: how the editor decodes a cubemap's ASTC.
+    for (const version of ["2022.3.62f3", "6000.3.26f1"]) {
+      const named = (name: string) =>
+        LAYERED.find((t) => t.where === `${version} android ${name}`)!;
+      const cube = named("cube_48_ASTC_4x4");
+      const array = named("cubes_48_ASTC_4x4");
+      const { imageData } = array.reader.read<CubemapArrayData>();
+      assert.deepEqual(
+        imageData.subarray(0, imageData.length / 2),
+        cube.reader.read<CubemapData>().imageData,
+      );
+      for (let mip = 0; mip < cube.editor.mipCount; mip++) {
+        assert.deepEqual(array.editor.levels[mip]!.slice(0, 6), cube.editor.levels[mip]);
+        assert.deepEqual((await decode(array, mip)).slice(0, 6), await decode(cube, mip));
+      }
+    }
+  },
+);
 
 wasmTest(
   "level 0 of each array slice = UnityPy's Texture2DArray.images, the second check",
@@ -388,7 +426,9 @@ wasmTest("mip 0 is the default, and each face and slice has its own pixels", asy
         ? await decodeCubemap(reader.read<CubemapData>())
         : reader.type === ClassID.Texture3D
           ? await decodeTexture3D(reader.read<Texture3DData>())
-          : await decodeTexture2DArray(reader.read<Texture2DArrayData>());
+          : reader.type === ClassID.CubemapArray
+            ? await decodeCubemapArray(reader.read<CubemapArrayData>())
+            : await decodeTexture2DArray(reader.read<Texture2DArrayData>());
     assert.deepEqual(again, first, t.where);
     assert.equal(new Set(first.map((image) => sha256(image.data))).size, first.length, t.where);
   }

@@ -6957,6 +6957,10 @@ The same runs also load the section 32 `cube-array-3d` bundles and write
 `levels[mip][face or slice]`. Unlike `Texture2D.GetPixels32`, these return every level at its
 own size, also under a 4x4 block.
 
+In 2022.3.62f3 and 6000.3.26f1 they load the section 38 `cubemap-array` bundles too (sets
+`cubemap-array-windows` and `cubemap-array-android` of the same file):
+`CubemapArray.GetPixels(face, arrayElement, mip)`, cube after cube.
+
 The oracle does not build a bundle, so it may be rerun, and it reproduces the golden byte for
 byte. `--unity` names the editors to record, one or more of the five; the entries of the others stay
 as committed (plan section 5, revision 2026-12-26d). Through `heavy --lock unity`, for all five:
