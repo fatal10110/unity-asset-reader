@@ -1,5 +1,5 @@
-// Names with control characters in the reports of `ls`, `extract` and `--skip-errors`, and in
-// `info` (#505). The tables of `ls` and `diff` are in names-output.test.ts.
+// Names with control characters in the reports of `ls`, `extract` and `--skip-errors`, in `info`
+// (#505) and in the `error:` lines (#517). The tables of `ls` and `diff` are in names-output.test.ts.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,6 +45,13 @@ function renameFile(bytes: Buffer): void {
 /** Make the name of "hello" run past the end of the object. */
 function damageName(bytes: Buffer): void {
   bytes.writeInt32LE(0x7fffffff, HELLO_AT);
+}
+
+/** Make the file in the bundle unreadable past its header; the bundle around it still unpacks. */
+function damageFile(bytes: Buffer): void {
+  const { data } = load(new Uint8Array(BUNDLE)).files[0]!;
+  const start = BUNDLE.indexOf(data);
+  bytes.fill(0xff, start + 48, start + data.length);
 }
 
 /** The lines of `text`, checked to hold no control character. */
@@ -104,12 +111,9 @@ test("ls and extract escape the name of the file an object is in", () => {
 });
 
 test("a file --skip-errors leaves out is one line, named once", () => {
-  const { data } = load(new Uint8Array(BUNDLE)).files[0]!;
   const input = bundle((bytes) => {
     renameFile(bytes);
-    // Its metadata; the bundle around it still unpacks.
-    const start = BUNDLE.indexOf(data);
-    bytes.fill(0xff, start + 48, start + data.length);
+    damageFile(bytes);
   });
   for (const command of ["ls", "info"]) {
     const run = cli(command, input, "--skip-errors");
@@ -132,4 +136,71 @@ test("info escapes the names of the files in a bundle", () => {
     clean.map((line) => line.replace(PATH, ESCAPED_PATH)),
   );
   assert.ok(lines.some((line) => line.startsWith(`  ${ESCAPED_PATH}`)));
+});
+
+test("a file in a bundle that does not parse is one error line", () => {
+  const input = bundle((bytes) => {
+    renameFile(bytes);
+    damageFile(bytes);
+  });
+  for (const [status, ...args] of [
+    [1, "ls", input],
+    [2, "diff", input, input],
+  ] as const) {
+    const run = cli(...args);
+    assert.deepEqual([run.status, run.stdout], [status, ""]);
+    const [line, ...more] = linesOf(run.stderr);
+    assert.deepEqual(more, []);
+    assert.ok(line!.startsWith("error: "), line);
+    assert.ok(line!.includes(ESCAPED_PATH), line);
+  }
+});
+
+test("an input that cannot be read is one error line, its path escaped", () => {
+  const missing = join(tempDir(), CONTROL_PATH);
+  for (const [status, ...args] of [
+    [1, "ls", missing],
+    [2, "diff", missing, missing],
+  ] as const) {
+    const run = cli(...args);
+    assert.equal(run.status, status);
+    const [line, ...more] = linesOf(run.stderr);
+    assert.deepEqual(more, []);
+    assert.ok(line!.startsWith("error: "), line);
+    assert.ok(line!.includes(ESCAPED_PATH), line);
+  }
+});
+
+const HINT = "Run unity-asset-reader-cli --help for usage.";
+
+test("dump escapes the files a path id is in, and the --file it is not in", () => {
+  const dir = tempDir();
+  const bytes = Buffer.from(BUNDLE);
+  renameFile(bytes);
+  for (const name of ["a.bundle", "b.bundle"]) writeFileSync(join(dir, name), bytes);
+  const several = cli("dump", dir, "--path-id", `${ID}`);
+  assert.equal(several.status, 2);
+  const [line, ...more] = linesOf(several.stderr);
+  assert.deepEqual(more, [HINT]);
+  assert.ok(line!.startsWith(`error: path id ${ID} is in several files (${ESCAPED_PATH}`), line);
+
+  const none = cli("dump", dir, "--path-id", `${ID}`, "--file", CONTROL_PATH);
+  assert.equal(none.status, 1);
+  assert.deepEqual(linesOf(none.stderr), [
+    `error: no object with path id ${ID} in ${ESCAPED_PATH}`,
+  ]);
+});
+
+test("a wrong command line is one error line, then the usage hint", () => {
+  const unknown = cli(CONTROL_PATH);
+  assert.equal(unknown.status, 2);
+  assert.deepEqual(linesOf(unknown.stderr), [`error: unknown command "${ESCAPED_PATH}"`, HINT]);
+
+  // Node's message for this has several lines.
+  const ambiguous = cli("ls", "in.bundle", "--type", "-x");
+  assert.equal(ambiguous.status, 2);
+  const [line, ...more] = linesOf(ambiguous.stderr);
+  assert.deepEqual(more, [HINT]);
+  assert.match(line!, /^error: Option '--type' argument is ambiguous\. \S/);
+  assert.ok(!line!.includes("\\u"), line);
 });

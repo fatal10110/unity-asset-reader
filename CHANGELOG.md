@@ -1110,6 +1110,12 @@ scene readers.
 
 ## unity-asset-reader-cli
 
+### 2.0.1 - Unreleased
+
+- **Control characters in the `error:` lines are escaped** (#517), as in the reports, so a name in a
+  file cannot break the line or send a sequence to your terminal. The list of files `extract` wrote
+  still has the paths as they are, for scripts to read.
+
 ### 2.0.0 - 2026-12-24
 
 `extract` writes scenes, Spine skeletons, fonts and videos, and a manifest of what it wrote. This is
