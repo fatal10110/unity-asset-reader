@@ -1,7 +1,7 @@
 // A mesh exported with its own base color textures (#402), as packages/mesh/README.md shows:
 // the renderer's materials, each `_MainTex` decoded and encoded as PNG, meshToGltf(). The
 // fixture is a mesh of two submeshes with a material each (fixtures/BUILDING.md section 37).
-// Here and not in packages/mesh, which does not depend on the texture package (R14).
+// It is here because it joins the core, texture and mesh packages.
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
