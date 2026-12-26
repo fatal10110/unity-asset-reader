@@ -146,7 +146,13 @@ export async function checkPackage(root, { browser, noReader, allow }) {
         format: "esm",
         write: false,
         logLevel: "silent",
-        external: ["unity-asset-reader", "texture2ddecoder-wasm", "texture2ddecoder-wasm/*"],
+        external: [
+          "unity-asset-reader",
+          "texture2ddecoder-wasm",
+          "texture2ddecoder-wasm/*",
+          // Generated glue beside dist/, absent until build:wasm; rollup leaves it out too.
+          "../wasm/*",
+        ],
       });
       let texts = outputFiles.map((f) => f.text);
       if (allow) {
