@@ -8168,3 +8168,4 @@ copied: no other editor has it, and `ios` covers Metal.
 - **`plain` (6) and PVRTC (9).** Decoding those pixels does not depend on the editor.
 - **`spine` (19) and `diff` (30).** They test this library's own logic on one editor's bundles.
 - **The variant, split-alpha and rotation bundles (13, 14).** They probe the packer, not a layout.
+- **`clip-samples` (35).** It is there for the clip sampling oracle, which records 6000.3.26f1 only.
