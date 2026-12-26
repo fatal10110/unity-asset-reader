@@ -742,7 +742,7 @@ How to read the table:
   layout. Unity 2019.1 is the oldest version this project supports; layouts before that are covered
   by unit tests, not by bundles.
 - **Fixture** lists the Unity versions whose bundles the reader is tested on. "Yes" is 2019.4,
-  2020.3 and 6000.3.
+  2020.3, 2022.3 and 6000.3.
 
 | Class | Main fields of `asset.data` | From | Fixture |
 |---|---|---|---|
@@ -751,13 +751,13 @@ How to read the table:
 | `MonoBehaviour` (`MonoBehaviourFields`) | `script` (the `MonoScript` pointer), `gameObject`, `enabled`, `name`, and `fields`: every field of the script, with a type tree only, the file's own or [a supplied one](#scripts-in-files-built-without-type-trees) | Any | Yes |
 | `MonoScript` (`MonoScriptFields`) | `className`, `namespace`, `assemblyName` | 3.4 | Yes |
 | `Material` (`MaterialFields`) | `shader` pointer, keywords, and `savedProperties`: `texEnvs` (texture slots), `floats`, `ints`, `colors` | 3.4 | Yes |
-| `Shader` (`ShaderFields`) | `parsedForm`: the parsed ShaderLab (`name`, properties, sub-shaders, passes, render state, keywords, each variant's parameters); `platforms` and `compressedBlob`: every platform's compiled programs, LZ4-compressed, not decoded | 2019.1 | 2019.4, 2020.3, 6000.3.26f1, 6000.6 |
+| `Shader` (`ShaderFields`) | `parsedForm`: the parsed ShaderLab (`name`, properties, sub-shaders, passes, render state, keywords, each variant's parameters); `platforms` and `compressedBlob`: every platform's compiled programs, LZ4-compressed, not decoded | 2019.1 | 2019.4, 2020.3, 2022.3, 6000.3.26f1, 6000.6 |
 | `Texture2D` (`Texture2DFields`) | `width`, `height`, `format` (a `TextureFormat`), `mipCount`, `textureSettings`, `platform` and `imageData`, still encoded (inline or from the `.resS`). Decode it with [`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md) | Any (gates from 2.6; tested from 3.4) | Yes |
-| `Cubemap` (`CubemapFields`) | The `Texture2D` fields of its six faces (`imageData` holds each face with its own mip levels, one after the other) and `sourceTextures`. Decode it with [`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md) | 2019.1 | 2019.4, 2020.3, 6000.3, 6000.6 |
-| `Texture2DArray` (`Texture2DArrayFields`) | `width`, `height`, `depth` (the slice count), `format` (a `GraphicsFormat`; `textureFormatOfGraphicsFormat` maps it), `mipCount`, `colorSpace`, `textureSettings`, `platform` and `imageData`: each slice with its own mip levels, still encoded | 2019.1 | 2019.4, 2020.3, 6000.3, 6000.6 |
-| `Texture3D` (`Texture3DFields`) | The same fields as `Texture2DArray`; `depth` is the depth of level 0, and `imageData` holds the levels one after the other, level `n` `max(1, depth >> n)` slices deep | 2019.1 | 2019.4, 2020.3, 6000.3, 6000.6 |
-| `Sprite` (`SpriteFields`) | `rect`, `pivot`, `border`, `pixelsToUnits`, `renderData` (texture area and mesh). Cut it out with `unity-asset-reader-texture` | 4.3 | 2019.4, 6000.3, 6000.6 |
-| `SpriteAtlas` (`SpriteAtlasFields`) | `renderDataMap`; before 6000.6 also `packedSprites`, from 6000.6 each entry holds its sprite instead (`spriteInstanceData`: name, rect, pivot, border, mesh) | 2017.1 | 2019.4, 6000.3, 6000.6 |
+| `Cubemap` (`CubemapFields`) | The `Texture2D` fields of its six faces (`imageData` holds each face with its own mip levels, one after the other) and `sourceTextures`. Decode it with [`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md) | 2019.1 | 2019.4, 2020.3, 2022.3, 6000.3, 6000.6 |
+| `Texture2DArray` (`Texture2DArrayFields`) | `width`, `height`, `depth` (the slice count), `format` (a `GraphicsFormat`; `textureFormatOfGraphicsFormat` maps it), `mipCount`, `colorSpace`, `textureSettings`, `platform` and `imageData`: each slice with its own mip levels, still encoded | 2019.1 | 2019.4, 2020.3, 2022.3, 6000.3, 6000.6 |
+| `Texture3D` (`Texture3DFields`) | The same fields as `Texture2DArray`; `depth` is the depth of level 0, and `imageData` holds the levels one after the other, level `n` `max(1, depth >> n)` slices deep | 2019.1 | 2019.4, 2020.3, 2022.3, 6000.3, 6000.6 |
+| `Sprite` (`SpriteFields`) | `rect`, `pivot`, `border`, `pixelsToUnits`, `renderData` (texture area and mesh). Cut it out with `unity-asset-reader-texture` | 4.3 | 2019.4, 2022.3, 6000.3, 6000.6 |
+| `SpriteAtlas` (`SpriteAtlasFields`) | `renderDataMap`; before 6000.6 also `packedSprites`, from 6000.6 each entry holds its sprite instead (`spriteInstanceData`: name, rect, pivot, border, mesh) | 2017.1 | 2019.4, 2022.3, 6000.3, 6000.6 |
 | `AudioClip` (`AudioClipFields`) | `channels`, `frequency`, `length`, `compressionFormat` and `audioData`: the sound bank as stored (usually FSB5), not decoded | 3.4 | Yes |
 | `VideoClip` (`VideoClipFields`) | `width`, `height`, `frameRate`, `frameCount` and `videoData`: the video file as imported (e.g. WebM, MP4), not decoded | 5.6 | Yes |
 | `Font` (`FontFields`) | `fontData`: the TrueType/OpenType file; `fontNames`, `fontSize`, `characterRects` | 3.4 | Yes |

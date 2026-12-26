@@ -197,10 +197,11 @@ Each of these throws `UnsupportedError`, naming what it found:
 WAV output is compared with AssetStudio's WAV, byte for byte:
 
 - Editor-built bundles, with and without type trees, and version-stripped:
-  - the PCM clip of Unity **2019.4.41f2**, **2020.3.30f1** and **6000.3.25f1** bundles;
-  - a mono and a stereo IMAADPCM clip of **2019.4.41f2**, **2020.3.30f1** and **6000.3.26f1**
-    bundles.
-- lz4 bundles of the same three editors, covering the FSB5 header paths Unity writes for other
+  - the PCM clip of Unity **2019.4.41f2**, **2020.3.30f1**, **2022.3.62f3** and
+    **6000.3.25f1** bundles;
+  - a mono and a stereo IMAADPCM clip of **2019.4.41f2**, **2020.3.30f1**,
+    **2022.3.62f3** and **6000.3.26f1** bundles.
+- lz4 bundles of the same four editors, covering the FSB5 header paths Unity writes for other
   clips, in PCM16 and IMAADPCM:
   - a 37800 Hz clip (frequency chunk);
   - 4-channel clips (channels chunk);
