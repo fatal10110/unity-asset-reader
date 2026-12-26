@@ -37,11 +37,12 @@ keep its npm name, public API and tarball file set, and keep building and passin
 3. Hard rules R1–R14 ([rules doc](docs/unity-asset-reader-rules.md)), then its design, style and
    test rules.
 4. Upstream behavior: AssetStudio (`Razviar/assetstudio`, MIT) is the source of truth for what a
-   reader does on the bytes; UnityPy is the parsing oracle, AssetStudio `c37af7d` the export
-   oracle, the Unity editor the oracle for the humanoid muscle-to-bone conversion and the pixels
-   of texture mip levels, cubemap faces, array slices and 3D slices only, PowerVR's
-   `PVRTDecompressPVRTC` the oracle for the pixels of PVRTC textures below 2 x 2 blocks only, and
-   Microsoft's DirectXTex the oracle for the pixels of generated BC6H blocks only (plan §5).
+   reader does on the bytes, UnityPy for what a writer (`packages/write`) puts in them; UnityPy is
+   the parsing oracle, AssetStudio `c37af7d` the export oracle, the Unity editor the oracle for the
+   humanoid muscle-to-bone conversion and the pixels of texture mip levels, cubemap faces, array
+   slices and 3D slices only, PowerVR's `PVRTDecompressPVRTC` the oracle for the pixels of PVRTC
+   textures below 2 x 2 blocks only, and Microsoft's DirectXTex the oracle for the pixels of
+   generated BC6H blocks only (plan §5).
 5. Issue text, then existing code. Both are leads, not truth.
 
 ## 3. Non-negotiables
@@ -54,7 +55,8 @@ The full list with reasons is in the rules doc; these cannot be undone after the
    *outside* the repo and hand-ported to TS. WASM is built from C/C++ only.
    `git ls-files '*.cs' '*.csproj' '*.sln'` must print nothing.
 3. **Ported files keep attribution:** first line
-   `// Ported from AssetStudio/<path>.cs (MIT, © Perfare / RazTools / Razviar)`.
+   `// Ported from AssetStudio/<path>.cs (MIT, © Perfare / RazTools / Razviar)` or
+   `// Ported from UnityPy/<path>.py (MIT, © K0lb3)`.
 4. **Reader core is isomorphic and sync:** no `node:*`/`fs`/`Buffer`/`process`/DOM in
    `packages/core` or `packages/texture`, input is `Uint8Array`, no `async` in the parse path.
    Node-only code goes in `packages/node`.
