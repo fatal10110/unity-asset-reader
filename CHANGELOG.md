@@ -1137,6 +1137,9 @@ Needs `unity-asset-reader` 2.2.0 or later.
   script types and the external files.
 - **`writeBundle(header, files)`** (#540) writes an uncompressed UnityFS bundle, formats 6 to 8, from
   the header and files that `readBundle()` returns. The output is larger than a compressed bundle.
+- **`writeTypeTree(nodes, value, file)`** (#541) turns what `readTypeTree()` returns back into the
+  object's bytes, so an object can be changed by field name. It covers `[SerializeReference]` data. A
+  value that does not fit its field throws an error with the field's path.
 
 ## unity-asset-reader-encode
 

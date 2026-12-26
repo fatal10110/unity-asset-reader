@@ -12,3 +12,5 @@ UnityPy -- https://github.com/K0lb3/UnityPy (MIT)
   save; files/ObjectReader.py, write), in src/SerializedFile.ts.
   The UnityFS bundle layout (files/BundleFile.py, save and save_fs), in
   src/BundleFile.ts.
+  Objects written through their type tree (helpers/TypeTreeHelper.py,
+  write_typetree), in src/TypeTree.ts.

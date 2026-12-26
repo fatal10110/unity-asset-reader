@@ -16,15 +16,17 @@ test("emits dist/index.mjs, dist/index.cjs and dist/index.d.ts", () => {
 });
 
 test("the ESM entry point exports the writers via import()", async () => {
-  const { writeBundle, writeSerializedFile } = await import(dist("index.mjs"));
+  const { writeBundle, writeSerializedFile, writeTypeTree } = await import(dist("index.mjs"));
   assert.equal(typeof writeBundle, "function");
   assert.equal(typeof writeSerializedFile, "function");
+  assert.equal(typeof writeTypeTree, "function");
 });
 
 test("the CJS entry point exports the writers via require()", () => {
-  const { writeBundle, writeSerializedFile } = require(dist("index.cjs"));
+  const { writeBundle, writeSerializedFile, writeTypeTree } = require(dist("index.cjs"));
   assert.equal(typeof writeBundle, "function");
   assert.equal(typeof writeSerializedFile, "function");
+  assert.equal(typeof writeTypeTree, "function");
 });
 
 test("the published tarball holds dist, LICENSE, NOTICE and README only", () => {

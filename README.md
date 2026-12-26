@@ -170,6 +170,7 @@ What each package does, and what it leaves out:
   meshes, blend shapes and clips as `.glb`; humanoid clips become bone rotations.
   It does not write `.anim` files, or export root motion and the body position of humanoid clips.
 - **[Writing](packages/write/README.md)** (`unity-asset-reader-write`, not on npm yet):
+  `writeTypeTree()` turns the values `readTypeTree()` returned back into an object's bytes,
   `writeSerializedFile()` writes a SerializedFile back with the bytes of some objects replaced, and
   `writeBundle()` puts files into an uncompressed UnityFS bundle.
   It does not compress bundles, or add and remove objects.

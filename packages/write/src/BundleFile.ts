@@ -7,7 +7,7 @@ import { type BundleHeader, type StreamFile, UnsupportedError } from "unity-asse
  */
 declare const TextEncoder: { new (): { encode(input?: string): Uint8Array } };
 
-const UTF8 = new TextEncoder();
+export const UTF8 = new TextEncoder();
 
 /** The blocks info holds the directory too. UnityPy always sets it, and so does Unity. */
 const BLOCKS_AND_DIRECTORY_INFO_COMBINED = 0x40;

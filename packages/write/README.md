@@ -8,6 +8,8 @@ written in TypeScript. It runs synchronously, in browsers and Node.js, with no W
   new bytes for some of its objects. It returns a new file with those bytes in place. Everything else
   stays as it was: the other objects, the types, the path ids, the script types and the external
   files.
+- `writeTypeTree()` turns the plain object that `readTypeTree()` returns back into the object's bytes,
+  so you can change fields by name.
 - `writeBundle()` puts files into an uncompressed UnityFS bundle.
 
 **Not checked: that a Unity player loads the files this package writes.** The tests read
@@ -59,6 +61,49 @@ writeFileSync("resources-changed.assets", out);
   alignment it had.
 - **The input is not changed.** The output is always a copy.
 
+### Change fields by name
+
+Bundles have type trees by default. With one, you need not build the bytes yourself: read the object
+with `readTypeTree()`, change the result, and pass it to `writeTypeTree()`. This replaces the text of
+a `TextAsset` in a bundle:
+
+```js
+import { readFileSync, writeFileSync } from "node:fs";
+import { ClassID, NodeFlags, ObjectReader, readBundle, readSerializedFile } from "unity-asset-reader";
+import { writeBundle, writeSerializedFile, writeTypeTree } from "unity-asset-reader-write";
+
+const { header, files } = readBundle(new Uint8Array(readFileSync("game.bundle")));
+
+const changed = files.map((node) => {
+  if (!(node.flags & NodeFlags.SerializedFile)) return node;
+  const file = readSerializedFile(node.data);
+  const changes = new Map();
+  for (const obj of file.objects) {
+    if (obj.classId !== ClassID.TextAsset) continue;
+    const value = new ObjectReader(node.data, file, obj).readTypeTree();
+    if (value.m_Name !== "config") continue;
+    value.m_Script = '{"lives": 99}';
+    changes.set(obj.pathId, writeTypeTree(obj.serializedType.nodes, value, file));
+  }
+  return { ...node, data: writeSerializedFile(node.data, changes) };
+});
+writeFileSync("game-changed.bundle", writeBundle(header, changed));
+```
+
+- **The value has every field**, with the types `readTypeTree()` gives them: 64-bit integers are
+  `bigint`, byte vectors are `Uint8Array`. A missing or unknown field, a wrong type and a number out
+  of range throw, with the field's path in the message.
+- **Only a `number` in a `float` field is rounded**, to the nearest 32-bit float.
+- **The third argument** gives the byte order, `bigEndian`, and the types of `[SerializeReference]`
+  data, `refTypes`. The result of `readSerializedFile()` has both.
+- **An unchanged object gives its own bytes.** This holds for every object in the test bundles of this
+  repository. It cannot hold for what `readTypeTree()` does not return:
+  - padding that is not zeros, which is written as zeros;
+  - a `bool` byte other than 0 and 1, which is written as 1;
+  - text that is not valid UTF-8, which has U+FFFD in place of the invalid bytes;
+  - a NaN with unusual bits: a signalling NaN in a `float` field becomes a quiet one, and Firefox and
+    Safari give every NaN the same bits.
+
 ### Write a bundle
 
 Read the bundle with `readBundle()`, replace the `data` of the files you changed, and pass its header
@@ -94,6 +139,7 @@ a bundle with several SerializedFiles needs a `Map` for each.
 | Export | What |
 |---|---|
 | `writeSerializedFile(data, changes)` | The SerializedFile `data` with the objects in `changes`, a `Map` from path id to new bytes, replaced. Returns a new `Uint8Array`. |
+| `writeTypeTree(nodes, value, file)` | The bytes of an object, from the type tree `nodes` it was read with, its `value` as `readTypeTree()` returns it, and the `bigEndian` and `refTypes` of its file. Returns a new `Uint8Array`. |
 | `writeBundle(header, files)` | An uncompressed UnityFS bundle with `files`, for the format version and Unity versions in `header`. Returns a new `Uint8Array`. |
 
 Full JSDoc is in the package's type declarations, so your editor shows it on hover.
@@ -102,6 +148,7 @@ Full JSDoc is in the package's type declarations, so your editor shows it on hov
 
 - SerializedFile formats 9 to 23 (Unity 3.5 to 6000.6), little- and big-endian, with and without type
   trees.
+- Everything `readTypeTree()` returns, `[SerializeReference]` data included.
 - UnityFS bundle formats 6 to 8, with less than 2 GiB of files.
 
 Two details matter only for unusual SerializedFiles:
@@ -114,7 +161,7 @@ Two details matter only for unusual SerializedFiles:
 ## Not supported
 
 - Adding or removing objects.
-- Turning values back into an object's bytes: you supply the bytes.
+- Turning values back into bytes for an object without a type tree: you supply the bytes.
 - Compressing bundles.
 - Writing `UnityWeb`, `UnityRaw` and `UnityWebData` files.
 - SerializedFile formats 2 to 8 (before Unity 3.5), which throw `UnsupportedError`.
@@ -134,6 +181,21 @@ Two details matter only for unusual SerializedFiles:
   - an object lies outside the object data;
   - a path id is listed twice.
 
+`writeTypeTree()`, with the field's path in the message:
+
+- `TypeError`: a missing field, a value of the wrong type, or a field the type tree does not have.
+- `RangeError`:
+  - a number the field cannot hold;
+  - text with a lone surrogate;
+  - `[SerializeReference]` data of a type that is not in `refTypes`, or an entry named like the one
+    that ends the list in Unity 2019.3 to 2020.
+- `UnsupportedError`:
+  - an empty list of nodes;
+  - a type in `refTypes` without a type tree;
+  - an `EntityId` of a size other than 4 or 8 bytes;
+  - a class with two fields of one name.
+- `CorruptError`: a type tree whose array or pair lacks a node.
+
 `writeBundle()`:
 
 - `RangeError`:
@@ -149,11 +211,14 @@ Two details matter only for unusual SerializedFiles:
   - with an object longer, shorter or empty, and with all objects changed at once, the output is
     read back and compared with the input and the change.
 - Hand-built files, for formats 9 to 20, big-endian files and objects that share bytes.
+- Every object with a type tree in those files: written from what `readTypeTree()` returned, it has the
+  same bytes. Hand-built type trees cover big-endian data and what no test bundle has.
 - Every UnityFS bundle of this repository, formats 6 to 8: written and read back, the paths, flags
   and bytes are the same. For the bundles the Unity editor built uncompressed, the data section
   equals the editor's byte for byte.
 - UnityPy read outputs once, outside this repository's tests: changed SerializedFiles, with the same
-  objects, and every written bundle, with the same files.
+  objects; objects written from changed values, with the same values; and every written bundle, with
+  the same files.
 
 ## Requirements
 
@@ -163,7 +228,7 @@ both `import` and `require`. Browsers and Web Workers: ES2020.
 ## Acknowledgements
 
 - [UnityPy](https://github.com/K0lb3/UnityPy) (MIT, © K0lb3): the layout of the header and the
-  object table, and of UnityFS bundles, is ported from it.
+  object table, of UnityFS bundles, and of objects with a type tree, is ported from it.
 
 The full list is in the [repository README](https://github.com/fatal10110/unity-asset-reader/blob/main/README.md#acknowledgements).
 
