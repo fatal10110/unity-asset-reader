@@ -1156,7 +1156,11 @@ Needs `unity-asset-reader` 2.2.0 or later.
   - the uncompressed formats with 8 bits a channel or fewer: `RGBA32`, `ARGB32`, `BGRA32`, `RGB24`,
     `BGR24`, `RG16`, `R8`, `Alpha8`, `RGB565`, `ARGB4444`, `RGBA4444` and `YUY2`;
   - `ETC_RGB4`, `ETC2_RGB` and `ETC2_RGBA8`, with etcpak 2.1 compiled to WASM.
-- **`initEncoder({ wasmPath })`** (#543) loads that WASM. Browsers need it before the first ETC picture.
+- **`DXT1`, `DXT5` and `BC7`** (#544) in `encodeTexture()`, through the same WASM. `DXT1` drops alpha:
+  every pixel becomes opaque. BC7 is slower than the others, and has a third argument for that:
+  `{ quality: "fast" | "normal" | "best" }`.
+- **`initEncoder({ wasmPath })`** (#543) loads that WASM. Browsers need it before the first ETC or BC
+  picture.
 
 ## unity-asset-reader-cli
 

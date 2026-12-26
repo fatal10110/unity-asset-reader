@@ -1,6 +1,7 @@
 #!/bin/bash
 
-# Compiles etcpak's ETC encoders and wasm_bindings.cpp to wasm/etcpak.js and wasm/etcpak.wasm.
+# Compiles etcpak's ETC and BC encoders and wasm_bindings.cpp to wasm/etcpak.js and
+# wasm/etcpak.wasm.
 # Needs Docker, and the submodule: git submodule update --init packages/encode/etcpak
 
 set -euo pipefail
@@ -29,6 +30,8 @@ docker run --rm -v "$PACKAGE_ROOT:/project" -w /project "$EMSDK_IMAGE" bash -c '
     set -e
     em++ \
         etcpak/ProcessRGB.cpp \
+        etcpak/ProcessDxtc.cpp \
+        etcpak/bc7enc.cpp \
         etcpak/Tables.cpp \
         etcpak/Dither.cpp \
         wasm_bindings.cpp \

@@ -110,7 +110,7 @@ jobs:
 
   # Rebuilds both WASM modules, the decoder's and the encode package's (Docker, needs the C++
   # submodules), and runs the decoder tests, then the texture package's tests, whose decode tests
-  # need that WASM and skip in `reader` (#119), then the encode package's, whose ETC tests skip
+  # need that WASM and skip in `reader` (#119), then the encode package's, whose ETC and BC tests skip
   # there too (#543),
   # then the Playwright tests of examples/cdn.html (#35) and the docs/ demo (#209) in Chromium,
   # then the Node.js floor check with
@@ -139,7 +139,7 @@ jobs:
       - run: npm test -w unity-asset-reader-texture
         env:
           REQUIRE_WASM: "1"
-      # The encode package's ETC tests encode with its own WASM and decode with the decoder's.
+      # The encode package's ETC and BC tests encode with its own WASM and decode with the decoder's.
       - run: npm test -w unity-asset-reader-encode
         env:
           REQUIRE_WASM: "1"
