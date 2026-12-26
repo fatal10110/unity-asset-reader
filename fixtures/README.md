@@ -104,6 +104,7 @@ column is the [`BUILDING.md`](BUILDING.md) section that builds them.
 | `mips/windows`, `mips/android` | 2019.4.41f2, 2020.3.30f1, 6000.3.26f1, 6000.6.4f1 | mipmapped Texture2Ds, every level its own pixels: RGBA32, DXT1, DXT5, BC7; ETC2, ASTC | — | 29 |
 | `diff/{v1,v2,v1-notypetree,v2-notypetree}/...` | 2019.4.41f2 | two builds of one project with known changes, for `diff()` | — | 30 |
 | `cube-array-3d/windows`, `cube-array-3d/android` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | `Cubemap`, `Texture2DArray`, `Texture3D`, every level, face and slice its own pixels: RGBA32, DXT1, BC7; ETC2, ASTC (2019.4: RGBA32 `Texture3D` only) | — | 32 |
+| `cubemap-array/{lz4,lz4-notypetree}/{windows,android,streamed}` | 2022.3.62f3, 6000.3.26f1 | `CubemapArray`, every level and face its own pixels: RGBA32, DXT1, BC7; ETC2, ASTC, UNorm and sRGB; `streamed` keeps its image data in a `.resS` | — | 38 |
 
 ## Editor-built fixtures (`bundles/editor/`)
 

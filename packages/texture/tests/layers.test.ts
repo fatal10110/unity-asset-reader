@@ -11,6 +11,7 @@ import {
   TextureFormat,
   textureFormatOfGraphicsFormat,
   UnsupportedError,
+  type CubemapArrayData,
   type CubemapData,
   type ObjectReader,
   type Texture2DArrayData,
@@ -20,7 +21,12 @@ import {
 import { loadFixture, reverseRows, sha256 } from "../../../fixtures/helpers.js";
 import type { RgbaImage } from "../src/convert.js";
 import { decodeTexture2D, initTexture } from "../src/decode.js";
-import { decodeCubemap, decodeTexture2DArray, decodeTexture3D } from "../src/layers.js";
+import {
+  decodeCubemap,
+  decodeCubemapArray,
+  decodeTexture2DArray,
+  decodeTexture3D,
+} from "../src/layers.js";
 
 // Cubemap faces, Texture2DArray slices and Texture3D depth slices (#331). The
 // pixels of every level of each face and slice of the cube-array-3d bundles
@@ -407,6 +413,58 @@ wasmTest(
   },
 );
 
+/** A 4x4 RGBA32 CubemapArray of `cubes` cubes with 3 levels (4x4, 2x2, 1x1). */
+function cubemapArray(
+  cubes: number,
+  format: number = GraphicsFormat.R8G8B8A8_UNorm,
+): CubemapArrayData {
+  const { m_Height, m_Depth, ...rest } = array(6 * cubes, format);
+  return { ...rest, m_CubemapCount: cubes };
+}
+
+wasmTest("a CubemapArray is one flat list: cube after cube, six faces each", async () => {
+  const a = cubemapArray(2);
+  const images = await decodeCubemapArray(a, { mip: 1 });
+  assert.equal(images.length, 12);
+  for (const [i, { data, width, height }] of images.entries()) {
+    assert.deepEqual([width, height], [2, 2]);
+    // Face i % 6 of cube floor(i / 6): 84 bytes a face, level 1 after its 64-byte level 0.
+    assert.deepEqual(data, reverseRows(a.imageData.subarray(i * 84 + 64, i * 84 + 80), 2));
+  }
+});
+
+wasmTest(
+  "a CubemapArray streamed from the .resS, or without type trees, decodes the same",
+  async () => {
+    for (const version of ["2022.3.62f3", "6000.3.26f1"]) {
+      const arrays = (path: string) =>
+        new Map(
+          load(loadFixture(`editor/${version}/cubemap-array/${path}`))
+            .objects.filter((o) => o.type === ClassID.CubemapArray)
+            .map((o) => o.read<CubemapArrayData>())
+            .map((a) => [a.m_Name.replace("streamed", "cubes"), a]),
+        );
+      const inline = arrays("lz4/windows");
+      for (const [path, count] of [
+        ["lz4-notypetree/windows", 6],
+        ["lz4/streamed", 2],
+        ["lz4-notypetree/streamed", 2],
+      ] as const) {
+        const others = arrays(path);
+        assert.equal(others.size, count, path);
+        for (const [name, a] of others) {
+          const want = await decodeCubemapArray(inline.get(name)!, { mip: 2 });
+          assert.deepEqual(
+            await decodeCubemapArray(a, { mip: 2 }),
+            want,
+            `${version} ${path} ${name}`,
+          );
+        }
+      }
+    }
+  },
+);
+
 test("a Cubemap of before 5.2, with m_MipMap and no m_MipCount, has every level", async () => {
   const face = (4 * 4 + 2 * 2 + 1) * 4;
   const cubemap = {
@@ -434,6 +492,11 @@ test("an unverified GraphicsFormat, a console build or a Crunch cubemap is refus
     (err: unknown) =>
       err instanceof UnsupportedError && err.kind === "graphics format" && err.found === 9,
   );
+  await assert.rejects(
+    decodeCubemapArray(cubemapArray(1, GraphicsFormat.R8G8B8A8_UNorm + 1)),
+    (err: unknown) =>
+      err instanceof UnsupportedError && err.kind === "graphics format" && err.found === 9,
+  );
   for (const platform of [
     BuildTarget.Switch,
     BuildTarget.XBOX360,
@@ -442,6 +505,10 @@ test("an unverified GraphicsFormat, a console build or a Crunch cubemap is refus
   ]) {
     await assert.rejects(
       decodeTexture2DArray({ ...array(1), platform }),
+      (err: unknown) => err instanceof UnsupportedError && err.kind === "texture platform",
+    );
+    await assert.rejects(
+      decodeCubemapArray({ ...cubemapArray(1), platform }),
       (err: unknown) => err instanceof UnsupportedError && err.kind === "texture platform",
     );
   }
@@ -471,6 +538,13 @@ test("a mip level outside the texture, or image data that does not split, is ref
     decodeTexture2DArray({ ...array(2), imageData: new Uint8Array(85) }),
     (err: unknown) =>
       err instanceof CorruptError && /does not split into 2 slices/.test(err.message),
+  );
+  await assert.rejects(decodeCubemapArray(cubemapArray(1), { mip: 3 }), RangeError);
+  await assert.rejects(
+    decodeCubemapArray({ ...cubemapArray(2), imageData: new Uint8Array(100) }),
+    (err: unknown) =>
+      err instanceof CorruptError &&
+      /CubemapArray image data .* does not split into 12 faces/.test(err.message),
   );
   const cube = LAYERED.find((t) => t.reader.type === ClassID.Cubemap)!.reader.read<CubemapData>();
   await assert.rejects(decodeCubemap(cube, { mip: cube.m_MipCount! }), RangeError);

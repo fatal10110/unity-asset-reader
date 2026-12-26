@@ -57,6 +57,7 @@ How to use it:
 - [31. The `humanoid2` bundles: two more humanoid rigs](#31-the-humanoid2-bundles-two-more-humanoid-rigs-325) - rotated bind pose, fingers, UpperChest, and a rig without one
 - [33. The small PVRTC oracle](#33-the-small-pvrtc-oracle-441) - Imagination's pixels of PVRTC textures below 2 x 2 blocks, no Unity build
 - [36. The Unity 2022.3 LTS bundles](#36-the-unity-20223-lts-bundles-334) - the bundle families from 2022.3.62f3, in one project
+- [38. The `cubemap-array` bundles](#38-the-cubemap-array-bundles-357) - cubemap arrays, inline and in a `.resS`
 
 ## Editors
 
@@ -7974,3 +7975,202 @@ copied: no other editor has it, and `ios` covers Metal.
 - **`plain` (6) and PVRTC (9).** Decoding those pixels does not depend on the editor.
 - **`spine` (19) and `diff` (30).** They test this library's own logic on one editor's bundles.
 - **The variant, split-alpha and rotation bundles (13, 14).** They probe the packer, not a layout.
+
+## 38. The `cubemap-array` bundles (#357)
+
+**What it is for:** the `CubemapArray` reader in core, `decodeCubemapArray` in the texture package,
+and `diff()` on streamed image data without type trees. The bundles are
+`cubemap-array/{lz4,lz4-notypetree}/{windows,android,streamed}` for **2022.3.62f3** and
+**6000.3.26f1**, made from code by an editor script. Their pixels are checked against the editor's
+(section 29's oracle).
+
+Only two editors: 2022.3 and 6000.3 cover both layouts Unity has written since 2020.2. The layouts
+of 2019.1 to 2020.1 have no bundle; they are checked against Unity's own type trees only
+(`fixtures/tpk-trees.json`).
+
+**Steps:**
+
+1. Make a fresh project per editor, named `uar-357-cubemap-array-<editor version>`, with
+   `ProjectSettings/` and `Packages/` of an earlier project of that editor (2022.3: section 36's).
+2. Add `Assets/Editor/BuildCubemapArrays.cs` (below).
+3. Build each project once with `-executeMethod BuildCubemapArrays.Build` (same command as
+   section 2) and check the log: 12 `FIXTURE-TEX` and six `FIXTURE-OK cubemap-array` lines.
+4. Copy `Build/<variant>-<name>/<name>` to
+   `fixtures/bundles/editor/<editor version>/cubemap-array/<variant>/<name>`, for `<variant>` `lz4`
+   and `lz4-notypetree` and `<name>` `windows`, `android` and `streamed`.
+5. Rerun `make-goldens.py` (section 4), then the texture pixel oracle (section 29), which records
+   the sha256 of `lz4/windows` and `lz4/android`.
+
+### What is in a bundle
+
+Every texture is a 16x16 `CubemapArray` of 2 cubes with 5 levels:
+
+- `cubes_<format>` and `cubes_<format>_sRGB`, readable, image data inline: `4_RGBA32`, `10_DXT1` and
+  `25_BC7` in `windows` (StandaloneWindows64), `47_ETC2_RGBA8` and `48_ASTC_4x4` in `android`.
+  `_sRGB` has the sRGB `GraphicsFormat` of the format, the other the UNorm one.
+- `streamed_4_RGBA32` and `streamed_10_DXT1_sRGB` in `streamed` (StandaloneWindows64): the same
+  pixels as the `cubes_` ones, but not readable, so the build writes the image data to the `.resS`.
+
+Each level of each face has its own pixels, as section 32's: R is an x ramp and G a y ramp over the
+level, B the level times 40 plus the layer times 9 plus a 4x4 dither, A 255 less 30 per level. The
+layer is the cube times 6 plus the face.
+
+What the editor writes, as the reader and the oracle confirm:
+
+- `m_Format` is a `GraphicsFormat`, `m_Width` the side of a face (there is no height) and
+  `m_CubemapCount` the number of cubes.
+- The image data is cube after cube, each as its six faces in `CubemapFace` order (+X, -X, +Y, -Y,
+  +Z, -Z), each face with its own mip chain, largest first: `m_DataSize / (6 * m_CubemapCount)`
+  bytes a face.
+
+### The project
+
+Each project holds only this file under `Assets/`:
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+// CubemapArray assets made by script (#357): every level of every face of
+// every cube gets its own pixels, so one read from the wrong offset or at the
+// wrong size shows.
+public static class BuildCubemapArrays
+{
+    const string Dir = "Assets/Fixtures/cubemap-array";
+    const int Side = 16, Cubes = 2;
+    // By value: RGBA32, DXT1, BC7 (Windows); ETC2_RGBA8, ASTC_4x4 (Android).
+    static readonly int[] Windows = { 4, 10, 25 };
+    static readonly int[] Android = { 47, 48 };
+    // Fixed names: the TextureFormat enum names differ between editors.
+    static readonly Dictionary<int, string> Names = new Dictionary<int, string> {
+        { 4, "RGBA32" }, { 10, "DXT1" }, { 25, "BC7" }, { 47, "ETC2_RGBA8" }, { 48, "ASTC_4x4" } };
+
+    static int LevelBytes(int f, int side)
+    {
+        if (f == 4) return side * side * 4;
+        int blocks = (side + 3) / 4;
+        return blocks * blocks * (f == 10 ? 8 : 16);
+    }
+
+    // Level m of layer l (cube * 6 + face), s x s pixels: R = x ramp, G = y
+    // ramp, B = level, layer and a 4x4 dither, A = level.
+    static Color32[] Level(int s, int m, int l)
+    {
+        var c = new Color32[s * s];
+        for (int y = 0; y < s; y++)
+            for (int x = 0; x < s; x++)
+                c[y * s + x] = new Color32((byte)(x * 255 / Math.Max(1, s - 1)), (byte)(y * 255 / Math.Max(1, s - 1)),
+                    (byte)((m * 40 + l * 9 + ((x ^ y) & 3) * 16) & 255), (byte)(255 - m * 30));
+        return c;
+    }
+
+    // The raw data of a mipmapped Texture2D of layer l in format f.
+    static byte[] Source(int f, int l)
+    {
+        var t = new Texture2D(Side, Side, TextureFormat.RGBA32, true);
+        for (int m = 0; m < t.mipmapCount; m++) t.SetPixels32(Level(Math.Max(1, Side >> m), m, l), m);
+        t.Apply(false, false);
+        if (f != 4) EditorUtility.CompressTexture(t, (TextureFormat)f, TextureCompressionQuality.Normal);
+        if ((int)t.format != f) throw new Exception("source is " + t.format + ", not " + f);
+        return t.GetRawTextureData();
+    }
+
+    // Two 16x16 cubes with 5 levels, filled level by level from compressed
+    // Texture2Ds. srgb: the sRGB GraphicsFormat of f (the project is in Linear
+    // color space, so linear: false gives it), else the UNorm one. Not
+    // readable: the build moves the image data to the .resS.
+    static string Make(string prefix, int f, bool srgb, bool readable)
+    {
+        var a = new CubemapArray(Side, Cubes, (TextureFormat)f, true, !srgb);
+        for (int l = 0; l < Cubes * 6; l++)
+        {
+            var raw = Source(f, l);
+            for (int m = 0, offset = 0; m < a.mipmapCount; m++)
+            {
+                var level = new byte[LevelBytes(f, Math.Max(1, Side >> m))];
+                Array.Copy(raw, offset, level, 0, level.Length);
+                offset += level.Length;
+                a.SetPixelData(level, m, (CubemapFace)(l % 6), l / 6);
+            }
+        }
+        a.Apply(false, false);
+        if ((int)a.format != f) throw new Exception("array is " + a.format + ", not " + f);
+        if (a.graphicsFormat.ToString().EndsWith("SRGB") != srgb) throw new Exception("array is " + a.graphicsFormat);
+        a.name = prefix + "_" + f + "_" + Names[f] + (srgb ? "_sRGB" : "");
+        var path = Dir + "/" + a.name + ".asset";
+        AssetDatabase.DeleteAsset(path);
+        AssetDatabase.CreateAsset(a, path);
+        if (!readable)
+        {
+            var o = new SerializedObject(a);
+            o.FindProperty("m_IsReadable").boolValue = false;
+            o.ApplyModifiedPropertiesWithoutUndo();
+        }
+        Debug.Log("FIXTURE-TEX " + a.name + " " + a.format + " " + a.graphicsFormat + " " + a.width + "x" + a.height
+            + " cubes " + a.cubemapCount + " mips " + a.mipmapCount + ", readable " + a.isReadable);
+        return path;
+    }
+
+    public static void Build()
+    {
+        // Linear color space: the only way the editor writes an sRGB GraphicsFormat.
+        PlayerSettings.colorSpace = ColorSpace.Linear;
+        if (!AssetDatabase.IsValidFolder("Assets/Fixtures")) AssetDatabase.CreateFolder("Assets", "Fixtures");
+        if (!AssetDatabase.IsValidFolder(Dir)) AssetDatabase.CreateFolder("Assets/Fixtures", "cubemap-array");
+        var windows = new List<string>();
+        var android = new List<string>();
+        foreach (var f in Windows) foreach (var srgb in new[] { false, true }) windows.Add(Make("cubes", f, srgb, true));
+        foreach (var f in Android) foreach (var srgb in new[] { false, true }) android.Add(Make("cubes", f, srgb, true));
+        // Two, so that one's data does not start the .resS.
+        var streamed = new List<string> { Make("streamed", 4, false, false), Make("streamed", 10, true, false) };
+        AssetDatabase.SaveAssets();
+        Bundle("windows", windows, BuildTarget.StandaloneWindows64);
+        Bundle("streamed", streamed, BuildTarget.StandaloneWindows64);
+        Bundle("android", android, BuildTarget.Android);
+    }
+
+    static void Bundle(string name, List<string> paths, BuildTarget target)
+    {
+        var lz4 = BuildAssetBundleOptions.ChunkBasedCompression;
+        Emit("lz4", name, paths, target, lz4);
+        Emit("lz4-notypetree", name, paths, target, lz4 | BuildAssetBundleOptions.DisableWriteTypeTree);
+    }
+
+    static void Emit(string variant, string name, List<string> paths, BuildTarget target, BuildAssetBundleOptions options)
+    {
+        var dir = Path.Combine("Build", variant + "-" + name);
+        Directory.CreateDirectory(dir);
+        var builds = new[] { new AssetBundleBuild { assetBundleName = name, assetNames = paths.ToArray() } };
+        if (BuildPipeline.BuildAssetBundles(dir, builds, options, target) == null) throw new Exception("build failed: " + dir);
+        Debug.Log("FIXTURE-OK cubemap-array " + variant + " " + name + " -> " + dir);
+    }
+}
+```
+
+### Goldens
+
+- UnityPy records the class fields of each object (it has no hand-written reader for the class). A
+  bundle without type trees is compared with its typed twin's dump.
+- The section 17 export goldens are not rerun: AssetStudio c37af7d has no `CubemapArray` class.
+- `fixtures/tpk-trees.json` holds Unity's own player type trees of class 188
+  (`scripts/make-tpk-trees.py`, every class id on one command line).
+
+### Measured against the editor (2026-12-26)
+
+The bound of a compressed format is its largest error at level 0 of the section 29 `Texture2D`s.
+
+| Format | Bound (`Texture2D` level 0) | Faces, every level, both editors |
+| --- | --- | --- |
+| `RGBA32` | 0 | 0 |
+| `DXT1`, `BC7`, `ETC2_RGBA8` | 0 | 0 |
+| `ASTC_4x4` | 0 | 1, at level 0 only |
+
+**`ASTC_4x4` is over its bound.** It is section 32's exception 1 again. The first cube of
+`cubes_48_ASTC_4x4` holds the same bytes as section 32's `cube_48_ASTC_4x4`, and the editor returns
+the same pixels for both, so the difference is the editor's own decode path for cubemaps.
+`CubemapArray.GetPixels32` returns the same pixels as `GetPixels`. The owner's ruling on that
+exception does not name `CubemapArray`, so the comparison stays strict, in a `todo` test of
+`packages/texture/tests/layers.test.ts`.

@@ -591,8 +591,7 @@ and bundle name, so a bundle whose `CAB-<hash>` changed still matches. Where the
 name, the file name is used.
 
 **What counts as modified.** The object's bytes differ, or the bytes of its data in the `.resS` or
-`.resource` file do. A texture whose data only moved within its `.resS` is not modified. In a build
-without type trees, the `.resS` data of a `CubemapArray` is not compared yet.
+`.resource` file do. A texture whose data only moved within its `.resS` is not modified.
 
 **An asset that cannot be compared** throws, naming its file, class and path id: its `.resS` was not
 loaded, or its data is damaged. So load each build with its `.resS` files. To compare the rest, pass
@@ -722,7 +721,7 @@ In the "Tested on" and "Fixture" columns:
 | A gzip-wrapped file | Unwrapped by `open()`, then opened as whatever is inside; `load()` refuses it | Generated |
 | A brotli-compressed file (WebGL `.data.br`) | Unwrapped by [`unity-asset-reader-node`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/node/README.md)'s `loadPath()`; `load()` and `open()` refuse it | Unit tests of `-node` |
 | A loose SerializedFile (`.assets`, `level0`, `globalgamemanagers`) | Yes | Fixtures' SerializedFile nodes, read on their own |
-| `.resS` / `.resource` resource files, loose or bundle nodes | Yes: `Texture2D`, `Cubemap`, `Texture2DArray`, `Texture3D`, `Mesh`, `AudioClip` and `VideoClip` read their data from them | Fixtures |
+| `.resS` / `.resource` resource files, loose or bundle nodes | Yes: `Texture2D`, `Cubemap`, `CubemapArray`, `Texture2DArray`, `Texture3D`, `Mesh`, `AudioClip` and `VideoClip` read their data from them | Fixtures |
 | Split files (`.split0`, `.split1`, ...) | Pass the joined file to `load()`; [`unity-asset-reader-node`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/node/README.md)'s `loadPath()` joins them | Unit tests of `-node` |
 | Bundle block compression | None, LZMA, LZ4, LZ4HC (LZ4HC blocks decode as LZ4) | Fixtures (none, LZMA, LZ4), generated |
 | SerializedFile format versions | 2 to 23, little- and big-endian. See [Unity versions](#unity-versions) | Fixtures (21, 22, 23), unit tests (6, 8, 15; format-23 blob validation) |
@@ -756,6 +755,7 @@ How to read the table:
 | `Cubemap` (`CubemapFields`) | The `Texture2D` fields of its six faces (`imageData` holds each face with its own mip levels, one after the other) and `sourceTextures`. Decode it with [`unity-asset-reader-texture`](https://github.com/fatal10110/unity-asset-reader/blob/main/packages/texture/README.md) | 2019.1 | 2019.4, 2020.3, 2022.3, 6000.3, 6000.6 |
 | `Texture2DArray` (`Texture2DArrayFields`) | `width`, `height`, `depth` (the slice count), `format` (a `GraphicsFormat`; `textureFormatOfGraphicsFormat` maps it), `mipCount`, `colorSpace`, `textureSettings`, `platform` and `imageData`: each slice with its own mip levels, still encoded | 2019.1 | 2019.4, 2020.3, 2022.3, 6000.3, 6000.6 |
 | `Texture3D` (`Texture3DFields`) | The same fields as `Texture2DArray`; `depth` is the depth of level 0, and `imageData` holds the levels one after the other, level `n` `max(1, depth >> n)` slices deep | 2019.1 | 2019.4, 2020.3, 2022.3, 6000.3, 6000.6 |
+| `CubemapArray` (`CubemapArrayFields`) | `width` (the faces are square), `cubemapCount`, and the other fields of `Texture2DArray` but no `height` or `depth`; `imageData` holds cube after cube, each as its six faces, each face with its own mip levels | 2019.1 | 2022.3, 6000.3 |
 | `Sprite` (`SpriteFields`) | `rect`, `pivot`, `border`, `pixelsToUnits`, `renderData` (texture area and mesh). Cut it out with `unity-asset-reader-texture` | 4.3 | 2019.4, 2022.3, 6000.3, 6000.6 |
 | `SpriteAtlas` (`SpriteAtlasFields`) | `renderDataMap`; before 6000.6 also `packedSprites`, from 6000.6 each entry holds its sprite instead (`spriteInstanceData`: name, rect, pivot, border, mesh) | 2017.1 | 2019.4, 2022.3, 6000.3, 6000.6 |
 | `AudioClip` (`AudioClipFields`) | `channels`, `frequency`, `length`, `compressionFormat` and `audioData`: the sound bank as stored (usually FSB5), not decoded | 3.4 | Yes |
@@ -832,6 +832,7 @@ only Unity 2019 writes; other formats are refused.
 | `Cubemap` | Refused |
 | `Texture2DArray` | Refused |
 | `Texture3D` | Refused |
+| `CubemapArray` | Refused |
 | `Sprite` | Unity 2019 only |
 | `SpriteAtlas` | Unity 2019 only |
 | `AudioClip` | Read, format 18 and later |
@@ -972,8 +973,8 @@ you. Call one yourself only to read an object as a specific class.
 | `readMaterial` | `Material`, `UnityPropertySheet`, `UnityTexEnv`, `BuildTextureStackReference`, `Color`, `Vector2` |
 | `readShader` | `Shader`, `SerializedShader`, `SerializedProperty`, `SerializedTextureProperty`, `SerializedSubShader`, `SerializedPass`, `SerializedTagMap`, `SerializedShaderState`, `SerializedShaderRTBlendState`, `SerializedStencilOp`, `SerializedShaderFloatValue`, `SerializedShaderVectorValue`, `SerializedProgram`, `SerializedSubProgram`, `SerializedPlayerSubProgram`, `ParserBindChannels`, `ShaderBindChannel`, `ProgramParameters`, `VectorParameter`, `MatrixParameter`, `StructParameter`, `TextureParameter`, `BufferBinding`, `ConstantBuffer`, `UAVParameter`, `SamplerParameter`, `Binding` |
 | `readTexture`, `readTexture2D`, `TextureFormat` | `Texture`, `Texture2D`, `StreamingInfo`, `GLTextureSettings`; `Texture2DData` is what `obj.read()` returns |
-| `readCubemap`, `readTexture2DArray`, `readTexture3D` | `Cubemap`, `Texture2DArray`, `Texture3D`; `CubemapData`, `Texture2DArrayData`, `Texture3DData` are what `obj.read()` returns |
-| `GraphicsFormat`, `textureFormatOfGraphicsFormat(format)` | The `GraphicsFormat` values a fixture checks, and the `TextureFormat` a `Texture2DArray` or `Texture3D` `m_Format` decodes as (`UnsupportedError` of kind `"graphics format"` for any other value) |
+| `readCubemap`, `readCubemapArray`, `readTexture2DArray`, `readTexture3D` | `Cubemap`, `CubemapArray`, `Texture2DArray`, `Texture3D`; `CubemapData`, `CubemapArrayData`, `Texture2DArrayData`, `Texture3DData` are what `obj.read()` returns |
+| `GraphicsFormat`, `textureFormatOfGraphicsFormat(format)` | The `GraphicsFormat` values a fixture checks, and the `TextureFormat` a `Texture2DArray`, `CubemapArray` or `Texture3D` `m_Format` decodes as (`UnsupportedError` of kind `"graphics format"` for any other value) |
 | `readSprite`, `SpritePackingRotation` | `Sprite`, `SpriteRenderData`, `SpriteVertex`, `SpriteBone`, `SecondarySpriteTexture`, `VertexData`, `ChannelInfo`, `SubMesh`, `BlendShapeData`, `BlendShapeVertex`, `MeshBlendShape`, `MeshBlendShapeChannel`, `BoneWeights4`, `AABB`, `Matrix4x4`, `Vector4`, `GUID` |
 | `readSpriteAtlas` | `SpriteAtlas`, `SpriteAtlasData`, `SpriteInstanceData` |
 | `readAudioClip` | `AudioClip`; `AudioClipData` is what `obj.read()` returns |
@@ -1006,7 +1007,7 @@ it. `asset.data` calls them for you. Types in brackets are used inside the one b
 | `toMonoScriptFields` | `MonoScriptFields` |
 | `toMaterialFields` | `MaterialFields` (`UnityPropertySheetFields`, `UnityTexEnvFields`) |
 | `toShaderFields` | `ShaderFields` (`SerializedShaderFields`, `SerializedPropertyFields`, `SerializedSubShaderFields`, `SerializedPassFields`, `SerializedShaderStateFields`, `SerializedProgramFields`, `SerializedSubProgramFields`, `SerializedPlayerSubProgramFields`, `ProgramParametersFields`, `VectorParameterFields`, `MatrixParameterFields`, `StructParameterFields`, `TextureParameterFields`, `BufferBindingFields`, `ConstantBufferFields`, `UAVParameterFields`, `SamplerParameterFields`, `BindingFields`) |
-| `toTexture2DFields`, `toCubemapFields`, `toTexture2DArrayFields`, `toTexture3DFields` | `Texture2DFields` (`GLTextureSettingsFields`), `CubemapFields`, `Texture2DArrayFields`, `Texture3DFields` |
+| `toTexture2DFields`, `toCubemapFields`, `toCubemapArrayFields`, `toTexture2DArrayFields`, `toTexture3DFields` | `Texture2DFields` (`GLTextureSettingsFields`), `CubemapFields`, `CubemapArrayFields`, `Texture2DArrayFields`, `Texture3DFields` |
 | `toSpriteFields` | `SpriteFields` (`SpriteRenderDataFields`, `VertexDataFields`, `SubMeshFields`, `AABBFields`) |
 | `toSpriteAtlasFields` | `SpriteAtlasFields` (`SpriteAtlasDataFields`, `SpriteInstanceDataFields`) |
 | `toAudioClipFields`, `toVideoClipFields` | `AudioClipFields`, `VideoClipFields` (`StreamedResourceFields`) |
@@ -1120,6 +1121,7 @@ and compared with what UnityPy reads from the same files. The class readers are 
 | Format 23 | 6000.6.4f1 | Metadata and type tree dumps |
 | `Sprite`, `SpriteAtlas` | 2019.4.41f2, 2022.3.62f3, 6000.3.25f1, 6000.6.4f1 | Sprites on their own and in atlases: flipped by packing, trimmed, with tight meshes |
 | `Cubemap`, `Texture2DArray`, `Texture3D` | All five | Several formats, with mip levels (2019.4: `Texture3D` as RGBA32 only) |
+| `CubemapArray` | 2022.3.62f3, 6000.3.26f1 | Five formats, UNorm and sRGB, with mip levels, inline and in a `.resS`; with and without type trees. The layouts of 2019.1 to 2020.1 are checked against Unity's type trees only |
 | `Shader` | All five | DX11, GLES3 and Vulkan builds, and Metal from 2020.3, 2022.3 and 6000.3 |
 | `Mesh` skin and blend shapes | All five | Up to four bone influences per vertex and two blend shapes; plain and compressed (not 2020.3). The skin is also compared with AssetStudio's (not 6000.6) |
 | `Avatar`, `AnimatorController`, `Animator`, `AnimatorOverrideController` | All five | A humanoid and a generic avatar, and a controller with layers, a mask, a sub-state machine and blend trees |

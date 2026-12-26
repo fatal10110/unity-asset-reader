@@ -538,11 +538,11 @@ class field readers it needs are added to core.
   - It loads the committed bundles with `AssetBundle.LoadFromFile`, in batchmode under the
     bundle's own `-buildTarget`, and records `Texture2D.GetPixels32(mip)` of every level of every
     readable Texture2D in `fixtures/texture-pixel-unity-goldens.json` (`fixtures/BUILDING.md`
-    section 29), and `Cubemap.GetPixels(face, mip)`, `Texture2DArray.GetPixels32(slice, mip)`
-    and `Texture3D.GetPixels32(mip)` of every level of every face and slice of the readable
-    Cubemap, Texture2DArray and Texture3D objects in
-    `fixtures/texture-layer-pixel-unity-goldens.json` (`fixtures/BUILDING.md` section 32). The
-    editor decodes compressed levels on the CPU, with no GPU (`-nographics`).
+    section 29), and `Cubemap.GetPixels(face, mip)`, `Texture2DArray.GetPixels32(slice, mip)`,
+    `Texture3D.GetPixels32(mip)` and `CubemapArray.GetPixels(face, arrayElement, mip)` (#357) of
+    every level of every face and slice of the readable Cubemap, Texture2DArray, Texture3D and
+    CubemapArray objects in `fixtures/texture-layer-pixel-unity-goldens.json`
+    (`fixtures/BUILDING.md` sections 32 and 38). The editor decodes compressed levels on the CPU, with no GPU (`-nographics`).
   - Uncompressed formats match exactly. A compressed format's levels, faces and slices match
     within the largest channel error that format has at level 0 of a plain Texture2D against the
     editor; no other tolerance.

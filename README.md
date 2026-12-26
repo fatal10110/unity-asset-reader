@@ -226,7 +226,8 @@ Three terms used below:
 - **Bundle compression:** none, LZ4, LZ4HC, LZMA.
 - **SerializedFile formats:** 2 to 23, little- and big-endian.
 - **Classes:** any class, when the file has type trees. These also without:
-  - images: `Texture2D`, `Cubemap`, `Texture2DArray`, `Texture3D`, `Sprite`, `SpriteAtlas`;
+  - images: `Texture2D`, `Cubemap`, `CubemapArray`, `Texture2DArray`, `Texture3D`, `Sprite`,
+    `SpriteAtlas`;
   - media: `AudioClip`, `VideoClip`, `MovieTexture`, `Font`;
   - data: `TextAsset`, `AssetBundle`, `MonoScript`, and `MonoBehaviour` (its script's own fields
     need [a type tree you supply](packages/core/README.md#scripts-in-files-built-without-type-trees));
@@ -292,8 +293,8 @@ Each of these throws `UnsupportedError`, naming what it found:
 - **Shader text:** Direct3D programs and `Int` properties. AssetStudio needs Windows libraries for
   the first and fails on the second.
 
-Not provided at all: decoding video, FBX export, the `CubemapArray` class, JPEG encoding, and
-writing compressed bundles (`unity-asset-reader-write` writes uncompressed ones).
+Not provided at all: decoding video, FBX export, JPEG encoding, and writing compressed bundles
+(`unity-asset-reader-write` writes uncompressed ones).
 
 ## Development
 
