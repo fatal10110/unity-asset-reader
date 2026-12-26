@@ -6,11 +6,14 @@ import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { loadPath } from "unity-asset-reader-node";
+
 import { cli, CLI, EDITOR, fixture, tempDir, written } from "./helpers.js";
 
 const VERSION = "2019.4.41f2";
 const STRIPPED = fixture(`editor/${VERSION}/stripped/font`);
 const TEXTURE = fixture(`editor/${VERSION}/uncompressed/texture`);
+const NO_TYPE_TREES = fixture(`editor/${VERSION}/lz4-notypetree/texture`);
 
 /**
  * `uncompressed/texture`, a 4 x 4 RGBA32 picture, as `AssetBundleStripUnityVersion` leaves a
@@ -126,16 +129,59 @@ test("every command takes --unity-version", () => {
   const dump = cli("dump", STRIPPED, "--path-id", "1", ...option);
   assert.equal(dump.status, 0, dump.stderr);
   assert.equal(dump.stdout, cli("dump", STRIPPED, "--path-id", "1").stdout);
-  const same = cli("diff", STRIPPED, STRIPPED, ...option);
-  assert.deepEqual(same, { status: 0, stdout: "", stderr: "" });
+  // For `diff`, see the next test.
   assert.match(cli("--help").stdout, /--unity-version <version>/);
 });
 
-test("diff takes it for the build that records none, beside one that records its own", () => {
-  const input = join(tempDir(), "texture");
-  writeFileSync(input, strippedTexture());
-  const run = cli("diff", input, TEXTURE, "--unity-version", VERSION);
-  assert.deepEqual(run, { status: 0, stdout: "", stderr: "" });
+/**
+ * A folder with the two files of `lz4-notypetree/texture`, unpacked, "0.0.0" for the version in
+ * the SerializedFile. Without type trees, `diff` needs the version to read the texture's fields.
+ */
+function strippedWithoutTypeTrees(): string {
+  const dir = tempDir();
+  // After the version Unity writes a newline and a number, here 2.
+  const recorded = Buffer.from(`${VERSION}\n2\0`);
+  const stripped = Buffer.from("0.0.0\0");
+  const removed = recorded.length - stripped.length;
+  assert.equal(removed, 8); // so the metadata stays aligned to 4 when it moves up
+  let changed = 0;
+  for (const { path, data } of loadPath(NO_TYPE_TREES).files) {
+    let file = Buffer.from(data);
+    // The header of format 21 has 20 bytes; the version is next.
+    if (file.indexOf(recorded) === 20) {
+      const dataOffset = file.readUInt32BE(12);
+      file = Buffer.concat([
+        file.subarray(0, 20),
+        stripped,
+        file.subarray(20 + recorded.length, dataOffset),
+        Buffer.alloc(removed), // the objects stay where they are
+        file.subarray(dataOffset),
+      ]);
+      file.writeUInt32BE(file.readUInt32BE(0) - removed, 0);
+      changed++;
+    }
+    writeFileSync(join(dir, path), file);
+  }
+  assert.equal(changed, 1);
+  return dir;
+}
+
+test("diff needs it for a build that records none, as the old build and as the new", () => {
+  const stripped = strippedWithoutTypeTrees();
+  for (const builds of [
+    [stripped, NO_TYPE_TREES],
+    [NO_TYPE_TREES, stripped],
+  ]) {
+    const without = cli("diff", ...builds);
+    assert.equal(without.status, 2);
+    assert.equal(without.stdout, "");
+    assert.match(
+      without.stderr,
+      /^error: .*Texture2D .*unsupported Unity version: 0\.0\.0 .*; if you know it, pass --unity-version\n$/,
+    );
+    const run = cli("diff", ...builds, "--unity-version", VERSION);
+    assert.deepEqual(run, { status: 0, stdout: "", stderr: "" });
+  }
 });
 
 test("a value that is not a Unity version is an error, exit status 1, 2 for diff", () => {
