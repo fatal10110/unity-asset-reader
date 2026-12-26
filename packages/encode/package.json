@@ -1,7 +1,7 @@
 {
   "name": "unity-asset-reader-encode",
   "version": "0.0.0",
-  "description": "Encode RGBA pictures as Unity texture data for unity-asset-reader: the plain formats and ETC1/ETC2.",
+  "description": "Encode RGBA pictures as Unity texture data for unity-asset-reader: the plain formats, ETC1/ETC2 and BC1/BC3/BC7.",
   "license": "MIT AND BSD-3-Clause",
   "main": "dist/index.cjs",
   "module": "dist/index.mjs",
@@ -27,6 +27,7 @@
     "dist/**/*",
     "wasm/**/*",
     "LICENSE",
+    "LICENSE-BC7ENC",
     "LICENSE-ETCPAK",
     "NOTICE"
   ],
@@ -45,6 +46,8 @@
     "encoder",
     "etc1",
     "etc2",
+    "dxt",
+    "bc7",
     "rgba",
     "wasm",
     "browser"

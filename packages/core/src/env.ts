@@ -9,7 +9,7 @@ import {
   type AssetType,
   type ContainerIndex,
 } from "./asset.js";
-import { readBundleWithin } from "./bundle/BundleFile.js";
+import { readBundleWithin, type BundleHeader, type StreamFile } from "./bundle/BundleFile.js";
 import {
   detectContainer,
   detectFileType,
@@ -414,6 +414,35 @@ export interface Env {
 }
 
 /**
+ * Where {@link load} found a file: an input, or a file in a container.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
+export interface SourceFile {
+  /** The input's name, or the file's path inside its container. */
+  name: string;
+  /** Its place among the inputs, or among its container's `files`. */
+  index: number;
+  /** The container it came out of; `undefined` for an input. */
+  container: SourceContainer | undefined;
+}
+
+/**
+ * A bundle or `UnityWebData` file {@link load} unpacked, with what it takes to
+ * write it back.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ */
+export interface SourceContainer extends SourceFile {
+  /** The number {@link containerOf} gives for the files in it. */
+  id: number;
+  /** The bundle's header; `undefined` for a `UnityWebData` file. */
+  header: BundleHeader | undefined;
+  /** Every file in it, those {@link LoadOptions.onError} left out included. */
+  files: readonly StreamFile[];
+}
+
+/**
  * One parsed SerializedFile of an {@link Env}, as pointer resolution needs it.
  * Internal: not exported from the package.
  */
@@ -429,6 +458,10 @@ export interface SerializedFileEntry {
   container: ContainerId;
   /** The containers it was found under, outermost first, then its own path. */
   source: string;
+  /** The same as objects, for {@link sourceFileOf}. */
+  at: SourceFile;
+  /** The file's bytes. */
+  data: Uint8Array;
 }
 
 /**
@@ -447,15 +480,8 @@ interface KeptFile {
 interface SerializedCandidate {
   /** The containers it was found under, as {@link ingest} takes them. */
   trail: string;
-  /** Its own path. */
-  path: string;
+  at: SourceFile;
   data: Uint8Array;
-  /**
-   * `unityRevision` of the bundle it is a node of; `undefined` when it is not
-   * a node of a bundle.
-   */
-  revision: string | undefined;
-  container: ContainerId;
 }
 
 /** What {@link load} collects on its way down. */
@@ -526,6 +552,23 @@ export function containerOf(env: Env, object: ObjectReader): number | undefined 
  */
 export function sourceOf(env: Env, object: ObjectReader): string | undefined {
   return envIndexes.get(env)?.().sourceOf.get(object)?.source;
+}
+
+/**
+ * The SerializedFile `object` is in, and where `env` found that file.
+ *
+ * @internal for the feature packages of this repo, not a contract for applications
+ * @param env an env made by {@link load}
+ * @param object one of `env.objects`
+ * @returns the file's place, the same object for every object of the file, and
+ *   its bytes; `undefined` when `env` was not made by {@link load} or did not
+ *   load `object`
+ */
+export function sourceFileOf(
+  env: Env,
+  object: ObjectReader,
+): { at: SourceFile; data: Uint8Array } | undefined {
+  return envIndexes.get(env)?.().sourceOf.get(object);
 }
 
 /**
@@ -628,7 +671,7 @@ export function loadWithin(
     const { name, data, unpackedBytes } = toInput(input, index);
     const from = opened?.[index] ?? { budget: { limit, used: unpackedBytes } };
     if (from.failure) out.failures?.push(from.failure);
-    else ingest(name, data, 0, false, "", undefined, 0, from, out);
+    else ingest({ name, index, container: undefined }, data, 0, "", from, out);
   });
   // Not from inside `ingest`, where a container would take what the caller's
   // function throws for its own failure.
@@ -886,11 +929,12 @@ function indexSerializedFiles(
   // Upstream keeps one file per name when loading (the first, or a bundle's
   // over a loose one) and drops the rest with their objects.
   const byName = new Map<string, SerializedFileEntry[]>();
-  for (const { trail, path, data, revision, container } of serialized) {
+  for (const { trail, at, data } of serialized) {
+    const path = at.name;
     const source = `${trail}${path}`;
     let entry: SerializedFileEntry;
     try {
-      entry = readEntry(path, data, revision, container, source, unityVersion);
+      entry = readEntry(at, data, source, unityVersion);
     } catch (error) {
       const named = withSource(source, error);
       if (!report) throw named;
@@ -926,8 +970,7 @@ function indexSerializedFiles(
  * When that revision is missing, empty or stripped too, use the caller's
  * fallback (upstream `DefaultVersion`), or keep `[0, 0, 0, 0]` without one.
  *
- * @param revision `unityRevision` of the bundle the file is a node of
- * @param container the container the file came out of
+ * @param at the file's name, and the container it came out of
  * @param source the containers it was found under, then its own path
  * @param unityVersion the caller's fallback editor version
  * @throws {CorruptError} when the object table lists a path id twice. Unity
@@ -935,14 +978,14 @@ function indexSerializedFiles(
  *   it meaning one of two things; upstream's `ObjectsDic.Add` throws too.
  */
 function readEntry(
-  path: string,
+  at: SourceFile,
   data: Uint8Array,
-  revision: string | undefined,
-  container: ContainerId,
   source: string,
   unityVersion: string | undefined,
 ): SerializedFileEntry {
+  const path = at.name;
   const file = readSerializedFile(data);
+  const revision = at.container?.header?.unityRevision;
   // An empty revision names nothing; upstream checks `IsNullOrEmpty`.
   // `setUnityVersion` skips a revision that is itself stripped.
   const stripped = file.unityVersion === STRIPPED_VERSION;
@@ -964,7 +1007,7 @@ function readEntry(
     }
     objects.set(info.pathId, new ObjectReader(data, file, info, name));
   }
-  return { name, path, file, objects, container, source };
+  return { name, path, file, objects, container: at.container?.id ?? 0, source, at, data };
 }
 
 /**
@@ -973,26 +1016,22 @@ function readEntry(
  * kept in `out.failures` when there is such a list; a container fails before
  * any file in it is kept, so only the file that failed is left out.
  *
+ * @param at the file's name, and the container it came out of
  * @param trail the containers this file was found in, outermost first, each
  *   followed by `": "`; empty for an input
- * @param revision `unityRevision` of the bundle this file is a node of;
- *   `undefined` for an input and for a node of anything else
- * @param container the container this file came out of; 0 for an input
  * @param from the input this file is or came from, whose budget it unpacks on
  */
 function ingest(
-  name: string,
+  at: SourceFile,
   data: Uint8Array,
   depth: number,
-  packed: boolean,
   trail: string,
-  revision: string | undefined,
-  container: ContainerId,
   from: OpenedInput,
   out: Collected,
 ): void {
+  const { name } = at;
   try {
-    openFile(name, data, depth, packed, trail, revision, container, from, out);
+    openFile(at, data, depth, trail, from, out);
   } catch (error) {
     // The caller's function threw, and no file failed.
     if (out.interrupted) throw error;
@@ -1024,23 +1063,19 @@ function containerName(trail: string): string {
  * Upstream's `AssetsManager.LoadFile` switch, minus the game-specific
  * containers (`BlkFile`, `MhyFile`, ...), which are not ported at all.
  *
- * @param packed whether this file came out of a container rather than from the
- *   caller, which is what decides how far a sniff may be trusted
- * @param revision as for {@link ingest}
- * @param container as for {@link ingest}
+ * @param at as for {@link ingest}; whether the file came out of a container
+ *   rather than from the caller decides how far a sniff may be trusted
  * @param from as for {@link ingest}
  */
 function openFile(
-  name: string,
+  at: SourceFile,
   data: Uint8Array,
   depth: number,
-  packed: boolean,
   trail: string,
-  revision: string | undefined,
-  container: ContainerId,
   from: OpenedInput,
   out: Collected,
 ): void {
+  const { name } = at;
   if (depth > MAX_DEPTH) {
     throw new UnsupportedError("container nesting", depth, `above the ${MAX_DEPTH} level limit`);
   }
@@ -1064,21 +1099,23 @@ function openFile(
   // Unity gzips whole files for web delivery, never a node inside a bundle, so
   // nothing real is left unopened. An input whose name says it is a resource
   // file is as opaque (#383).
-  const opaque = packed || isResourceFileName(name);
+  const opaque = at.container !== undefined || isResourceFileName(name);
   if (type === "resource" || (opaque && !SIGNED_CONTAINERS.includes(type))) {
-    keep(name, data, type, trail, revision, container, out);
+    keep(at, data, type, trail, out);
     return;
   }
 
   // Everything that is left goes through `detectContainer`, which owns the
   // reason each refused type is refused (R9).
-  //
-  // Only a bundle's own nodes get its revision: upstream's `LoadWebFile`
-  // passes none.
   const inner = `${trail}${name}: `;
+  const openContainer = (container: SourceContainer): void => {
+    container.files.forEach((file, index) => {
+      ingest({ name: file.path, index, container }, file.data, depth + 1, inner, from, out);
+    });
+  };
   switch (detectContainer(data)) {
     case "serialized":
-      keep(name, data, type, trail, revision, container, out);
+      keep(at, data, type, trail, out);
       return;
     // Inflating is async (`DecompressionStream`) and this is sync (D4), so
     // `open()` unwraps gzip before it gets here; only a node is ever kept.
@@ -1090,10 +1127,10 @@ function openFile(
           "or unwrap it with await gunzip(bytes) first",
       );
     case "UnityWebData": {
-      const own = ++out.lastContainer;
-      for (const file of readWebFile(data).files) {
-        ingest(file.path, file.data, depth + 1, true, inner, undefined, own, from, out);
-      }
+      const { files } = readWebFile(data);
+      // Only a bundle's own nodes get its revision, from its header: upstream's
+      // `LoadWebFile` passes none.
+      openContainer({ ...at, id: ++out.lastContainer, header: undefined, files });
       return;
     }
     default: {
@@ -1108,12 +1145,8 @@ function openFile(
             throw error;
           }
         });
-      const bundle = readBundleWithin(data, from.budget, onBlock);
-      const { unityRevision } = bundle.header;
-      const own = ++out.lastContainer;
-      for (const file of bundle.files) {
-        ingest(file.path, file.data, depth + 1, true, inner, unityRevision, own, from, out);
-      }
+      const { header, files } = readBundleWithin(data, from.budget, onBlock);
+      openContainer({ ...at, id: ++out.lastContainer, header, files });
     }
   }
 }
@@ -1124,17 +1157,15 @@ function openFile(
  * calls it a SerializedFile.
  */
 function keep(
-  name: string,
+  at: SourceFile,
   data: Uint8Array,
   type: FileType,
   trail: string,
-  revision: string | undefined,
-  container: ContainerId,
   out: Collected,
 ): void {
-  if (type === "serialized") {
-    out.serialized.push({ trail, path: name, data, revision, container });
-  }
+  if (type === "serialized") out.serialized.push({ trail, at, data });
+  const { name } = at;
+  const container = at.container?.id ?? 0;
   const file = { path: name, data };
   out.files.push(file);
   // Upstream matches resource names with `OrdinalIgnoreCase`, like externals.
