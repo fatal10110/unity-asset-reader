@@ -35,9 +35,18 @@ import { dirname, join } from "node:path";
 import { loadPath } from "unity-asset-reader-node";
 import { decodeImage, encodePng, isImage } from "unity-asset-reader-texture";
 
-/** Write `data` to `out/<path>`, creating folders. */
+/** A path from a bundle as a relative path that cannot leave the folder it is joined to. */
+function safePath(path) {
+  return path
+    .replaceAll("..", "_") // no way up
+    .replace(/[\\:*?"<>|\x00-\x1f]/g, "_") // no drive letter or "\", nothing Windows refuses
+    // A name Windows reserves for a device, such as CON or NUL.txt
+    .replace(/(?<![^/])(con|prn|aux|nul|(com|lpt)[\d¹²³]|con(in|out)\$)(?= *([./]|$))/gi, "_$1");
+}
+
+/** Write `data` to `out/<path>`, creating folders. `path` separates folders with `/`. */
 function save(path, data) {
-  const file = join("out", path.replaceAll("..", "_")); // names in a bundle must not leave out/
+  const file = join("out", safePath(path)); // names in a bundle must not leave out/
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, data);
 }
@@ -52,7 +61,7 @@ const replacer = (_key, value) =>
 const env = loadPath(process.argv[2]);
 
 // 1. Unpack: every file inside the bundles, byte for byte.
-for (const { path, data } of env.files) save(join("files", path), data);
+for (const { path, data } of env.files) save(`files/${path}`, data);
 
 // 2. Every asset, as JSON.
 for (const asset of env.assets()) {
@@ -60,7 +69,7 @@ for (const asset of env.assets()) {
   const name = `${asset.file}/${asset.typeName}-${asset.pathId}`;
   console.log(name, asset.name, asset.path ?? ""); // CAB-…/Texture2D-1234 icon assets/ui/icon.png
   try {
-    save(join("objects", `${name}.json`), JSON.stringify(asset.data, replacer, 2));
+    save(`objects/${name}.json`, JSON.stringify(asset.data, replacer, 2));
   } catch (error) {
     console.warn(`${name}: ${error.message}`); // e.g. a Camera in a bundle without type trees
   }
@@ -69,7 +78,7 @@ for (const asset of env.assets()) {
   if (isImage(asset)) {
     const { rgba, width, height } = await decodeImage(asset); // RGBA, top row first
     if (width === 0 || height === 0) continue; // e.g. the texture of a dynamic font
-    save(join("images", `${name}.png`), encodePng({ data: rgba, width, height }));
+    save(`images/${name}.png`, encodePng({ data: rgba, width, height }));
   }
 }
 console.log(`${env.files.length} files, ${env.objects.length} objects -> out/`);
@@ -79,7 +88,8 @@ What happens here:
 
 - **Loading.** `loadPath()` reads the bundle and unpacks it. It also finds the `.resS` and
   `.resource` files Unity can write next to a file to hold its pixels and audio.
-- **Files.** `env.files` holds every file inside the bundles.
+- **Files.** `env.files` holds every file inside the bundles. Their paths come from the bundle, and
+  a crafted one can hold `../`, so `safePath()` keeps them inside `out/`.
 - **Assets.** `env.assets()` yields every asset in those files. Each has a `type`, a `name`, a
   `pathId` (its number within its file) and often a `path`: where it was in the Unity project.
 - **Asset data.** `asset.data` holds the asset's fields, read when you first use it.
