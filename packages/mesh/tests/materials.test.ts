@@ -1,9 +1,8 @@
 // meshToGltf's options: materials with a base color texture and the UV
 // channels past the first (#402). As in gltf.test.ts there is no golden: the
 // Khronos glTF validator checks the file, and the values are compared with the
-// mesh's. No fixture holds a mesh together with its texture (the scene
-// bundles' material is an Unlit/Color one in a bundle that is not committed),
-// so the PNG is made here.
+// mesh's. The scene bundles' material has no texture, so the PNG is made here;
+// scripts/tests/textured-mesh.test.ts exports a mesh with its own textures.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

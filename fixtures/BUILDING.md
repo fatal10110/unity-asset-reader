@@ -56,6 +56,7 @@ How to use it:
 - [29. The `mips` bundles and the texture pixel oracle](#29-the-mips-bundles-and-the-texture-pixel-oracle-331) - mipmapped textures and the Unity-decoded pixels of every level
 - [31. The `humanoid2` bundles: two more humanoid rigs](#31-the-humanoid2-bundles-two-more-humanoid-rigs-325) - rotated bind pose, fingers, UpperChest, and a rig without one
 - [33. The small PVRTC oracle](#33-the-small-pvrtc-oracle-441) - Imagination's pixels of PVRTC textures below 2 x 2 blocks, no Unity build
+- [37. The `textured-mesh` bundles](#37-the-textured-mesh-bundles-402) - a mesh with its materials and their textures
 
 ## Editors
 
@@ -7812,3 +7813,142 @@ python3 scripts/make-bc6h-goldens.py --work <scratch dir outside the repository>
   value, and the others equal.
 - **The rest of the decoder is the submodule's:** with its endpoint test put back, the decoder in
   `wasm_bindings.cpp` gave the submodule's pixels on 3,000,000 random blocks, bit for bit.
+
+## 37. The `textured-mesh` bundles (#402)
+
+**What it is for:** exporting a mesh with its own base color textures: `meshToGltf()` with the
+materials its renderer lists (`scripts/tests/textured-mesh.test.ts`). The bundles are
+`textured-mesh/{lz4,lz4-notypetree}/textured-mesh` for **6000.3.26f1**, made from code by an
+editor script. No other fixture holds a Mesh together with a Material and its Texture2D.
+
+**Steps:**
+
+1. Make a fresh project named `uar-402-textured-mesh-6000.3.26f1`, holding `ProjectSettings/` and
+   `Packages/` of the section 23 project and only the two files below under `Assets/`.
+2. Build it once with `-executeMethod BuildTexturedMesh.Build` (same command as section 2). The log
+   must hold two `FIXTURE-OK textured-mesh` lines.
+3. Copy `Build/<variant>/textured-mesh` to
+   `fixtures/bundles/editor/6000.3.26f1/textured-mesh/<variant>/textured-mesh`.
+4. Rerun `make-goldens.py` and the section 17 export goldens.
+
+Each bundle holds `crate`, a prefab with a `MeshFilter` and a `MeshRenderer`, and what it needs:
+
+- the Mesh `crate`: 8 vertices with normals and two UV channels, and two submeshes;
+- the Materials `front` and `back`, in submesh order, each with a 4x4 RGBA32 Texture2D in `_MainTex`
+  (`front-color`, `back-color`). R is an x ramp and G a y ramp, so a flipped or wrong texture shows;
+  B is 0 in the first and 128 in the second.
+
+The shader goes in a bundle of its own, `textured-mesh-shader`, which is not committed: the
+materials' `m_Shader` points at an external file.
+
+`Assets/Fixtures/textured-mesh/textured.shader`:
+
+```shaderlab
+// The base color texture and tint of the textured mesh's materials (#402).
+Shader "UAR/Textured"
+{
+    Properties
+    {
+        _MainTex ("Main", 2D) = "white" {}
+        _Color ("Color", Color) = (1, 1, 1, 1)
+    }
+    SubShader
+    {
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+            sampler2D _MainTex;
+            fixed4 _Color;
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+            v2f vert(appdata_base v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = v.texcoord; return o; }
+            fixed4 frag(v2f i) : SV_Target { return tex2D(_MainTex, i.uv) * _Color; }
+            ENDCG
+        }
+    }
+}
+```
+
+`Assets/Editor/BuildTexturedMesh.cs`:
+
+```csharp
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+// The textured-mesh fixture (#402), created from code: a prefab "crate" whose MeshRenderer
+// draws a mesh of two submeshes with two materials, "front" and "back", each with a base color
+// texture of its own, all in one bundle. The shader goes in a bundle of its own.
+public static class BuildTexturedMesh
+{
+    const string Dir = "Assets/Fixtures/textured-mesh";
+
+    public static void Build()
+    {
+        // Keep the second UV channel, which the shader does not read.
+        PlayerSettings.stripUnusedMeshComponents = false;
+        var mesh = new Mesh { name = "crate" };
+        mesh.vertices = new[]
+        {
+            new Vector3(0f, 0f, 0f), new Vector3(0f, 1f, 0f), new Vector3(1f, 0f, 0f), new Vector3(1f, 1f, 0f),
+            new Vector3(1f, 0f, 1f), new Vector3(1f, 1f, 1f), new Vector3(0f, 0f, 1f), new Vector3(0f, 1f, 1f),
+        };
+        mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back, Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward };
+        mesh.uv = new[]
+        {
+            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 0f), new Vector2(1f, 1f),
+            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 0f), new Vector2(1f, 1f),
+        };
+        mesh.uv2 = new[]
+        {
+            new Vector2(0f, 0f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(1f, 0.5f), new Vector2(1f, 1f),
+        };
+        mesh.subMeshCount = 2;
+        mesh.SetTriangles(new[] { 0, 1, 2, 2, 1, 3 }, 0);
+        mesh.SetTriangles(new[] { 4, 5, 6, 6, 5, 7 }, 1);
+        AssetDatabase.CreateAsset(mesh, Dir + "/crate.asset");
+
+        var crate = new GameObject("crate");
+        crate.AddComponent<MeshFilter>().sharedMesh = mesh;
+        crate.AddComponent<MeshRenderer>().sharedMaterials = new[] { Mat("front", 0), Mat("back", 128) };
+        PrefabUtility.SaveAsPrefabAsset(crate, Dir + "/crate.prefab");
+        UnityEngine.Object.DestroyImmediate(crate);
+        AssetDatabase.SaveAssets();
+
+        foreach (var name in new[] { "lz4", "lz4-notypetree" })
+        {
+            var dir = Path.Combine("Build", name);
+            Directory.CreateDirectory(dir);
+            var opts = BuildAssetBundleOptions.ChunkBasedCompression;
+            if (name == "lz4-notypetree") opts |= BuildAssetBundleOptions.DisableWriteTypeTree;
+            var builds = new[]
+            {
+                new AssetBundleBuild { assetBundleName = "textured-mesh", assetNames = new[] { Dir + "/crate.prefab" } },
+                // Not committed: the materials refer to the shader in it.
+                new AssetBundleBuild { assetBundleName = "textured-mesh-shader", assetNames = new[] { Dir + "/textured.shader" } },
+            };
+            if (BuildPipeline.BuildAssetBundles(dir, builds, opts, BuildTarget.StandaloneWindows64) == null) throw new Exception("build failed: " + name);
+            Debug.Log("FIXTURE-OK textured-mesh " + name + " -> " + dir);
+        }
+    }
+
+    // A material with a 4x4 texture: R an x ramp, G a y ramp, B `blue`.
+    static Material Mat(string name, byte blue)
+    {
+        var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false) { name = name + "-color", filterMode = FilterMode.Point };
+        var pixels = new Color32[16];
+        for (int i = 0; i < 16; i++) pixels[i] = new Color32((byte)(i % 4 * 80), (byte)(i / 4 * 80), blue, 255);
+        tex.SetPixels32(pixels);
+        tex.Apply(false, false);
+        AssetDatabase.CreateAsset(tex, Dir + "/" + name + "-color.asset");
+        var mat = new Material(AssetDatabase.LoadAssetAtPath<Shader>(Dir + "/textured.shader")) { name = name };
+        mat.SetTexture("_MainTex", tex);
+        AssetDatabase.CreateAsset(mat, Dir + "/" + name + ".mat");
+        return mat;
+    }
+}
+```

@@ -210,10 +210,11 @@ function readMesh(fixture: string, file: string, pathId: bigint): MeshData {
   return reader.read<MeshData>();
 }
 
-test("there are 53 fixture Meshes", () => {
+test("there are 55 fixture Meshes", () => {
   // With the scene bundles' skinned mesh (#305) and the legacy-animation
-  // bundles' quad (#314), typed and not, in four editors.
-  assert.equal(MESHES.length, 53);
+  // bundles' quad (#314), typed and not, in four editors, and the textured-mesh crate (#402, section 37),
+  // typed and not, in 6000.3.
+  assert.equal(MESHES.length, 55);
 });
 
 for (const { fixture, file, pathId } of MESHES) {

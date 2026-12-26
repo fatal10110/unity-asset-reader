@@ -56,15 +56,15 @@ function readMesh(fixture: string, file: string, pathId: bigint): MeshData {
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-test("the export goldens have an OBJ for 43 of the 53 fixture Meshes", () => {
+test("the export goldens have an OBJ for 45 of the 55 fixture Meshes", () => {
   // Each main bundle's triangle, detail and compressed (fixtures/BUILDING.md
   // section 20), skinned and skinned-compressed (#285), the scene bundles'
   // skinned mesh (#305, section 24), the legacy-animation bundles' quad (#314,
-  // section 25); the six basevertex meshes have none (#257), nor the four
+  // section 25), the textured-mesh crate (#402, section 37); the six basevertex meshes have none (#257), nor the four
   // 6000.6 typed ones of the mesh-skinned, scene and legacy-animation bundles,
   // whose format-23 type trees c37af7d cannot read (it reads the builds without them).
-  assert.equal(ALL.length, 53);
-  assert.equal(MESHES.length, 43);
+  assert.equal(ALL.length, 55);
+  assert.equal(MESHES.length, 45);
   const without = ALL.filter(({ entry }) => !entry.obj);
   assert.equal(without.length, 10);
   for (const { fixture, entry } of without) {
