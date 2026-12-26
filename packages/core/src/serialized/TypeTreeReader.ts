@@ -305,7 +305,7 @@ export function readTypeTree(reader: ObjectReader): TypeTreeObject {
   }
 
   const walk = startWalk(reader, found.nodes, found.script);
-  const countUnpaid = limitByFile(walk);
+  const countHeld = limitByFile(walk);
   try {
     reader.position = 0;
     // The root's own align flag is not applied, as upstream reads its children only.
@@ -317,7 +317,7 @@ export function readTypeTree(reader: ObjectReader): TypeTreeObject {
           `bytes but expected ${reader.byteSize} bytes`,
       );
     }
-    countUnpaid();
+    countHeld();
     return value;
   } catch (error) {
     // A wrong supplied tree must not pass for corrupt data: say whose it was.

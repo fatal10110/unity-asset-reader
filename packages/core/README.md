@@ -438,7 +438,7 @@ several inputs together.
 
 **What it does not cover: the memory that reading objects takes.** The built-in checks below keep it
 in proportion to the file, but the `asset.data` of all assets of a crafted file can still take
-hundreds of times the file's size. So with files you do not trust, also:
+about a thousand times the file's size. So with files you do not trust, also:
 
 - call [`asset.release()`](#free-the-data-of-an-asset) after each asset, to hold the data of one at
   a time;
