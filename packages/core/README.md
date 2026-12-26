@@ -457,6 +457,7 @@ limits. These throw a `CorruptError`:
 | Files in one bundle or `UnityWebData` container | They overlap (empty ones may) |
 | Objects of one SerializedFile | They share bytes, and together take more than 8 times the file |
 | Field names and types of a type tree | Together they take more than 8 times the text stored for them |
+| Type trees of a Unity 6000.7 file | With the parts they share put in place, they have more than 2 nodes per byte of the file's metadata, plus 1048576. Or a part is missing, stored twice or inside itself |
 | One object, read by its type tree | It holds more values than 4 per byte of its data, plus one per type tree node, plus 1024. Or its values nest more than 256 deep |
 | All objects of a file, read by their type trees | Beyond 4 values per byte of their own data, they together hold more than 4 per byte of the file. Or they hold more than 8 per byte of the file in all, which only objects that share bytes can |
 
@@ -882,8 +883,9 @@ UnityPy's `TypeTreeGenerator` build them from the game's DLLs (or, for IL2CPP, f
 dummy DLLs).
 
 **The format** is a `TypeTreeNodeData[]`, which is plain JSON: the nodes in pre-order, the root
-(`level` 0) first, each `{ type, name, level, byteSize, metaFlag }`. A `TypeTreeNode[]` of another
-file is accepted as it is. In Python, from a UnityPy `TypeTreeNode` called `node`:
+(`level` 0) first, each `{ type, name, level, byteSize, metaFlag }`. Scripts of Unity 6000.7 or later
+with `[SerializeReference]` fields also need `typeFlags`. A `TypeTreeNode[]` of another file is
+accepted as it is. In Python, from a UnityPy `TypeTreeNode` called `node`:
 
 ```python
 [
@@ -893,6 +895,7 @@ file is accepted as it is. In Python, from a UnityPy `TypeTreeNode` called `node
         "level": d["m_Level"],
         "byteSize": d["m_ByteSize"],
         "metaFlag": d["m_MetaFlag"],
+        "typeFlags": d["m_TypeFlags"],
     }
     for d in node.to_dict_list()
 ]

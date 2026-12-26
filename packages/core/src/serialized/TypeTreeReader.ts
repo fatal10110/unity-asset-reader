@@ -329,6 +329,19 @@ export function readTypeTree(reader: ObjectReader): TypeTreeObject {
       `the file of object ${reader.pathId} is from Unity 6000.7 or later, which has no such field`,
     );
   }
+  // The same without `typeFlags`: nothing else says that the data has a frame.
+  if (
+    reader.format >= V.SharedSubtrees &&
+    found.script !== undefined &&
+    found.nodes.some(({ type }) => type === "managedReference" || type === "managedRefArrayItem") &&
+    !found.nodes.some((node) => (node.typeFlags & REGISTRY_FRAME_FLAG) !== 0)
+  ) {
+    throw new UnsupportedError(
+      "type tree without typeFlags",
+      found.script,
+      "a script of Unity 6000.7 or later with [SerializeReference] fields needs them",
+    );
+  }
 
   const walk = startWalk(reader, found.nodes, found.script);
   const countHeld = limitByFile(walk);

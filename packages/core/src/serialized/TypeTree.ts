@@ -35,13 +35,18 @@ const SHARED_SUBTREE_BLOB_FORMAT = 33;
 
 /**
  * Most nodes the type trees of one file may take once their shared subtrees are
- * put in place, as a multiple of the metadata's bytes.
+ * put in place: this many per byte of metadata, and {@link SPARE_NODES}.
  *
  * A subtree can refer to others several times over, so a small file could
- * otherwise ask for any number of nodes. The largest share in 125 bundles built
- * with 6000.7 is 0.12 nodes per byte, a Shader's.
+ * otherwise ask for any number of nodes. Unity's own files have no fixed share
+ * either: a script field of a nested class adds one stored node and as many
+ * nodes as the class has. The `nested` fixture takes 1.2 per byte, so what
+ * lets such files through is the allowance.
  */
-const MAX_NODES_PER_METADATA_BYTE = 1;
+const MAX_NODES_PER_METADATA_BYTE = 2;
+
+/** Nodes every file may take: about 90 scripts like the `nested` fixture's largest. */
+const SPARE_NODES = 2 ** 20;
 
 /** Deepest a node may sit: a stored level is one byte. */
 const MAX_LEVEL = 255;
@@ -261,7 +266,7 @@ export function readSharedSubtrees(
     table.set(key, blob);
   }
 
-  const limit = metadataSize * MAX_NODES_PER_METADATA_BYTE;
+  const limit = metadataSize * MAX_NODES_PER_METADATA_BYTE + SPARE_NODES;
   let made = 0;
   // `null` while a subtree is being expanded: meeting it again means a cycle.
   const expanded = new Map<string, TypeTreeNode[] | null>();

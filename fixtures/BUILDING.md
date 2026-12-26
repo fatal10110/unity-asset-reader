@@ -7834,11 +7834,15 @@ copied to `fixtures/bundles/editor/6000.7.0f1/`. Where a section has parts per e
 | 18 | `shader/lz4/{android,windows}`, `shader/lz4-notypetree/android` |
 | 20 | `mesh/{lz4,lz4-notypetree}/{mesh,mesh-compressed}` |
 | 24 | `scene/{lz4,lz4-notypetree}/{scene,scene-material}` |
-| this one | `references/{lz4,lz4-notypetree}/references` |
+| this one | `references/{lz4,lz4-notypetree}/references`, `nested/lz4/nested` |
 
 For `references`, make a project with the files below and run
 `-executeMethod BuildReferences.Build`. The log has two `FIXTURE-OK references` lines; the bundles
 are in `Build/`.
+
+`nested` comes from the same project with `-executeMethod BuildNested.Build`, which writes
+`Build/lz4-nested/nested`. Its two scripts are nested classes: a field adds one stored node, and as
+many nodes to the tree as its class has.
 
 ### `Assets/Scripts/ReferenceTypes.cs`
 
@@ -7991,6 +7995,93 @@ public static class BuildReferences
                 throw new Exception("build failed: " + output);
             Debug.Log("FIXTURE-OK references -> " + output);
         }
+    }
+}
+```
+
+### `Assets/Scripts/NestedCurves.cs`
+
+```csharp
+using System;
+using UnityEngine;
+
+[Serializable] public class NestedChannel { public AnimationCurve x, y, z, w; public Gradient color; }
+[Serializable] public class NestedRig { public NestedChannel position, rotation, scale, tint; }
+[Serializable] public class NestedBody { public NestedRig head, leftArm, rightArm, leftLeg, rightLeg, spine; }
+
+public class NestedCurves : ScriptableObject
+{
+    public NestedBody idle, walk, run, jump;
+    public int end;
+}
+```
+
+### `Assets/Scripts/NestedStyles.cs`
+
+```csharp
+using System;
+using UnityEngine;
+
+[Serializable] public class StyleSet { public GUIStyle a, b, c, d; }
+
+public class NestedStyles : ScriptableObject
+{
+    public StyleSet normal, large;
+    public int end;
+}
+```
+
+### `Assets/Editor/BuildNested.cs`
+
+```csharp
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+public static class BuildNested
+{
+    const string Dir = "Assets/Fixtures/Nested";
+
+    // By property path: the nested classes exist only once Unity has serialized the asset.
+    static void Make<T>(string name, Action<SerializedObject> fill) where T : ScriptableObject
+    {
+        var asset = ScriptableObject.CreateInstance<T>();
+        AssetDatabase.CreateAsset(asset, Dir + "/" + name + ".asset");
+        var properties = new SerializedObject(asset);
+        fill(properties);
+        properties.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    public static void Build()
+    {
+        Directory.CreateDirectory(Dir);
+        AssetDatabase.Refresh();
+        Make<NestedCurves>("curves", o =>
+        {
+            o.FindProperty("walk.leftArm.scale.y").animationCurveValue = AnimationCurve.Linear(0, 1, 2, 3);
+            o.FindProperty("jump.spine.tint.w").animationCurveValue = AnimationCurve.Constant(0, 1, -4);
+            o.FindProperty("end").intValue = 5;
+        });
+        Make<NestedStyles>("styles", o =>
+        {
+            o.FindProperty("normal.b.m_Border.m_Left").intValue = 1;
+            o.FindProperty("normal.b.m_Border.m_Bottom").intValue = -4;
+            o.FindProperty("large.d.m_Name").stringValue = "last";
+            o.FindProperty("end").intValue = 6;
+        });
+        AssetDatabase.SaveAssets();
+
+        var build = new AssetBundleBuild
+        {
+            assetBundleName = "nested",
+            assetNames = new[] { Dir + "/curves.asset", Dir + "/styles.asset" },
+        };
+        const string output = "Build/lz4-nested";
+        Directory.CreateDirectory(output);
+        if (BuildPipeline.BuildAssetBundles(output, new[] { build }, BuildAssetBundleOptions.ChunkBasedCompression, BuildTarget.StandaloneWindows64) == null)
+            throw new Exception("build failed");
+        Debug.Log("FIXTURE-OK nested -> " + output);
     }
 }
 ```

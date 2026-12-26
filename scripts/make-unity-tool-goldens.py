@@ -180,6 +180,10 @@ class Printed:
             assert plain.endswith(tail), plain
             values = plain[len(name) + 2 : -len(tail)].split()
             bits = hexed[len(name) + 2 : -len(tail)].split()
+            if len(values) == 2 * len(children):  # RectOffset: each value behind its name
+                names = [tree.nodes[c][2] for c in children]
+                assert values[::2] == names and bits[::2] == names, plain
+                values, bits = values[1::2], bits[1::2]
             assert len(values) == len(bits) == len(children), plain
             return {tree.nodes[c][2]: self.scalar(tree.nodes[c][1], a, b)
                     for c, a, b in zip(children, values, bits)}

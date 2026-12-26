@@ -205,6 +205,38 @@ test("a supplied type tree with the registry as a field is refused for a 6000.7 
   );
 });
 
+test("a supplied type tree without typeFlags is refused where they are needed", () => {
+  const untyped = `${DIR}/references/lz4-notypetree/references`;
+  for (const [name, script] of [
+    ["none", "NoReference"],
+    ["null", "NullReference"],
+    ["many", "ManyReferences"],
+    ["wrapped", "WrappedReferences"],
+  ] as const) {
+    const typed = behaviour(REFERENCES, name);
+    const nodes = typed.serializedType!.nodes!.map(({ type, name, level, byteSize, metaFlag }) => ({
+      type,
+      name,
+      level,
+      byteSize,
+      metaFlag,
+    }));
+    const reader = behaviour(untyped, name, {
+      typeTrees: { [`Assembly-CSharp:${script}`]: nodes },
+    });
+    if (name === "none") {
+      assert.deepEqual(readTypeTree(reader), readTypeTree(typed));
+      continue;
+    }
+    assert.throws(
+      () => readTypeTree(reader),
+      (error: unknown) =>
+        error instanceof UnsupportedError && error.kind === "type tree without typeFlags",
+      name,
+    );
+  }
+});
+
 // --- UnityFS 9 ------------------------------------------------------------------
 
 /** An uncompressed UnityFS 9 bundle of one file in blocks of 5 bytes; `offsets` overrides theirs. */
@@ -397,6 +429,13 @@ test("format 26: shared parts that cannot be put in place are refused", () => {
     hashes: [0xa],
   };
   refused(file26(root, [[0xa, itself]]), /contains itself/);
+});
+
+test("format 26: nested classes may take more nodes than the metadata has bytes", () => {
+  const bundle = readBundle(loadFixture(`${DIR}/nested/lz4/nested`));
+  const { header, types } = readSerializedFile(bundle.files[0]!.data);
+  const nodes = types.reduce((sum, type) => sum + (type.nodes?.length ?? 0), 0);
+  assert.ok(nodes > header.metadataSize, `${nodes} nodes in ${header.metadataSize} bytes`);
 });
 
 test("format 26: shared parts that double at every level are refused before they fill memory", () => {

@@ -107,6 +107,7 @@ column is the [`BUILDING.md`](BUILDING.md) section that builds them.
 | `diff/{v1,v2,v1-notypetree,v2-notypetree}/...` | 2019.4.41f2 | two builds of one project with known changes, for `diff()` | — | 30 |
 | `cube-array-3d/windows`, `cube-array-3d/android` | 2019.4.41f2, 2020.3.30f1, 6000.3.26f1, 6000.6.4f1 | `Cubemap`, `Texture2DArray`, `Texture3D`, every level, face and slice its own pixels: RGBA32, DXT1, BC7; ETC2, ASTC (2019.4: RGBA32 `Texture3D` only) | — | 32 |
 | `{lz4,lzma,uncompressed,lz4-notypetree}/...`, `stripped/...`, `scene/...`, `mesh/...`, `shader/...` | 6000.7.0f1 | UnityFS 9 and SerializedFile 26: the same bundles as the other editors' | [Format coverage](#format-coverage) | 39 |
+| `nested/lz4/nested` | 6000.7.0f1 | two scripts of nested classes, whose type trees take more nodes than the metadata has bytes | — | 39 |
 | `references/{lz4,lz4-notypetree}/references` | 6000.7.0f1 | `[SerializeReference]` data: null, shared, nested and self-referencing objects, generic and nested types | — | 39 |
 
 ## Editor-built fixtures (`bundles/editor/`)
