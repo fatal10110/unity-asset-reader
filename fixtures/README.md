@@ -48,6 +48,8 @@ Other files here, each described further down or in `BUILDING.md`:
 
 - `modern-goldens.json`: UnityPy 1.25.4 goldens of the Unity 6000.6.4f1 (format 23) fixtures, kept
   apart from `goldens.json` (`BUILDING.md` section 13).
+- `unity-tool-goldens.json`: what Unity's own `WebExtract` and `binary2text` give for the Unity
+  6000.7.0f1 fixtures, which UnityPy 1.25.4 cannot read (plan §5, `BUILDING.md` section 39).
 - `humanoid-unity-goldens.json`: the Unity editor's poses for the humanoid fixture clips (plan §5,
   `BUILDING.md` section 28).
 - `humanoid2-unity-goldens.json`: the same for the second and third humanoid rigs (`BUILDING.md`
@@ -109,6 +111,9 @@ column is the [`BUILDING.md`](BUILDING.md) section that builds them.
 | `diff/{v1,v2,v1-notypetree,v2-notypetree}/...` | 2019.4.41f2 | two builds of one project with known changes, for `diff()` | — | 30 |
 | `cube-array-3d/windows`, `cube-array-3d/android` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | `Cubemap`, `Texture2DArray`, `Texture3D`, every level, face and slice its own pixels: RGBA32, DXT1, BC7; ETC2, ASTC (2019.4: RGBA32 `Texture3D` only) | — | 32 |
 | `cubemap-array/{lz4,lz4-notypetree}/{windows,android,streamed}` | 2022.3.62f3, 6000.3.26f1 | `CubemapArray`, every level and face its own pixels: RGBA32, DXT1, BC7; ETC2, ASTC, UNorm and sRGB; `streamed` keeps its image data in a `.resS` | — | 38 |
+| `{lz4,lzma,uncompressed,lz4-notypetree}/...`, `stripped/...`, `scene/...`, `mesh/...`, `shader/...` | 6000.7.0f1 | UnityFS 9 and SerializedFile 26: the same bundles as the other editors' | [Format coverage](#format-coverage) | 39 |
+| `nested/lz4/nested` | 6000.7.0f1 | two scripts of nested classes, whose type trees take more nodes than the metadata has bytes | — | 39 |
+| `references/{lz4,lz4-notypetree}/references` | 6000.7.0f1 | `[SerializeReference]` data: null, shared, nested and self-referencing objects, generic and nested types | — | 39 |
 
 ## Editor-built fixtures (`bundles/editor/`)
 
@@ -322,6 +327,8 @@ Format 23 (Unity 6000.6.4f1) metadata and generic dumps are checked against
 and the `Sprite` and `SpriteAtlas` readers on them in
 `packages/core/tests/Sprite.test.ts` (#155); the sprites their atlases hold are
 cut in `packages/texture/tests/sprite-6000-6.test.ts` (#229).
+Format 26 and UnityFS 9 (Unity 6000.7.0f1) are checked against `unity-tool-goldens.json` in
+`packages/core/tests/unity-6000-7.test.ts` (#558).
 
 ## M1 container fixtures (`bundles/*.bundle`)
 

@@ -36,7 +36,11 @@ export interface TypeTreeNodeData {
   byteSize: number;
   /** Meta flags; `0x4000` aligns to 4 bytes after the value (UnityPy `m_MetaFlag`). */
   metaFlag: number;
-  /** Upstream `m_TypeFlags`; 0 when absent. Not needed to read. */
+  /**
+   * Upstream `m_TypeFlags`; 0 when absent. Needed only for scripts of Unity
+   * 6000.7 or later with `[SerializeReference]` fields; generated trees have
+   * none, the `serializedType.nodes` of a file with type trees do.
+   */
   typeFlags?: number;
   /** Node version; 0 when absent. Not needed to read. */
   version?: number;

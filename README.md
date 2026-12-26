@@ -255,11 +255,11 @@ Three terms used below:
 
 ### Unity versions
 
-The class readers know the layouts of Unity 2019.1 to 6000.6. They read a newer version with the
+The class readers know the layouts of Unity 2019.1 to 6000.7. They read a newer version with the
 newest layout they know. Many also read older versions, some back to Unity 3.4.
 
-- **Tested on bundles the Unity editor built:** 2019.4, 2020.3, 2022.3, 6000.3 and 6000.6. Not every
-  class and format is tested in each of the five; the
+- **Tested on bundles the Unity editor built:** 2019.4, 2020.3, 2022.3, 6000.3, 6000.6 and 6000.7.
+  Not every class and format is tested in each of the six; the
   [core README](packages/core/README.md#how-it-is-tested) lists which.
 - **Tested on generated or hand-written data at most:** every other version, UnityFS format 6,
   UnityWeb, UnityRaw, `UnityWebData` and gzip.

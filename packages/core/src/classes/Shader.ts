@@ -233,13 +233,23 @@ export interface SamplerParameter {
   m_Binding?: Binding;
 }
 
+/** A specialization constant, from Unity 6000.7 (Unity's `SpecializationConstantParameter`). */
+export interface SpecializationConstantParameter {
+  m_NameIndex: number;
+  m_Binding: Binding;
+}
+
 /**
  * A program's parameters (Unity's `SerializedProgramParameters`; from 6000.5
  * `ProgramParameters`). Before Unity 2020.3.2 / 2021.1.1 a sub-program holds
  * the same lists as fields of its own.
  */
 export interface ProgramParameters {
+  /** Unity 6000.7 and later. */
+  m_SpecializationConstantParams?: SpecializationConstantParameter[];
+  /** Empty from Unity 6000.7, which dropped the list: a constant buffer has its own. */
   m_VectorParams: VectorParameter[];
+  /** Empty from Unity 6000.7, like `m_VectorParams`. */
   m_MatrixParams: MatrixParameter[];
   m_TextureParams: TextureParameter[];
   m_BufferParams: BufferBinding[];
@@ -337,6 +347,8 @@ export interface SerializedPass {
   m_Tags: SerializedTagMap;
   /** Unity 2021.2 to 2021.x; from 2022.1 on each program has one instead. */
   m_SerializedKeywordStateMask?: number[];
+  /** Unity 6000.7 and later. */
+  m_SerializedDynamicBranchKeywordMask?: number[];
 }
 
 /** A sub-shader (Unity's `SerializedSubShader`). */
@@ -645,6 +657,13 @@ function readPass(reader: ObjectReader, v: UnityVersion): SerializedPass {
   if (atLeast(v, 2021, 2) && !atLeast(v, 2022, 1)) {
     out.m_SerializedKeywordStateMask = readUInt16s(reader, "m_SerializedKeywordStateMask");
   }
+  // From the type trees 6000.7.0f1 writes (#558).
+  if (atLeast(v, 6000, 7)) {
+    out.m_SerializedDynamicBranchKeywordMask = readUInt16s(
+      reader,
+      "m_SerializedDynamicBranchKeywordMask",
+    );
+  }
   return out as SerializedPass;
 }
 
@@ -768,9 +787,20 @@ function readSubProgram(reader: ObjectReader, v: UnityVersion): SerializedSubPro
 
 /** The parameter lists, as a struct of their own or as a sub-program's fields. */
 function readParameters(reader: ObjectReader, v: UnityVersion): ProgramParameters {
-  const out: Partial<ProgramParameters> = {
-    m_VectorParams: readList(reader, "m_VectorParams", (r) => readVector(r, v)),
-    m_MatrixParams: readList(reader, "m_MatrixParams", (r) => readMatrix(r, v)),
+  const out: Partial<ProgramParameters> = {};
+  if (atLeast(v, 6000, 7)) {
+    out.m_SpecializationConstantParams = readList(
+      reader,
+      "m_SpecializationConstantParams",
+      (r) => ({ m_NameIndex: r.readInt32(), m_Binding: readBinding(r) }),
+    );
+    out.m_VectorParams = [];
+    out.m_MatrixParams = [];
+  } else {
+    out.m_VectorParams = readList(reader, "m_VectorParams", (r) => readVector(r, v));
+    out.m_MatrixParams = readList(reader, "m_MatrixParams", (r) => readMatrix(r, v));
+  }
+  Object.assign(out, {
     m_TextureParams: readList(reader, "m_TextureParams", (r) => readTexture(r, v)),
     m_BufferParams: readList(reader, "m_BufferParams", (r) => readBufferBinding(r, v)),
     m_ConstantBuffers: readList(reader, "m_ConstantBuffers", (r) => readConstantBuffer(r, v)),
@@ -778,7 +808,7 @@ function readParameters(reader: ObjectReader, v: UnityVersion): ProgramParameter
       readBufferBinding(r, v),
     ),
     m_UAVParams: readList(reader, "m_UAVParams", (r) => readUAV(r, v)),
-  };
+  } satisfies Partial<ProgramParameters>);
   out.m_Samplers = readList(reader, "m_Samplers", (r) => {
     const sampler = r.readUInt32();
     return atLeast(v, 6000, 6)

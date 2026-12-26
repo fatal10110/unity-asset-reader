@@ -4,6 +4,7 @@
 
 import { CorruptError, UnsupportedError } from "../errors.js";
 import type { ObjectReader } from "./ObjectReader.js";
+import { SerializedFileFormatVersion as V } from "./FormatVersion.js";
 import { readCount, type SerializedType, type TypeTreeNode } from "./TypeTree.js";
 
 /** `m_MetaFlag` bit: align the stream to 4 bytes after this node's value. */
@@ -121,6 +122,16 @@ interface Tree {
   nodes: TypeTreeNode[];
   end: number[];
 }
+
+/**
+ * Format 26: type flag of a script's first own field when `[SerializeReference]`
+ * data comes before it, see {@link readRegistryFrame}. A ref type with such
+ * fields has the flag too, but its data is in the host object's frame.
+ */
+const REGISTRY_FRAME_FLAG = 0x10;
+
+/** The only registry version Unity writes as a frame. */
+const REGISTRY_FRAME_VERSION = 3;
 
 interface Walk {
   reader: ObjectReader;
@@ -264,7 +275,7 @@ export function typeTreeOf(
  * `0x7FC00000`, which ECMAScript allows. That is documented, not worked
  * around (#25's acceptance, as amended on PR #97).
  *
- * `[SerializeReference]` data (`ManagedReferencesRegistry`) is read in both
+ * `[SerializeReference]` data (`ManagedReferencesRegistry`) is read in all three
  * layouts. Version 2 (Unity 2021+) is an ordinary `RefIds` vector. In version 1
  * (Unity 2019.3 to 2020) the type tree describes one entry, `00000000`, but
  * the data holds every entry and then a `Terminus` sentinel; the entries come
@@ -273,7 +284,9 @@ export function typeTreeOf(
  * consumed, not returned. Each entry's `data` is read with the file's ref type
  * of the same class, namespace and assembly, and left out for a null entry
  * (empty class). A ref type's own `ManagedReferencesRegistry` field has no
- * data, so it is left out, as UnityPy does.
+ * data, so it is left out, as UnityPy does. Version 3 (Unity 6000.7) is not a
+ * field of the type tree: it comes right after `m_Name`, and is returned in the
+ * shape of version 2, as a last field `references`.
  *
  * @param reader the object to read
  * @returns the object's fields by name
@@ -301,6 +314,32 @@ export function readTypeTree(reader: ObjectReader): TypeTreeObject {
       "object without a type tree",
       `class ${reader.type}, path id ${reader.pathId}`,
       "the file was built without type trees",
+    );
+  }
+
+  // Only a supplied tree can have this node here; read as if the registry were at
+  // the end, the object would look corrupt.
+  if (
+    reader.format >= V.SharedSubtrees &&
+    found.nodes.some((node) => node.type === "ManagedReferencesRegistry")
+  ) {
+    throw new UnsupportedError(
+      "[SerializeReference] layout of the type tree",
+      "ManagedReferencesRegistry",
+      `the file of object ${reader.pathId} is from Unity 6000.7 or later, which has no such field`,
+    );
+  }
+  // The same without `typeFlags`: nothing else says that the data has a frame.
+  if (
+    reader.format >= V.SharedSubtrees &&
+    found.script !== undefined &&
+    found.nodes.some(({ type }) => type === "managedReference" || type === "managedRefArrayItem") &&
+    !found.nodes.some((node) => (node.typeFlags & REGISTRY_FRAME_FLAG) !== 0)
+  ) {
+    throw new UnsupportedError(
+      "type tree without typeFlags",
+      found.script,
+      "a script of Unity 6000.7 or later with [SerializeReference] fields needs them",
     );
   }
 
@@ -533,8 +572,17 @@ function readEntityId(reader: ObjectReader, node: TypeTreeNode): number | bigint
 function readClass(walk: Walk, t: Tree, i: number): TypeTreeObject {
   const outer = walk.classHasRegistry;
   const out: TypeTreeObject = {};
+  let frame: TypeTreeObject | undefined;
   for (let c = i + 1; c < t.end[i]!; c = t.end[c]!) {
     const child = t.nodes[c]!;
+    if (
+      walk.reader.format >= V.SharedSubtrees &&
+      (child.typeFlags & REGISTRY_FRAME_FLAG) !== 0 &&
+      !walk.classHasRegistry
+    ) {
+      walk.classHasRegistry = true;
+      frame = readRegistryFrame(walk, child);
+    }
     if (child.type === "ManagedReferencesRegistry") {
       if (walk.classHasRegistry) {
         spend(walk, child);
@@ -544,8 +592,83 @@ function readClass(walk: Walk, t: Tree, i: number): TypeTreeObject {
     }
     setField(out, child.name, readValue(walk, t, c));
   }
+  if (frame) setField(out, "references", frame);
   walk.classHasRegistry = outer;
   return out;
+}
+
+/**
+ * The `[SerializeReference]` data of Unity 6000.7 (registry version 3): a frame
+ * of its own before the script's first field, not described by the type tree.
+ *
+ * It holds its version and its length in bytes, then a table of types (class,
+ * namespace, assembly), a table of objects (id, index of its type or -1 for the
+ * null reference, bytes of data), and the data of those objects in that order,
+ * each filled up to 4 bytes.
+ *
+ * @param next the field after the frame, which errors and the value limit name
+ * @returns `{ version, RefIds: [{ rid, type: { class, ns, asm }, data }] }` as
+ *   version 2 reads, `data` left out for the null reference
+ */
+function readRegistryFrame(walk: Walk, next: TypeTreeNode): TypeTreeObject {
+  const { reader } = walk;
+  const version = reader.readInt32();
+  if (version !== REGISTRY_FRAME_VERSION) {
+    throw new UnsupportedError(
+      "[SerializeReference] registry version",
+      version,
+      `object ${reader.pathId}: expected ${REGISTRY_FRAME_VERSION}`,
+    );
+  }
+  const size = readCount(reader, "[SerializeReference] frame byte");
+  const end = reader.position + size;
+
+  const types: { cls: string; ns: string; asm: string }[] = [];
+  for (let k = readCount(reader, "[SerializeReference] type"); k > 0; k--) {
+    spend(walk, next);
+    types.push({
+      cls: reader.readAlignedString(),
+      ns: reader.readAlignedString(),
+      asm: reader.readAlignedString(),
+    });
+  }
+
+  const objects: { rid: bigint; type: number; size: number }[] = [];
+  for (let k = readCount(reader, "[SerializeReference] object"); k > 0; k--) {
+    spend(walk, next);
+    objects.push({ rid: reader.readInt64(), type: reader.readInt32(), size: reader.readInt32() });
+  }
+
+  const RefIds: TypeTreeObject[] = [];
+  for (const { rid, type: index, size: expected } of objects) {
+    const type = index === -1 ? { cls: "", ns: "", asm: "" } : types[index];
+    if (!type) {
+      throw new CorruptError(
+        `[SerializeReference] object ${rid} of object ${reader.pathId} has type ${index} ` +
+          `of ${types.length}`,
+      );
+    }
+    const { cls, ns, asm } = type;
+    const entry: TypeTreeObject = { rid, type: { class: cls, ns, asm } };
+    const start = reader.position;
+    if (index !== -1) entry.data = readRefData(walk, cls, ns, asm);
+    reader.align(4);
+    if (reader.position - start !== expected) {
+      throw new CorruptError(
+        `[SerializeReference] object ${rid} of object ${reader.pathId} read ` +
+          `${reader.position - start} bytes but expected ${expected} bytes`,
+      );
+    }
+    RefIds.push(entry);
+  }
+
+  if (reader.position !== end) {
+    throw new CorruptError(
+      `[SerializeReference] frame of object ${reader.pathId} ends at ${reader.position}, ` +
+        `expected ${end}`,
+    );
+  }
+  return { version, RefIds };
 }
 
 /**

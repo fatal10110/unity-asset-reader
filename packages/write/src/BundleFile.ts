@@ -53,7 +53,7 @@ export function writeBundle(
   if (signature !== "UnityFS") {
     throw new UnsupportedError("container to write", signature, "expected UnityFS");
   }
-  // UnityPy gives format 9 another block layout, which core does not read.
+  // Format 9 (Unity 6000.7) has another block layout.
   if (!(version === 6 || version === 7 || version === 8)) {
     throw new UnsupportedError("UnityFS format version to write", version, "expected 6 to 8");
   }

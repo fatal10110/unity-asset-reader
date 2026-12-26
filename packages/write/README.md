@@ -245,6 +245,8 @@ Two details matter only for unusual SerializedFiles:
 - Compressing bundles.
 - Writing `UnityWeb`, `UnityRaw` and `UnityWebData` files, or changing anything inside one.
 - SerializedFile formats 2 to 8 (before Unity 3.5), which throw `UnsupportedError`.
+- Files of Unity 6000.7 and later (SerializedFile format 26, UnityFS format 9), which throw
+  `UnsupportedError`.
 
 ## Errors
 
@@ -288,6 +290,7 @@ front of the message.
     that ends the list in Unity 2019.3 to 2020.
 - `UnsupportedError`:
   - an empty list of nodes;
+  - the type tree of a Unity 6000.7 script with `[SerializeReference]` fields;
   - a type in `refTypes` without a type tree;
   - an `EntityId` of a size other than 4 or 8 bytes;
   - a class with two fields of one name.
@@ -303,16 +306,17 @@ front of the message.
 
 ## How it is tested
 
-- Every SerializedFile in the test bundles of this repository, formats 21 to 23, all little-endian:
+- Every SerializedFile in the test bundles of this repository but those of Unity 6000.7, formats 21
+  to 23, all little-endian:
   - with no changes, the output equals the input byte for byte;
   - with an object longer, shorter or empty, and with all objects changed at once, the output is
     read back and compared with the input and the change.
 - Hand-built files, for formats 9 to 20, big-endian files and objects that share bytes.
 - Every object with a type tree in those files: written from what `readTypeTree()` returned, it has the
   same bytes. Hand-built type trees cover big-endian data and what no test bundle has.
-- Every UnityFS bundle of this repository, formats 6 to 8: written and read back, the paths, flags
-  and bytes are the same. For the bundles the Unity editor built uncompressed, the data section
-  equals the editor's byte for byte.
+- Every UnityFS bundle of this repository but those of Unity 6000.7, formats 6 to 8: written and
+  read back, the paths, flags and bytes are the same. For the bundles the Unity editor built
+  uncompressed, the data section equals the editor's byte for byte.
 - `edit()`, on uncompressed, LZ4 and LZMA bundles of Unity 2019.4 and 6000.3: a changed `TextAsset` and
   a changed `Texture2D` are read back with the new content, and every other object and file has the
   bytes it had. The fixtures have no texture from before Unity 5.2, so that layout is hand-built.

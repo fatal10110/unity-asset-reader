@@ -502,6 +502,15 @@ class field readers it needs are added to core.
   - One script `scripts/make-goldens.py` emits per fixture: raw file hashes (`env.files`), object
     table, typetree JSON (`read_typetree()`), RGBA hashes.
   - UnityPy also names the inputs of the export oracle.
+- **Golden oracle for parsing files of Unity 6000.7 and later: Unity's own tools** (2026-12-26e), for
+  those files only. The newest UnityPy on PyPI, 1.25.4, reads neither UnityFS format 9 nor
+  SerializedFile format 26, and 1.26.0 (tagged, not on PyPI) no `[SerializeReference]` data in them.
+  - `scripts/make-unity-tool-goldens.py` runs outside the package. It unpacks each 6000.7 fixture with
+    `WebExtract` and prints its SerializedFiles with `binary2text`, both from the editor's
+    `Data/Tools`. It records file hashes, type trees and values in
+    `fixtures/unity-tool-goldens.json` (`fixtures/BUILDING.md` section 39).
+  - Compared exactly, floats by their bits. Two things the tool does not print in full: floats inside
+    `[SerializeReference]` data are compared to its 6 digits, and a char array by its length.
 - **Golden oracle for export output: AssetStudio** at `c37af7d` (Razviar/assetstudio), the behavior
   source of truth itself, for images, models, audio, TextAsset files, shader text, fonts, videos and
   animation curves (2026-10-16b, 2026-10-16f, 2026-11-07a, 2026-11-07b, 2026-11-08c).
@@ -1269,6 +1278,22 @@ some of their editors, and 2022.3.62f3 is one of them.
 - The likely cause: the pixels are consistent with the editor reading these textures through a half
   float before it rounds to 8 bits (`fixtures/BUILDING.md` section 32). The decoder does not change.
 - §5 updated.
+
+**Revision 2026-12-26e** (#558, owner's decision): Unity 6000.7 bundles are read, and Unity's own
+tools are the parsing oracle for them.
+
+- 6000.7.0f1 writes UnityFS format 9 and SerializedFile format 26. AssetStudio `c37af7d` and UnityPy
+  1.25.4, the newest on PyPI, read neither. The readers are worked out from bundles we built, not
+  ported.
+- UnityPy's repository reads both formats, tagged 1.26.0 on 2026-12-11 but not on PyPI. It fails on
+  objects with `[SerializeReference]` data. On 125 bundles built with 6000.7.0f1 it gives the same
+  values as this library for the other 433 of 442 objects with type trees.
+- `WebExtract` and `binary2text`, which come with the editor, are the oracle for files of 6000.7 and
+  later, and for nothing else. UnityPy stays the oracle of every other version, and can take this
+  one over once a release on PyPI reads all of it.
+- The fields new in 6000.7's `Shader` come from the type trees the editor writes.
+- `unity-asset-reader-write` does not write these formats.
+- §5, R12 and `CLAUDE.md` updated.
 
 **Revision 2026-12-26f** (#357): `CubemapArray` faces join the Unity editor's pixel oracle of
 2026-11-10a.

@@ -46,6 +46,13 @@ versioning policy below explains when they ship in a minor version.
 
 ### 2.2.0 - Unreleased
 
+- **Reads Unity 6000.7 bundles** (#558): UnityFS format 9 and SerializedFile format 26. Before, they
+  failed with a misleading `CorruptError`.
+  - `[SerializeReference]` data comes back as `references: { version: 3, RefIds }`, in the shape
+    registry version 2 has.
+  - `Shader`: `m_SpecializationConstantParams` and `m_SerializedDynamicBranchKeywordMask` are new.
+    `m_VectorParams` and `m_MatrixParams` of a program are empty, as Unity dropped them.
+  - A UnityFS format above 9 throws an `UnsupportedError`.
 - **Crafted files whose objects share bytes no longer fill the memory** (#519). `asset.data`,
   `readTypeTree()` and `obj.readTypeTree()` throw a `CorruptError` for an object that would bring
   the values the objects of its file hold, read by their type trees, to more than 8 per byte of the

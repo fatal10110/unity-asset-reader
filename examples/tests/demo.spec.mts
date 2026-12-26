@@ -421,7 +421,7 @@ test("an error is shown with its class and message", async ({ page }) => {
   await page.setInputFiles("#file", {
     name: "broken.bundle",
     mimeType: "application/octet-stream",
-    buffer: Buffer.from("UnityFS\0truncated"),
+    buffer: Buffer.from("UnityFS\0\0\0\0\x08truncated"), // format 8, then nothing usable
   });
   await expect(page.locator("#status")).toHaveAttribute("data-state", "error");
   await expect(page.locator("#status")).toHaveText(/^CorruptError: broken\.bundle: /);

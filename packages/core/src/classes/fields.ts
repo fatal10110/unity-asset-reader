@@ -607,11 +607,21 @@ export interface SamplerParameterFields {
   binding?: BindingFields;
 }
 
+/** The friendly form of {@link SpecializationConstantParameter}. */
+export interface SpecializationConstantParameterFields {
+  /** Unity: `m_NameIndex`. */
+  nameIndex: number;
+  /** Unity: `m_Binding`. */
+  binding: BindingFields;
+}
+
 /** The friendly form of {@link ProgramParameters}. */
 export interface ProgramParametersFields {
-  /** Unity: `m_VectorParams`. */
+  /** Unity: `m_SpecializationConstantParams`. Unity 6000.7 and later. */
+  specializationConstantParams?: SpecializationConstantParameterFields[];
+  /** Unity: `m_VectorParams`. Empty from Unity 6000.7, which dropped the list. */
   vectorParams: VectorParameterFields[];
-  /** Unity: `m_MatrixParams`. */
+  /** Unity: `m_MatrixParams`. Empty from Unity 6000.7, which dropped the list. */
   matrixParams: MatrixParameterFields[];
   /** Unity: `m_TextureParams`. */
   textureParams: TextureParameterFields[];
@@ -714,6 +724,8 @@ export interface SerializedPassFields {
   tags: SerializedTagMap;
   /** Unity: `m_SerializedKeywordStateMask`. Unity 2021.2 to 2021.x. */
   serializedKeywordStateMask?: number[];
+  /** Unity: `m_SerializedDynamicBranchKeywordMask`. Unity 6000.7 and later. */
+  serializedDynamicBranchKeywordMask?: number[];
 }
 
 /** The friendly form of {@link SerializedSubShader}. */

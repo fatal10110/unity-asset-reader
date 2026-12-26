@@ -34,10 +34,11 @@ import { ObjectReader, setResourceReader } from "./serialized/ObjectReader.js";
 import {
   STRIPPED_VERSION,
   baseName,
-  readSerializedFile,
+  readSerializedFileWithin,
   setUnityVersion,
   type SerializedFile,
 } from "./serialized/SerializedFile.js";
+import type { CopiedNodes } from "./serialized/TypeTree.js";
 import {
   readTypeTreesOption,
   supplyTypeTrees,
@@ -482,6 +483,8 @@ interface SerializedCandidate {
   trail: string;
   at: SourceFile;
   data: Uint8Array;
+  /** The input it is or came from. */
+  from: OpenedInput;
 }
 
 /** What {@link load} collects on its way down. */
@@ -929,12 +932,16 @@ function indexSerializedFiles(
   // Upstream keeps one file per name when loading (the first, or a bundle's
   // over a loose one) and drops the rest with their objects.
   const byName = new Map<string, SerializedFileEntry[]>();
-  for (const { trail, at, data } of serialized) {
+  // Counted here and not in the input's budget: when a file throws, the next call starts over.
+  const copiedOf = new Map<OpenedInput, CopiedNodes>();
+  for (const { trail, at, data, from } of serialized) {
+    const copied = copiedOf.get(from) ?? { count: 0 };
+    copiedOf.set(from, copied);
     const path = at.name;
     const source = `${trail}${path}`;
     let entry: SerializedFileEntry;
     try {
-      entry = readEntry(at, data, source, unityVersion);
+      entry = readEntry(at, data, source, unityVersion, copied);
     } catch (error) {
       const named = withSource(source, error);
       if (!report) throw named;
@@ -973,6 +980,7 @@ function indexSerializedFiles(
  * @param at the file's name, and the container it came out of
  * @param source the containers it was found under, then its own path
  * @param unityVersion the caller's fallback editor version
+ * @param copied the type tree nodes copied for the other files of its input so far
  * @throws {CorruptError} when the object table lists a path id twice. Unity
  *   never writes that, and either choice of object would leave a pointer to
  *   it meaning one of two things; upstream's `ObjectsDic.Add` throws too.
@@ -982,9 +990,10 @@ function readEntry(
   data: Uint8Array,
   source: string,
   unityVersion: string | undefined,
+  copied: CopiedNodes,
 ): SerializedFileEntry {
   const path = at.name;
-  const file = readSerializedFile(data);
+  const file = readSerializedFileWithin(data, copied);
   const revision = at.container?.header?.unityRevision;
   // An empty revision names nothing; upstream checks `IsNullOrEmpty`.
   // `setUnityVersion` skips a revision that is itself stripped.
@@ -1101,7 +1110,7 @@ function openFile(
   // file is as opaque (#383).
   const opaque = at.container !== undefined || isResourceFileName(name);
   if (type === "resource" || (opaque && !SIGNED_CONTAINERS.includes(type))) {
-    keep(at, data, type, trail, out);
+    keep(at, data, type, trail, from, out);
     return;
   }
 
@@ -1115,7 +1124,7 @@ function openFile(
   };
   switch (detectContainer(data)) {
     case "serialized":
-      keep(at, data, type, trail, out);
+      keep(at, data, type, trail, from, out);
       return;
     // Inflating is async (`DecompressionStream`) and this is sync (D4), so
     // `open()` unwraps gzip before it gets here; only a node is ever kept.
@@ -1161,9 +1170,10 @@ function keep(
   data: Uint8Array,
   type: FileType,
   trail: string,
+  from: OpenedInput,
   out: Collected,
 ): void {
-  if (type === "serialized") out.serialized.push({ trail, at, data });
+  if (type === "serialized") out.serialized.push({ trail, at, data, from });
   const { name } = at;
   const container = at.container?.id ?? 0;
   const file = { path: name, data };

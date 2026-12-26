@@ -15,6 +15,12 @@ const ALIGN_BYTES = 0x4000;
 /** Element types whose vectors are one `Uint8Array`, like `TypelessData`. */
 const BYTE_TYPES = new Set(["UInt8", "SInt8", "char"]);
 
+/**
+ * Unity 6000.7+: type flag of the field that `[SerializeReference]` data comes
+ * before. No type tree of an earlier format has it.
+ */
+const REGISTRY_FRAME_FLAG = 0x10;
+
 /** Class, namespace and assembly of the sentinel that ends a version 1 registry. */
 const TERMINUS = { class: "Terminus", ns: "UnityEngine.DMAT", asm: "FAKE_ASM" };
 
@@ -97,7 +103,8 @@ interface Walk {
  *   which ends a version 1 registry
  * @throws {UnsupportedError} for an `EntityId` of a size other than 4 or 8, a
  *   ref type without a type tree, a class with two fields of one name, of which
- *   the value has only the last, and an empty node list
+ *   the value has only the last, an empty node list, and the type tree of a
+ *   Unity 6000.7 script with `[SerializeReference]` fields
  * @throws {CorruptError} for a type tree whose array or pair lacks a node
  */
 export function writeTypeTree(
@@ -107,6 +114,15 @@ export function writeTypeTree(
 ): Uint8Array {
   if (nodes.length === 0) {
     throw new UnsupportedError("object without a type tree", "an empty node list");
+  }
+  // Unity 6000.7+: the data is in a frame that has no node of its own.
+  const framed = nodes.find((node) => ((node.typeFlags ?? 0) & REGISTRY_FRAME_FLAG) !== 0);
+  if (framed) {
+    throw new UnsupportedError(
+      "[SerializeReference] data to write",
+      framed.name,
+      "Unity 6000.7 and later store it in another layout",
+    );
   }
   const walk: Walk = {
     out: new Output(!file.bigEndian),

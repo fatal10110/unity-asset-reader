@@ -49,6 +49,8 @@ export const SerializedFileFormatVersion = {
   StoresTypeDependencies: 21,
   /** 2020.1 to 6000.5 */
   LargeFilesSupport: 22,
-  /** 6000.6+: content hash, serialized blob size and mhtt header (UnityPy). */
+  /** 6000.6: content hash, serialized blob size and mhtt header (UnityPy). */
   TypeTreeWithHeader: 23,
+  /** 6000.7: subtrees shared by several type trees move to a table of their own. */
+  SharedSubtrees: 26,
 } as const;

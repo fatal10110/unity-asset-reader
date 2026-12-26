@@ -40,7 +40,8 @@ keep its npm name, public API and tarball file set, and keep building and passin
    test rules.
 4. Upstream behavior: AssetStudio (`Razviar/assetstudio`, MIT) is the source of truth for what a
    reader does on the bytes, UnityPy for what a writer (`packages/write`) puts in them; UnityPy is
-   the parsing oracle, AssetStudio `c37af7d` the export oracle, the Unity editor the oracle for the
+   the parsing oracle (for files of Unity 6000.7 and later, Unity's own `WebExtract` and
+   `binary2text`), AssetStudio `c37af7d` the export oracle, the Unity editor the oracle for the
    humanoid muscle-to-bone conversion, the values of a Mecanim clip between its keys and the pixels
    of texture mip levels, cubemap faces, array slices and 3D slices only, PowerVR's
    `PVRTDecompressPVRTC` the oracle for the pixels of PVRTC textures below 2 x 2 blocks only, and
@@ -62,15 +63,16 @@ The full list with reasons is in the rules doc; these cannot be undone after the
 4. **Reader core is isomorphic and sync:** no `node:*`/`fs`/`Buffer`/`process`/DOM in
    `packages/core` or `packages/texture`, input is `Uint8Array`, no `async` in the parse path.
    Node-only code goes in `packages/node`.
-5. **No third-party game data committed.** Fixtures come from our own Unity projects; goldens
-   come from the oracle scripts (UnityPy `scripts/make-goldens.py` / `make-modern-goldens.py` for
-   parsing, AssetStudio `c37af7d` via `scripts/make-export-goldens.py`, run outside the repo, for
-   export output, the Unity editor via `scripts/make-humanoid-goldens.py` for the humanoid
-   muscle-to-bone conversion, via `scripts/make-clip-sample-goldens.py` for the values of a Mecanim
-   clip between its keys and via `scripts/make-texture-pixel-goldens.py` for the pixels of
-   texture mip levels, cubemap faces, array slices and 3D slices, only those, PowerVR's
-   `PVRTDecompressPVRTC` via `scripts/make-pvrtc-goldens.py`, built outside the repo, for the
-   pixels of PVRTC textures below 2 x 2 blocks, only those, and Microsoft's DirectXTex via
+5. **No third-party game data committed.** Fixtures come from our own Unity projects; goldens come
+   from the oracle scripts (UnityPy `scripts/make-goldens.py` / `make-modern-goldens.py` for
+   parsing, Unity's own tools via `scripts/make-unity-tool-goldens.py` for parsing files of Unity
+   6000.7 and later, only those, AssetStudio `c37af7d` via `scripts/make-export-goldens.py`, run
+   outside the repo, for export output, the Unity editor via `scripts/make-humanoid-goldens.py` for
+   the humanoid muscle-to-bone conversion, via `scripts/make-clip-sample-goldens.py` for the values
+   of a Mecanim clip between its keys and via `scripts/make-texture-pixel-goldens.py` for the pixels
+   of texture mip levels, cubemap faces, array slices and 3D slices, only those, PowerVR's
+   `PVRTDecompressPVRTC` via `scripts/make-pvrtc-goldens.py`, built outside the repo, for the pixels
+   of PVRTC textures below 2 x 2 blocks, only those, and Microsoft's DirectXTex via
    `scripts/make-bc6h-goldens.py`, built outside the repo, for the pixels of generated BC6H blocks,
    only those), never from this library's own output.
 6. **No new runtime dependency** beyond plan §1 without asking.

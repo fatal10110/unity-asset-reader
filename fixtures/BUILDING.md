@@ -60,6 +60,7 @@ How to use it:
 - [36. The Unity 2022.3 LTS bundles](#36-the-unity-20223-lts-bundles-334) - the bundle families from 2022.3.62f3, in one project
 - [37. The `textured-mesh` bundles](#37-the-textured-mesh-bundles-402) - a mesh with its materials and their textures
 - [38. The `cubemap-array` bundles](#38-the-cubemap-array-bundles-357) - cubemap arrays, inline and in a `.resS`
+- [39. The Unity 6000.7 bundles and Unity's own tools](#39-the-unity-60007-bundles-and-unitys-own-tools-558) - format 26 and UnityFS 9 bundles, and their goldens from WebExtract and binary2text
 
 ## Editors
 
@@ -8568,3 +8569,290 @@ The likely cause is the one section 32 describes. Rounded through a truncated ha
 channel of every level equals the editor's in both editors. The first cube of `cubes_48_ASTC_4x4`
 also holds the same bytes as section 32's `cube_48_ASTC_4x4`, and the editor returns the same pixels
 for both. `CubemapArray.GetPixels32` returns the same pixels as `GetPixels`.
+
+## 39. The Unity 6000.7 bundles and Unity's own tools (#558)
+
+**What it is for:** UnityFS format 9 and SerializedFile format 26, which **6000.7.0f1** writes, and
+its `[SerializeReference]` layout (`packages/core/tests/unity-6000-7.test.ts`). UnityPy 1.25.4 cannot read
+these files, so the goldens come from tools that ship with the editor (plan section 5, revision
+2026-12-26e).
+
+### The bundles
+
+They are built like the other editors' bundles (section 2's command), from the same sources, and
+copied to `fixtures/bundles/editor/6000.7.0f1/`. Where a section has parts per editor, use the
+6000.3 ones.
+
+| Section | Copied to |
+| --- | --- |
+| 1-3 | `{lz4,lzma,uncompressed,lz4-notypetree}/{main,shared,texture}` |
+| 7 | `stripped/{lz4,uncompressed}` |
+| 18 | `shader/lz4/{android,windows}`, `shader/lz4-notypetree/android` |
+| 20 | `mesh/{lz4,lz4-notypetree}/{mesh,mesh-compressed}` |
+| 24 | `scene/{lz4,lz4-notypetree}/{scene,scene-material}` |
+| this one | `references/{lz4,lz4-notypetree}/references`, `nested/lz4/nested` |
+
+For `references`, make a project with the files below and run
+`-executeMethod BuildReferences.Build`. The log has two `FIXTURE-OK references` lines; the bundles
+are in `Build/`.
+
+`nested` comes from the same project with `-executeMethod BuildNested.Build`, which writes
+`Build/lz4-nested/nested`. Its two scripts are nested classes: a field adds one stored node, and as
+many nodes to the tree as its class has.
+
+### `Assets/Scripts/ReferenceTypes.cs`
+
+```csharp
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+[Serializable] public class RefBase { public int id; }
+// A byte before and after a string: the padding inside and after an object's data.
+[Serializable] public class RefBytes : RefBase { public byte b; public string s; public byte tail; }
+[Serializable] public class RefLong : RefBase { public long l; public double d; }
+[Serializable] public class RefInner : RefBase { [SerializeReference] public RefBase inner; public byte after; }
+[Serializable] public class RefList : RefBase { [SerializeReference] public List<RefBase> items = new List<RefBase>(); public short sh; }
+[Serializable] public class RefGeneric<T> : RefBase { public T value; }
+[Serializable] public class RefObject : RefBase { public UnityEngine.Object obj; public byte[] raw; }
+[Serializable] public struct Wrap { public int before; [SerializeReference] public RefBase inWrap; public byte pad; }
+
+namespace Uar.Deep
+{
+    [Serializable]
+    public class RefSpaced : RefBase
+    {
+        public Vector3 v;
+        [Serializable] public class Nested : RefBase { public bool f; }
+    }
+}
+```
+
+### `Assets/Scripts/ManyReferences.cs`
+
+```csharp
+using System.Collections.Generic;
+using UnityEngine;
+
+public class ManyReferences : ScriptableObject
+{
+    public byte lead = 7;
+    public string title;
+    [SerializeReference] public List<RefBase> list = new List<RefBase>();
+    public int trail;
+}
+```
+
+### `Assets/Scripts/NullReference.cs`
+
+```csharp
+using UnityEngine;
+
+public class NullReference : ScriptableObject { public int a = 11; [SerializeReference] public RefBase none; public int z = 12; }
+```
+
+### `Assets/Scripts/NoReference.cs`
+
+```csharp
+using UnityEngine;
+
+public class NoReference : ScriptableObject { public int a = 21; public string s = "plain"; public int z = 22; }
+```
+
+### `Assets/Scripts/WrappedReferences.cs`
+
+```csharp
+using System.Collections.Generic;
+using UnityEngine;
+
+public class WrappedReferences : ScriptableObject { public Wrap wrap; public List<Wrap> wraps = new List<Wrap>(); public int end = 33; }
+```
+
+### `Assets/Scripts/ReferenceComponent.cs`
+
+```csharp
+using UnityEngine;
+
+public class ReferenceComponent : MonoBehaviour { [SerializeReference] public RefBase one; [SerializeReference] public RefBase two; }
+```
+
+### `Assets/Editor/BuildReferences.cs`
+
+```csharp
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+public static class BuildReferences
+{
+    const string Dir = "Assets/Fixtures/References";
+
+    static void Make<T>(string name, Action<T> fill) where T : ScriptableObject
+    {
+        var asset = ScriptableObject.CreateInstance<T>();
+        fill(asset);
+        AssetDatabase.CreateAsset(asset, Dir + "/" + name + ".asset");
+    }
+
+    public static void Build()
+    {
+        Directory.CreateDirectory(Dir);
+        File.WriteAllText(Dir + "/note.txt", "hello");
+        AssetDatabase.Refresh();
+        var note = AssetDatabase.LoadAssetAtPath<TextAsset>(Dir + "/note.txt");
+
+        Make<ManyReferences>("many", o =>
+        {
+            o.title = "titles";
+            o.trail = 77;
+            var shared = new RefBytes { id = 1, b = 200, s = "héllo", tail = 9 };
+            var cycle = new RefInner { id = 5, after = 3 };
+            cycle.inner = cycle;
+            o.list.Add(shared);
+            o.list.Add(null);
+            o.list.Add(new RefLong { id = 2, l = -9007199254740993L, d = 0.1 });
+            o.list.Add(shared);
+            o.list.Add(new RefBase { id = 3 });
+            o.list.Add(new RefInner { id = 4, inner = new RefBytes { id = 40, b = 1, s = "", tail = 2 }, after = 6 });
+            o.list.Add(cycle);
+            o.list.Add(new RefList { id = 6, sh = -2, items = { shared, null, new RefBase { id = 60 } } });
+            o.list.Add(new RefGeneric<int> { id = 7, value = 70 });
+            o.list.Add(new RefGeneric<string> { id = 8, value = "gen" });
+            o.list.Add(new RefObject { id = 9, obj = note, raw = new byte[] { 1, 2, 3 } });
+            o.list.Add(new Uar.Deep.RefSpaced { id = 10, v = new Vector3(1, 2, 3) });
+            o.list.Add(new Uar.Deep.RefSpaced.Nested { id = 11, f = true });
+        });
+        Make<NullReference>("null", o => { });
+        Make<NoReference>("none", o => { });
+        Make<WrappedReferences>("wrapped", o =>
+        {
+            o.wrap = new Wrap { before = 1, inWrap = new RefBase { id = 2 }, pad = 3 };
+            o.wraps.Add(new Wrap { before = 4, inWrap = null, pad = 5 });
+            o.wraps.Add(new Wrap { before = 6, inWrap = new RefLong { id = 7, l = 8, d = 9 }, pad = 10 });
+        });
+        var go = new GameObject("component");
+        var component = go.AddComponent<ReferenceComponent>();
+        component.one = component.two = new RefBytes { id = 1, b = 2, s = "cc", tail = 3 };
+        PrefabUtility.SaveAsPrefabAsset(go, Dir + "/component.prefab");
+        AssetDatabase.SaveAssets();
+
+        var build = new AssetBundleBuild
+        {
+            assetBundleName = "references",
+            assetNames = new[] { Dir + "/many.asset", Dir + "/null.asset", Dir + "/none.asset", Dir + "/wrapped.asset", Dir + "/component.prefab" },
+        };
+        foreach (bool typed in new[] { true, false })
+        {
+            string output = "Build/" + (typed ? "lz4" : "lz4-notypetree");
+            Directory.CreateDirectory(output);
+            var options = BuildAssetBundleOptions.ChunkBasedCompression | (typed ? BuildAssetBundleOptions.None : BuildAssetBundleOptions.DisableWriteTypeTree);
+            if (BuildPipeline.BuildAssetBundles(output, new[] { build }, options, BuildTarget.StandaloneWindows64) == null)
+                throw new Exception("build failed: " + output);
+            Debug.Log("FIXTURE-OK references -> " + output);
+        }
+    }
+}
+```
+
+### `Assets/Scripts/NestedCurves.cs`
+
+```csharp
+using System;
+using UnityEngine;
+
+[Serializable] public class NestedChannel { public AnimationCurve x, y, z, w; public Gradient color; }
+[Serializable] public class NestedRig { public NestedChannel position, rotation, scale, tint; }
+[Serializable] public class NestedBody { public NestedRig head, leftArm, rightArm, leftLeg, rightLeg, spine; }
+
+public class NestedCurves : ScriptableObject
+{
+    public NestedBody idle, walk, run, jump;
+    public int end;
+}
+```
+
+### `Assets/Scripts/NestedStyles.cs`
+
+```csharp
+using System;
+using UnityEngine;
+
+[Serializable] public class StyleSet { public GUIStyle a, b, c, d; }
+
+public class NestedStyles : ScriptableObject
+{
+    public StyleSet normal, large;
+    public int end;
+}
+```
+
+### `Assets/Editor/BuildNested.cs`
+
+```csharp
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+public static class BuildNested
+{
+    const string Dir = "Assets/Fixtures/Nested";
+
+    // By property path: the nested classes exist only once Unity has serialized the asset.
+    static void Make<T>(string name, Action<SerializedObject> fill) where T : ScriptableObject
+    {
+        var asset = ScriptableObject.CreateInstance<T>();
+        AssetDatabase.CreateAsset(asset, Dir + "/" + name + ".asset");
+        var properties = new SerializedObject(asset);
+        fill(properties);
+        properties.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    public static void Build()
+    {
+        Directory.CreateDirectory(Dir);
+        AssetDatabase.Refresh();
+        Make<NestedCurves>("curves", o =>
+        {
+            o.FindProperty("walk.leftArm.scale.y").animationCurveValue = AnimationCurve.Linear(0, 1, 2, 3);
+            o.FindProperty("jump.spine.tint.w").animationCurveValue = AnimationCurve.Constant(0, 1, -4);
+            o.FindProperty("end").intValue = 5;
+        });
+        Make<NestedStyles>("styles", o =>
+        {
+            o.FindProperty("normal.b.m_Border.m_Left").intValue = 1;
+            o.FindProperty("normal.b.m_Border.m_Bottom").intValue = -4;
+            o.FindProperty("large.d.m_Name").stringValue = "last";
+            o.FindProperty("end").intValue = 6;
+        });
+        AssetDatabase.SaveAssets();
+
+        var build = new AssetBundleBuild
+        {
+            assetBundleName = "nested",
+            assetNames = new[] { Dir + "/curves.asset", Dir + "/styles.asset" },
+        };
+        const string output = "Build/lz4-nested";
+        Directory.CreateDirectory(output);
+        if (BuildPipeline.BuildAssetBundles(output, new[] { build }, BuildAssetBundleOptions.ChunkBasedCompression, BuildTarget.StandaloneWindows64) == null)
+            throw new Exception("build failed");
+        Debug.Log("FIXTURE-OK nested -> " + output);
+    }
+}
+```
+
+### The goldens
+
+`scripts/make-unity-tool-goldens.py` writes `fixtures/unity-tool-goldens.json`. It runs `WebExtract`
+and `binary2text` from `<editor>/Editor/Data/Tools` on every bundle under
+`fixtures/bundles/editor/6000.7.*`. They are Windows programs, so under WSL `--work` must be a folder
+on a Windows drive. The script empties the subfolder `uar-unity-tools` in it:
+
+```bash
+python3 scripts/make-unity-tool-goldens.py \
+  --tools /mnt/<drive>/<editors>/6000.7.0f1/Editor/Data/Tools --work /mnt/c/<scratch folder>
+```
+
+`--bundles <folder> --out <file>` does the same for bundles outside the repository.
+`binary2text` cannot print a file without type trees; for those only the unpacked files are recorded.

@@ -379,10 +379,14 @@ test("editor files are refused", () => {
   );
 });
 
-test("a version past the newest gate is read with 6000.6's layout", () => {
+test("a version past the newest gate is read with 6000.7's layout", () => {
+  const { files } = loadName("editor/6000.7.0f1/shader/lz4/windows");
+  const { data } = files.find((f) => f.path.startsWith("CAB-") && !f.path.endsWith(".resS"))!;
+  const info = readSerializedFile(data).objects.find((o) => o.classId === ClassID.Shader)!;
+  const bytes = data.subarray(info.byteStart, info.byteStart + info.byteSize);
   assert.deepStrictEqual(
-    readAll(synthetic(frame6000, "6000.7.1f1", 23)),
-    readShader(synthetic(frame6000, "6000.6.4f1", 23)),
+    readAll(synthetic(bytes, "6000.8.1f1", 26)),
+    readShader(synthetic(bytes, "6000.7.0f1", 26)),
   );
 });
 
