@@ -12,7 +12,8 @@ versioning policy below explains when they ship in a minor version.
 - **Every package versions on its own.** `unity-asset-reader`, `unity-asset-reader-texture`,
   `unity-asset-reader-node`, `unity-asset-reader-mesh`, `unity-asset-reader-audio`,
   `unity-asset-reader-spine`, `unity-asset-reader-shader`, `unity-asset-reader-animation`,
-  `unity-asset-reader-cli` and `texture2ddecoder-wasm` each have their own version.
+  `unity-asset-reader-write`, `unity-asset-reader-cli` and `texture2ddecoder-wasm` each have their
+  own version.
   - A package is published only when its version changes.
   - Changing the `version` in a package's `package.json` on `main` is the release.
 - **Each package follows [semver](https://semver.org/).** For the reader packages, the public API
@@ -52,6 +53,9 @@ versioning policy below explains when they ship in a minor version.
 - **Documentation: the paths in `env.files` come from the file** (#529). A crafted one can hold
   `../` and lead outside the folder you write to. The JSDoc and the README now say so, with an
   example that writes the files safely.
+- **`ObjectInfo` has a new member, `byteStartPosition`** (#539): where the object table stores the
+  object's `byteStart` and `byteSize`, for `unity-asset-reader-write`. `readSerializedFile()` sets it.
+  Code that builds an `ObjectInfo` itself needs it too.
 - **The error for a brotli-compressed file says what to do** (#332): read it with
   `unity-asset-reader-node`, or decompress it first.
 
@@ -1129,6 +1133,18 @@ scene readers.
     all four fixture editors (tolerance 1e-3 rad).
   - Not converted: the body position (`RootT`), finger muscles, root motion and IK goals. The
     Hips keep their skeleton position.
+
+## unity-asset-reader-write
+
+### 1.0.0 - Unreleased
+
+Needs `unity-asset-reader` 2.2.0 or later.
+
+- **`writeSerializedFile(data, changes)`** (#539) writes a SerializedFile back with the bytes of some
+  objects replaced. Everything else stays as it was: the other objects, the types, the path ids, the
+  script types and the external files.
+- **`writeBundle(header, files)`** (#540) writes an uncompressed UnityFS bundle, formats 6 to 8, from
+  the header and files that `readBundle()` returns. The output is larger than a compressed bundle.
 
 ## unity-asset-reader-cli
 

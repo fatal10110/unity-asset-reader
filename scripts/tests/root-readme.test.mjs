@@ -17,6 +17,7 @@ const PACKAGES = [
   "spine",
   "shader",
   "animation",
+  "write",
   "cli",
   "decoder",
 ];
@@ -31,7 +32,7 @@ function guide() {
   return readme.slice(start, end === -1 ? undefined : end);
 }
 
-test("the package guide names all 10 packages by their npm names", () => {
+test("the package guide names all 11 packages by their npm names", () => {
   const section = guide();
   for (const pkg of PACKAGES) {
     const { name } = manifest(pkg);
@@ -54,7 +55,7 @@ test("each package's guide entry links its README and says what it does not do",
 
 test("feature packages peer on the core, and the texture package brings the decoder", () => {
   const core = manifest("core").name;
-  for (const pkg of ["texture", "node", "mesh", "audio", "spine", "shader", "animation"]) {
+  for (const pkg of ["texture", "node", "mesh", "audio", "spine", "shader", "animation", "write"]) {
     assert.ok(manifest(pkg).peerDependencies?.[core], `${pkg} lists ${core} as a peer`);
   }
   assert.ok(manifest("texture").dependencies?.[manifest("decoder").name]);

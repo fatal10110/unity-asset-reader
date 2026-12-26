@@ -120,7 +120,7 @@ packages/
   animation/            npm: unity-asset-reader-animation  isomorphic, sync; deps: core (peer)   (M6, #304)
     src/         converter.ts (AnimationClipConverter) streamed.ts tos.ts custom.ts muscle.ts crc.ts index.ts
     tests/
-  write/                npm: unity-asset-reader-write    isomorphic, sync; deps: core (peer)   (M6, #340; planned)
+  write/                npm: unity-asset-reader-write    isomorphic, sync; deps: core (peer)   (M6, #340)
     src/         SerializedFile, UnityFS and type tree writers ← UnityPy; index.ts
     tests/
   encode/               npm: unity-asset-reader-encode   isomorphic; deps: core (peer), own WASM   (M6, #341; planned)
