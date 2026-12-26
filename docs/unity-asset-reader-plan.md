@@ -26,7 +26,7 @@ At a glance:
 - The Unity editor is the golden oracle for three things no upstream does: the humanoid
   muscle-to-bone conversion (2026-11-08e), the pixels of texture mip levels past the first,
   cubemap faces, texture array slices and 3D texture depth slices (2026-11-10a), and the values of a
-  Mecanim clip between its keys (2026-12-26a), run outside the package (§5).
+  Mecanim clip between its keys (2026-12-26b), run outside the package (§5).
 - Checkable rules derived from this plan:
   [unity-asset-reader-rules.md](unity-asset-reader-rules.md).
 - Workflows: `.claude/skills/{implement-issue,review-implementation,fix-pr-comments}`.
@@ -509,7 +509,7 @@ class field readers it needs are added to core.
   - Compared within the tolerance the owner sets on #319, not by float32 bits, a quaternion matching
     its negation; the golden carries no bound of its own.
 - **Golden oracle for the values of a Mecanim clip between its keys: the Unity editor**
-  (2026-12-26a), for `sceneToGltf()` only; AssetStudio stays the oracle of the keys and of
+  (2026-12-26b), for `sceneToGltf()` only; AssetStudio stays the oracle of the keys and of
   `clipCurves()`.
   - `scripts/make-clip-sample-goldens.py` runs outside the package on the Windows host, in a
     scratch project per editor (its C# held in the script, R2).
@@ -1169,7 +1169,7 @@ generated BC6H blocks of 2026-12-23e.
 - The blocks and the decoder do not change. The other uses of Pillow, inside UnityPy, stay.
 - §5, R12 and `CLAUDE.md` updated.
 
-**Revision 2026-12-26a** (#379): for the values of a Mecanim clip between its keys, the oracle is the
+**Revision 2026-12-26b** (#379): for the values of a Mecanim clip between its keys, the oracle is the
 Unity editor. AssetStudio's exports hold the keys, and slopes of 0 for float curves and dense
 samples, which made `sceneToGltf()` ease in and out at every one of them.
 
@@ -1180,12 +1180,12 @@ samples, which made `sceneToGltf()` ease in and out at every one of them.
 - 6000.3.26f1 is the only editor recorded.
 - §5 and R12 name it.
 
-**Revision 2026-12-26b** (#412): the dense frames of a Mecanim clip are at
+**Revision 2026-12-26c** (#412): the dense frames of a Mecanim clip are at
 `m_DenseClip.m_BeginTime + i / m_SampleRate`, in `clipCurves()` too. This is a deviation from
 AssetStudio's `.anim` export, which leaves `m_BeginTime` out; its FBX export adds it.
 
 - The Unity editor (6000.3.26f1) plays them there, for clips keyed from 0.5 s and from -0.5 s. It
-  is the oracle of 2026-12-26a.
+  is the oracle of 2026-12-26b.
 - The AssetStudio goldens of those two clips stay as they are; the test compares them after taking
   `m_BeginTime` off.
 - `sceneToGltf()` starts a clip where an `Animator` does, at `m_StartTime` when that is below 0, and

@@ -53,7 +53,7 @@ function asAssetStudio(curves: ClipCurves, verdict: string | undefined): ClipCur
 /**
  * The curves of a clip whose dense samples do not start at 0 with the times of
  * AssetStudio's `.anim`, which leaves `m_BeginTime` out (#412, plan revision
- * 2026-12-26b): dense key `i` at `i / m_SampleRate`, the constants' second key at
+ * 2026-12-26c): dense key `i` at `i / m_SampleRate`, the constants' second key at
  * the frame count over it.
  */
 function withoutBeginTime(curves: ClipCurves, clip: AnimationClip): ClipCurves {

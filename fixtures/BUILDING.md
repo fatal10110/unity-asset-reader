@@ -7817,7 +7817,7 @@ python3 scripts/make-bc6h-goldens.py --work <scratch dir outside the repository>
 ## 35. The `clip-samples` bundles and the clip sampling oracle (#379, #412)
 
 **What it is for:** what Unity plays between the keys of a Mecanim clip, which `sceneToGltf()`
-follows (plan section 5, revision 2026-12-26a). The bundles are
+follows (plan section 5, revision 2026-12-26b). The bundles are
 `clip-samples/{lz4,lz4-notypetree}/clip-samples` for **6000.3.26f1** only, made from code by an
 editor script.
 
