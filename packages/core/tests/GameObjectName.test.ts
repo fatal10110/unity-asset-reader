@@ -24,7 +24,7 @@ const MODERN = (
   ) as { fixtures: Record<string, Golden> }
 ).fixtures;
 
-for (const editor of ["2019.4.41f2", "2020.3.30f1", "6000.3.26f1", "6000.6.4f1"]) {
+for (const editor of ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.26f1", "6000.6.4f1"]) {
   const name = `editor/${editor}/animator/lz4-notypetree/animator`;
   test(`${name}: every GameObject's name is UnityPy's`, () => {
     const g = MODERN[name] ?? golden(name);

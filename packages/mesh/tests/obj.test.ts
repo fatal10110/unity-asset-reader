@@ -56,17 +56,17 @@ function readMesh(fixture: string, file: string, pathId: bigint): MeshData {
 
 const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
 
-test("the export goldens have an OBJ for 43 of the 53 fixture Meshes", () => {
+test("the export goldens have an OBJ for 57 of the 69 fixture Meshes", () => {
   // Each main bundle's triangle, detail and compressed (fixtures/BUILDING.md
   // section 20), skinned and skinned-compressed (#285), the scene bundles'
   // skinned mesh (#305, section 24), the legacy-animation bundles' quad (#314,
-  // section 25); the six basevertex meshes have none (#257), nor the four
+  // section 25); the eight basevertex meshes have none (#257), nor the four
   // 6000.6 typed ones of the mesh-skinned, scene and legacy-animation bundles,
   // whose format-23 type trees c37af7d cannot read (it reads the builds without them).
-  assert.equal(ALL.length, 53);
-  assert.equal(MESHES.length, 43);
+  assert.equal(ALL.length, 69);
+  assert.equal(MESHES.length, 57);
   const without = ALL.filter(({ entry }) => !entry.obj);
-  assert.equal(without.length, 10);
+  assert.equal(without.length, 12);
   for (const { fixture, entry } of without) {
     assert.match(
       entry.exportError!,
@@ -89,7 +89,7 @@ test("detail's OBJ golden has vt, vn, scientific and fractional floats, two grou
   const detail = MESHES.filter(({ fixture, file, pathId }) => {
     return readMesh(fixture, file, pathId).m_Name === "detail";
   });
-  assert.equal(detail.length, 6);
+  assert.equal(detail.length, 8);
   for (const { fixture, file, pathId } of detail) {
     // Byte for byte AssetStudio's OBJ, by the test above.
     const text = meshToObj(readMesh(fixture, file, pathId));
@@ -111,7 +111,7 @@ test("detail's OBJ golden has vt, vn, scientific and fractional floats, two grou
 const OFFSET = ALL.filter(({ entry }) => entry.objWithoutBaseVertex);
 
 test("basevertex's OBJ draws its triangle on vertices 3 to 5 (#257)", () => {
-  assert.equal(OFFSET.length, 6);
+  assert.equal(OFFSET.length, 8);
   for (const { fixture, file, pathId } of OFFSET) {
     const text = meshToObj(readMesh(fixture, file, pathId));
     // 1-based, the winding reversed: indices 3, 4, 5.

@@ -824,7 +824,7 @@ for (const name of RESS_FIXTURES) {
 }
 
 test("the golden .resS fixtures cover every editor", () => {
-  for (const editor of ["2019.4.41f2", "2020.3.30f1", "6000.3.25f1"]) {
+  for (const editor of ["2019.4.41f2", "2020.3.30f1", "2022.3.62f3", "6000.3.25f1"]) {
     assert.ok(
       RESS_FIXTURES.some((name) => name.startsWith(`editor/${editor}/`)),
       editor,

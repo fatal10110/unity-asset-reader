@@ -82,8 +82,8 @@ test("tone-pcm converts to AssetStudio's ConvertToWav() WAV, byte for byte", () 
       }
     }
   }
-  // 2019.4.41f2, 2020.3.30f1 and 6000.3.25f1, each lz4, lz4-notypetree and stripped.
-  assert.equal(checked, 9);
+  // 2019.4.41f2, 2020.3.30f1, 2022.3.62f3 and 6000.3.25f1, each lz4, lz4-notypetree and stripped.
+  assert.equal(checked, 12);
 });
 
 test("tone-vorbis is refused: Vorbis is not converted to WAV", () => {

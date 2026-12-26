@@ -197,10 +197,11 @@ Each of these throws `UnsupportedError`, naming what it found:
 WAV output is compared with AssetStudio's WAV, byte for byte:
 
 - Editor-built bundles, with and without type trees, and version-stripped:
-  - the PCM clip of Unity **2019.4.41f2**, **2020.3.30f1** and **6000.3.25f1** bundles;
-  - a mono and a stereo IMAADPCM clip of **2019.4.41f2**, **2020.3.30f1** and **6000.3.26f1**
-    bundles.
-- lz4 bundles of the same three editors, covering the FSB5 header paths Unity writes for other
+  - the PCM clip of Unity **2019.4.41f2**, **2020.3.30f1**, **2022.3.62f3** and
+    **6000.3.25f1** bundles;
+  - a mono and a stereo IMAADPCM clip of **2019.4.41f2**, **2020.3.30f1**,
+    **2022.3.62f3** and **6000.3.26f1** bundles.
+- lz4 bundles of the same four editors, covering the FSB5 header paths Unity writes for other
   clips, in PCM16 and IMAADPCM:
   - a 37800 Hz clip (frequency chunk);
   - 4-channel clips (channels chunk);
@@ -208,7 +209,7 @@ WAV output is compared with AssetStudio's WAV, byte for byte:
 - Hand-built banks, for what Unity does not write:
   - a partial last IMAADPCM frame (Unity writes whole IMAADPCM frames only);
   - FADPCM, GCADPCM, `PCM8` and `PCM32`. Unity writes `PCM16` for 8-bit, 24-bit, 32-bit integer
-    and 32-bit float source WAVs alike (checked on the same three editors).
+    and 32-bit float source WAVs alike (checked on 2019.4.41f2, 2020.3.30f1 and 6000.3.26f1).
 
 Vorbis to Ogg is tested locally only, since the setup header table cannot be in the repository or
 CI. The Vorbis clip of the 2019.4.41f2, 2020.3.30f1 and 6000.3.25f1 bundles decodes (ffmpeg, with

@@ -82,9 +82,9 @@ const where = (s: (typeof sprites)[number]) =>
 
 test("the export goldens hold AssetStudio's ExportSprite PNGs", () => {
   assert.match(exportGoldens.methods.Sprite!, /^AssetStudio\.CLI\.Exporter\.ExportSprite\(/);
-  // Every 2019.4.41f2 and 6000.3.25f1 fixture Sprite, 17 of them split alpha, and the
-  // animation bundles' two of 2019.4, 2020.3 and 6000.3.26f1, typed and not (#302).
-  assert.equal(exported.length, 124);
+  // Every 2019.4.41f2, 2022.3.62f3 and 6000.3.25f1 fixture Sprite, 17 of them split alpha, and the
+  // animation bundles' two of 2019.4, 2020.3, 2022.3 and 6000.3.26f1, typed and not (#302).
+  assert.equal(exported.length, 150);
   assert.equal(splitAlpha.length, 17);
   for (const s of splitAlpha) assert.equal(s.fixture, "editor/2019.4.41f2/split-alpha/sprites");
   assert.deepEqual(
@@ -94,7 +94,7 @@ test("the export goldens hold AssetStudio's ExportSprite PNGs", () => {
       ["editor/2019.4.41f2/variant/sprites", "r_b", "half"],
     ],
   );
-  assert.equal(plain.length, 124 - 17 - 2);
+  assert.equal(plain.length, 150 - 17 - 2);
 });
 
 test("decodeSprite with tightMesh of every fixture Sprite AssetStudio exports is its PNG", {
