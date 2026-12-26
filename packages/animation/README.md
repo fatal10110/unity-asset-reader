@@ -180,7 +180,8 @@ A Mecanim clip stores its curves in three forms, which are decoded as AssetStudi
 - **Dense samples**, one value per frame, become a key per frame, with slopes of 0. Frame `i` is at
   `m_DenseClip.m_BeginTime + i / m_SampleRate`, where Unity plays it. AssetStudio's `.anim` export
   leaves `m_BeginTime` out, so its times differ for a clip whose first key is not at 0.
-- **Constants** become a key at time 0 and one at the clip's last frame, with slopes of 0.
+- **Constants** become a key at time 0 and one at the clip's last frame, with slopes of 0. A clip
+  that ends before 0 gets the last one only.
 
 The clip does not store names. It stores a CRC-32 hash of each path and property, and the names are
 looked up in the loaded files:
@@ -244,7 +245,8 @@ channels.
 - A stepped key (an infinite slope) holds its value and jumps just before the next key. A channel
   with only stepped keys is `STEP`.
 - glTF has no times below 0. A clip whose start time (`m_StartTime`) is below 0 is moved to start at
-  0, as an `Animator` plays it. What a clip has before its start is left out.
+  0, as an `Animator` plays it. What a clip has before its start is left out. Legacy clips are not
+  moved, since an `Animator` does not play them.
 - Unity's weighted tangents are written as plain ones: their weights are ignored.
 - Euler curves become rotations, converted as Unity's `Quaternion.Euler` does. They are exact at the
   keys, and approximate between them.
@@ -263,16 +265,19 @@ Skipped, since glTF has no channel for them:
 
 ### Easing between keys
 
-Between the keys, the exported animation moves as Unity plays it. This was checked against the Unity
-6000.3 editor, at and between the keys:
+Between the keys, the curves of the exported animation have the values Unity plays. This was checked
+against the Unity 6000.3 editor, at and between the keys:
 
 - **Streamed keys** use the slopes stored in the clip, blend shape weights and humanoid muscles
   included.
 - **Dense samples** (one value per frame) are joined by straight lines.
+- **Humanoid bones** are the exception: they are exact at the clip's frames and keys, and approximate
+  between them, where glTF turns them straight from one to the next. In a test clip of 10 frames per
+  second an arm was up to 1.4 degrees off. The more frames per second a clip has, the closer it is.
 
 `clipCurves()` is different on purpose: it gives the curves as AssetStudio's `.anim` export writes
-them, where the slopes of float curves and of dense samples are 0. To play those curves yourself,
-blend dense samples linearly instead of using their slopes.
+them, where the slopes of float curves and of dense samples are 0. So a Mecanim clip's float curves
+cannot be played exactly from its result: the stored slopes of streamed ones are not in it.
 
 ### Coordinate conversion
 

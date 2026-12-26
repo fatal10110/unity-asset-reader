@@ -282,7 +282,8 @@ export function convertMuscleClip(
   const denseTime = (frame: number) =>
     f32(dense.m_BeginTime + f32(f32(frame) / dense.m_SampleRate));
   const lastDenseFrame = denseTime(dense.m_FrameCount);
-  const lastSampleFrame = frames.length > 1 ? frames[frames.length - 2]!.time : 0;
+  // Without streamed frames the dense ones end the clip, which can be before 0.
+  const lastSampleFrame = frames.length > 1 ? frames[frames.length - 2]!.time : -Infinity;
   const lastFrame = Math.max(lastDenseFrame, lastSampleFrame);
 
   processStreams(frames, (frame, latest) => {
@@ -404,8 +405,9 @@ export function convertMuscleClip(
     }
   }
 
-  // Only the first and the last frame, which is before 0 in a clip that ends there.
-  for (const time of [Math.min(0, lastFrame), Math.max(0, lastFrame)]) {
+  // Only at 0 and the last frame. A clip that ends before 0 has one key, at its end: one at 0
+  // would make it longer.
+  for (const time of lastFrame < 0 ? [lastFrame] : [0, lastFrame]) {
     for (let curveIndex = 0; curveIndex < constant.data.length; ) {
       const binding = findBinding(streamCount + dense.m_CurveCount + curveIndex);
       if (!written(binding)) {

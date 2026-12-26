@@ -1005,7 +1005,8 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 - **Exported animations no longer slow down at every key** (#379). `sceneToGltf()` gave the blend
   shape weights and humanoid muscles of a Mecanim clip, and every curve stored as one value per
   frame, slopes of 0. They now move between the keys as Unity plays them. The values at the keys do
-  not change, and neither does `clipCurves()`.
+  not change, and neither does `clipCurves()`. Humanoid bones are still sampled at the clip's frame
+  rate, so they are approximate between two frames.
 - **Clips whose first key is not at 0 have the right times** (#412) when Unity stores them as one
   value per frame. Their curves started at 0, in `clipCurves()` and `sceneToGltf()`; they now start
   at `m_DenseClip.m_BeginTime`, as Unity plays them.

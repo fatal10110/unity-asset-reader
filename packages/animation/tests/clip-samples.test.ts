@@ -189,52 +189,115 @@ test("early: from a start time below 0, the clip is played from there on (#412)"
   }
 });
 
-test("a clip with keys before 0 exports to a valid glTF, streamed or dense (#412)", async () => {
-  const smooth = named(74, "smooth");
-  const { m_Clip } = smooth.read<AnimationClip>().m_MuscleClip;
-  // Each streamed frame half a second earlier: a word of time, a count, 5 words per key.
+/**
+ * A streamed clip with every frame half a second earlier and, when `step` is given, the keys of
+ * that curve stepped.
+ */
+function halfSecondEarlier(clip: ObjectReader, step?: number): ObjectReader {
+  const { m_Clip } = clip.read<AnimationClip>().m_MuscleClip;
+  // A frame is a word of time, a count, and 5 words per key: the curve, then four floats, the
+  // third of them the out slope.
   const words = Uint32Array.from(m_Clip.data.m_StreamedClip.data);
-  const times = new Float32Array(words.buffer);
-  for (let i = 0; i < words.length; i += 2 + 5 * words[i + 1]!) times[i]! -= 0.5;
+  const floats = new Float32Array(words.buffer);
+  for (let i = 0; i < words.length; ) {
+    floats[i]! -= 0.5;
+    const keys = i + 2;
+    i = keys + 5 * words[i + 1]!;
+    for (let k = keys; k < i; k += 5) if (words[k] === step) floats[k + 3] = Infinity;
+  }
   const streamed = { ...m_Clip.data.m_StreamedClip, data: [...words] };
-  const earlier = patched(smooth, {
-    m_Clip: { data: { ...m_Clip.data, m_StreamedClip: streamed } },
-  });
-  for (const clip of [earlier, named(74, "early")]) {
-    const glb = sceneToGltf(env, named(1, "rig"), { clips: [clip] });
+  return patched(clip, { m_Clip: { data: { ...m_Clip.data, m_StreamedClip: streamed } } });
+}
+
+for (const [what, root, clip] of [
+  ["streamed", "rig", halfSecondEarlier(named(74, "smooth"))],
+  ["stepped", "rig", halfSecondEarlier(named(74, "smooth"), 0)],
+  ["humanoid", "humanoid", halfSecondEarlier(named(74, "muscles"))],
+  ["stepped humanoid", "humanoid", halfSecondEarlier(named(74, "muscles"), 0)],
+  ["dense", "rig", named(74, "early")],
+] as const) {
+  test(`a clip with keys before 0 exports to a valid glTF: ${what} (#412)`, async () => {
+    const glb = sceneToGltf(env, named(1, root), { clips: [clip] });
     const { issues } = await validator.validateBytes(glb, { format: "glb", maxIssues: 0 });
     assert.equal(issues.numErrors, 0, JSON.stringify(issues.messages));
-  }
-  // At 0 the weights have the value Unity gives the clip as it is at 0.5 s.
-  const { times: input, output } = samplerOf(
-    sceneToGltf(env, named(1, "rig"), { clips: [earlier] }),
-    "Skin",
-    "weights",
-  );
+  });
+}
+
+test("a clip with keys before 0 starts with its values at 0 (#412)", () => {
+  const glb = sceneToGltf(env, named(1, "rig"), {
+    clips: [halfSecondEarlier(named(74, "smooth"))],
+  });
+  const { times: input, output } = samplerOf(glb, "Skin", "weights");
+  // The value Unity gives the clip as it is at 0.5 s.
   const { values } = clips.smooth!.samples.find((s) => s.time === 0.5)!;
   assert.equal(input[0], 0);
   // In tangents, then values, of the two weights.
   assert.ok(distance(output.slice(2, 4), converted.weights!(values["Skin:weights"]!)) <= TOLERANCE);
 });
 
-test("muscles: the bones are posed by the muscles' values between their keys", () => {
-  // One LINEAR sample per frame (0.1 s); the muscles' keys are at 0, 0.25, 0.5 and 1 s.
+test("a dense clip that ends before 0 is not made longer by its constants (#412)", () => {
+  // `early` played from -3 s: 12 frames at 10 per second, so its last frame is at -1.8 s.
+  const early = named(74, "early");
+  const { m_Clip } = early.read<AnimationClip>().m_MuscleClip;
+  const dense = { ...m_Clip.data.m_DenseClip, m_BeginTime: -3 };
+  const clip = patched(early, {
+    m_StartTime: -3,
+    m_Clip: { data: { ...m_Clip.data, m_DenseClip: dense } },
+  });
+  const last = Math.fround(-3 + Math.fround(1.2));
+  assert.deepEqual(
+    clipCurves(env, clip).scale[0]!.keyframes.map((k) => k.time),
+    [last],
+  );
+  const glb = sceneToGltf(env, named(1, "rig"), { clips: [clip] });
+  assert.deepEqual(samplerOf(glb, "Arm", "scale").times, [Math.fround(last + 3)]);
+  assert.equal(samplerOf(glb, "Body", "translation").times[0], 0);
+});
+
+/** glTF's LINEAR rotation: the slerp from `a` to `b`, the short way. */
+function slerp(a: number[], b: number[], s: number): number[] {
+  const dot = a.reduce((sum, c, i) => sum + c * b[i]!, 0);
+  const angle = Math.acos(Math.min(Math.abs(dot), 1));
+  if (angle < 1e-6) return a;
+  const [u, v] = [Math.sin((1 - s) * angle), Math.sin(s * angle) * Math.sign(dot)];
+  return a.map((c, i) => (u * c + v * b[i]!) / Math.sin(angle));
+}
+
+/**
+ * How far a bone may be from Unity's between two of the export's samples, as a quaternion
+ * component: 1.4 degrees. The samples are 0.1 s apart, and glTF turns the bone straight from
+ * one to the next while the muscle's curve bends (measured: 1.33 degrees, LeftUpperArm).
+ */
+const BETWEEN_TOLERANCE = Math.sin((1.4 * Math.PI) / 360);
+
+test("muscles: the bones are Unity's at the export's samples, and near them in between", () => {
+  // One LINEAR sample per frame (0.1 s), and one per key: 0, 0.25, 0.5 and 1 s.
   const glb = sceneToGltf(env, named(1, "humanoid"), { clips: [named(74, "muscles")] });
-  let compared = 0;
+  let atSamples = 0;
+  let between = 0;
   for (const id of Object.keys(clips.muscles!.samples[0]!.values)) {
     const node = id.split(":")[0]!.split("/").pop()!;
     const { interpolation, times, output } = samplerOf(glb, node, "rotation");
     assert.equal(interpolation, "LINEAR");
+    const sample = (k: number) => output.slice(k * 4, k * 4 + 4);
     for (const { time, values } of clips.muscles!.samples) {
-      const k = times.findIndex((t) => Math.abs(t - time) < 1e-6);
-      if (k < 0) continue; // between two of the export's samples
+      const exact = times.findIndex((t) => Math.abs(t - time) < 1e-6);
+      const k = Math.max(
+        times.findLastIndex((t) => t <= time),
+        0,
+      );
+      const got =
+        exact >= 0
+          ? sample(exact)
+          : slerp(sample(k), sample(k + 1), (time - times[k]!) / (times[k + 1]! - times[k]!));
       const want = converted.rotation!(values[id]!);
-      const got = output.slice(k * 4, k * 4 + 4);
-      assert.ok(turn(got, want) <= POSE_TOLERANCE, `${id} at ${time}: ${got} vs Unity's ${want}`);
-      compared++;
+      const tolerance = exact >= 0 ? POSE_TOLERANCE : BETWEEN_TOLERANCE;
+      assert.ok(turn(got, want) <= tolerance, `${id} at ${time}: ${got} vs Unity's ${want}`);
+      if (exact >= 0) atSamples++;
+      else between++;
     }
   }
-  assert.ok(compared >= 20, `${compared} rotations compared`);
+  assert.ok(atSamples >= 20 && between >= 90, `${atSamples} at samples, ${between} between`);
 });
 
 /** A clip's float curves with the slopes the scene export uses. */

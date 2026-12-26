@@ -63,7 +63,15 @@ function withoutBeginTime(curves: ClipCurves, clip: AnimationClip): ClipCurves {
   // `late` and `early`: dense positions and constant scales, nothing else.
   assert.deepEqual([dense.m_CurveCount, constant.data.length], [3, 3]);
   const [position, scale] = [curves.position[0]!, curves.scale[0]!];
-  assert.equal(position.keyframes[0]!.time, dense.m_BeginTime);
+  const played = (frame: number) => Math.fround(dense.m_BeginTime + at(frame));
+  assert.deepEqual(
+    position.keyframes.map((k) => k.time),
+    position.keyframes.map((_, i) => played(i)),
+  );
+  assert.deepEqual(
+    scale.keyframes.map((k) => k.time),
+    [0, played(dense.m_FrameCount)],
+  );
   return {
     ...curves,
     position: [

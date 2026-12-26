@@ -32,7 +32,7 @@ export interface Sampled {
  * segment whose out slope or next in slope is infinite (a stepped key, the
  * "Constant" tangent mode) as the left key's value.
  */
-const stepped = (a: ScalarKey, b: ScalarKey): boolean =>
+export const stepped = (a: ScalarKey, b: ScalarKey): boolean =>
   !Number.isFinite(a.outSlope) || !Number.isFinite(b.inSlope);
 
 const f32 = new Float32Array(1);

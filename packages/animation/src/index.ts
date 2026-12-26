@@ -216,7 +216,8 @@ function startAtZero(curves: Curves, start: number): void {
 export interface SceneToGltfOptions {
   /**
    * The AnimationClips (class 74, objects of the same `env`) to write as glTF
-   * animations, each read as {@link clipCurves} reads it, with its paths and
+   * animations, each read as {@link clipCurves} reads it, but with the slopes
+   * Unity plays between the keys of a Mecanim clip, with its paths and
    * blend shapes named from the root's hierarchy too, without the bindings glTF
    * has no channel for, and with a legacy clip's compressed rotation curves.
    * None by default.
@@ -343,7 +344,8 @@ export function sceneToGltf(
   };
   const clips = (options.clips ?? []).map((clip) => {
     const { data, curves } = readClip(scene, clip, exported);
-    startAtZero(curves, data.m_MuscleClip.m_StartTime);
+    // An Animator does not play legacy clips.
+    if (!data.m_Legacy) startAtZero(curves, data.m_MuscleClip.m_StartTime);
     // Only a legacy clip plays them (ModelConverter.cs:811).
     const packed = data.m_Legacy ? data.m_CompressedRotationCurves : [];
     return {

@@ -1244,7 +1244,7 @@ AssetStudio's `.anim` export, which leaves `m_BeginTime` out; its FBX export add
 - The AssetStudio goldens of those two clips stay as they are; the test compares them after taking
   `m_BeginTime` off.
 - `sceneToGltf()` starts a clip where an `Animator` does, at `m_StartTime` when that is below 0, and
-  leaves out what is before: glTF has no times below 0.
+  leaves out what is before: glTF has no times below 0. A legacy clip is not moved.
 - Not followed: in the one frame before the first dense sample the editor extrapolates the first
   segment backwards, to values the clip does not hold. The export holds the first sample there
   (`fixtures/BUILDING.md` section 35).
