@@ -1006,6 +1006,14 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
 
 ## unity-asset-reader-animation
 
+### 2.0.2 - Unreleased
+
+- **Exported animations no longer slow down at every key** (#379). `sceneToGltf()` gave the blend
+  shape weights and humanoid muscles of a Mecanim clip, and every curve stored as one value per
+  frame, slopes of 0. They now move between the keys as Unity plays them. The values at the keys do
+  not change, and neither does `clipCurves()`. Humanoid bones are still sampled at the clip's frame
+  rate, so they are approximate between two frames.
+
 ### 2.0.1 - 2026-12-24
 
 Fixes for `sceneToGltf()`, and typed errors for damaged clips. Needs `unity-asset-reader` 2.1.0 or
