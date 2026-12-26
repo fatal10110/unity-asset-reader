@@ -1001,6 +1001,11 @@ License: MIT AND BSD-2-Clause (the SPIR-V disassembler is ported from CSspv).
   shape weights and humanoid muscles of a Mecanim clip, and every curve stored as one value per
   frame, slopes of 0. They now move between the keys as Unity plays them. The values at the keys do
   not change, and neither does `clipCurves()`.
+- **Clips whose first key is not at 0 have the right times** (#412) when Unity stores them as one
+  value per frame. Their curves started at 0, in `clipCurves()` and `sceneToGltf()`; they now start
+  at `m_DenseClip.m_BeginTime`, as Unity plays them.
+- **Clips with keys before 0 export to a valid glTF** (#412). The negative times broke the file. An
+  `Animator` starts such a clip at its start time, or at 0, and so does the export.
 
 ### 2.0.1 - 2026-12-24
 

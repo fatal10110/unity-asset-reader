@@ -446,7 +446,8 @@ export function sampleHumanoid(
   for (const c of used) {
     for (const k of c.keyframes) {
       // As float32, the sampler's input type: two times the same there are one sample.
-      times.add(Math.fround(k.time));
+      // glTF has none below 0: the sample at 0 has the curves' values there.
+      times.add(Math.max(Math.fround(k.time), 0));
       end = Math.max(end, k.time);
     }
   }

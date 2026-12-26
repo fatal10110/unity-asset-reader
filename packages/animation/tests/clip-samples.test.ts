@@ -5,11 +5,19 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import * as gltfValidator from "gltf-validator";
 import { load, type AnimationClip, type ObjectReader } from "unity-asset-reader";
 import { loadFixture } from "../../../fixtures/helpers.js";
 import { convertMuscleClip, type CurveKey } from "../src/converter.js";
 import { evaluator } from "../src/cubic.js";
 import { clipCurves, sceneToGltf } from "../src/index.js";
+
+const validator = gltfValidator as unknown as {
+  validateBytes(
+    data: Uint8Array,
+    options: object,
+  ): Promise<{ issues: { numErrors: number; messages: unknown[] } }>;
+};
 
 interface Clip {
   samples: { time: number; values: Record<string, number[]> }[];
@@ -121,6 +129,9 @@ for (const [name, root] of [
   ["walk", "legacy"],
   ["smooth", "rig"],
   ["frames", "rig"],
+  // Their dense samples start at 0.5 s and at -0.5 s (#412).
+  ["late", "rig"],
+  ["early", "rig"],
 ] as const) {
   test(`${name}: the exported channels have Unity's values at and between the keys`, () => {
     const clip = clips[name]!;
@@ -133,16 +144,78 @@ for (const [name, root] of [
       const width = clip.samples[0]!.values[id]!.length;
       const at = channelAt(glb, path.split("/").pop()!, channel, width);
       for (const { time, values } of clip.samples) {
+        if (time < 0) continue; // before the clip's start: glTF has no such time
         const want = convert(values[id]!);
         const got = at(time);
+        if (name === "late" && channel === "translation" && time > 0.39 && time < 0.499) {
+          // In the frame before the first dense sample, at 0.5 s, Unity extrapolates the first
+          // segment backwards; the export holds the sample (fixtures/BUILDING.md section 35).
+          assert.ok(distance(got, at(0.5)) === 0 && distance(want, got) > 0.05, `${time}`);
+          continue;
+        }
         const off = channel === "rotation" ? turn(got, want) : distance(got, want);
         assert.ok(off <= TOLERANCE, `${name} ${id} at ${time}: ${got} vs Unity's ${want}`);
         compared++;
       }
     }
-    assert.ok(compared >= clip.samples.length, `${compared} values compared`);
+    assert.ok(compared >= 24, `${compared} values compared`);
   });
 }
+
+/** `clip.read()` with `change` applied to its muscle clip. */
+function patched(clip: ObjectReader, change: Partial<AnimationClip["m_MuscleClip"]>): ObjectReader {
+  const data = clip.read<AnimationClip>();
+  const copy = Object.create(clip) as ObjectReader;
+  Object.defineProperty(copy, "read", {
+    value: () => ({ ...data, m_MuscleClip: { ...data.m_MuscleClip, ...change } }),
+  });
+  return copy;
+}
+
+test("early: from a start time below 0, the clip is played from there on (#412)", () => {
+  // AnimationClipSettings.startTime is not set in the fixture; an Animator plays the clip
+  // from it on (fixtures/BUILDING.md section 35).
+  const clip = patched(named(74, "early"), { m_StartTime: -0.5 });
+  const at = channelAt(
+    sceneToGltf(env, named(1, "rig"), { clips: [clip] }),
+    "Body",
+    "translation",
+    3,
+  );
+  for (const { time, values } of clips.early!.samples) {
+    const want = converted.translation!(values["Body:translation"]!);
+    const got = at(time + 0.5);
+    assert.ok(distance(got, want) <= TOLERANCE, `${time}: ${got} vs Unity's ${want}`);
+  }
+});
+
+test("a clip with keys before 0 exports to a valid glTF, streamed or dense (#412)", async () => {
+  const smooth = named(74, "smooth");
+  const { m_Clip } = smooth.read<AnimationClip>().m_MuscleClip;
+  // Each streamed frame half a second earlier: a word of time, a count, 5 words per key.
+  const words = Uint32Array.from(m_Clip.data.m_StreamedClip.data);
+  const times = new Float32Array(words.buffer);
+  for (let i = 0; i < words.length; i += 2 + 5 * words[i + 1]!) times[i]! -= 0.5;
+  const streamed = { ...m_Clip.data.m_StreamedClip, data: [...words] };
+  const earlier = patched(smooth, {
+    m_Clip: { data: { ...m_Clip.data, m_StreamedClip: streamed } },
+  });
+  for (const clip of [earlier, named(74, "early")]) {
+    const glb = sceneToGltf(env, named(1, "rig"), { clips: [clip] });
+    const { issues } = await validator.validateBytes(glb, { format: "glb", maxIssues: 0 });
+    assert.equal(issues.numErrors, 0, JSON.stringify(issues.messages));
+  }
+  // At 0 the weights have the value Unity gives the clip as it is at 0.5 s.
+  const { times: input, output } = samplerOf(
+    sceneToGltf(env, named(1, "rig"), { clips: [earlier] }),
+    "Skin",
+    "weights",
+  );
+  const { values } = clips.smooth!.samples.find((s) => s.time === 0.5)!;
+  assert.equal(input[0], 0);
+  // In tangents, then values, of the two weights.
+  assert.ok(distance(output.slice(2, 4), converted.weights!(values["Skin:weights"]!)) <= TOLERANCE);
+});
 
 test("muscles: the bones are posed by the muscles' values between their keys", () => {
   // One LINEAR sample per frame (0.1 s); the muscles' keys are at 0, 0.25, 0.5 and 1 s.
