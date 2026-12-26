@@ -59,6 +59,9 @@ CLIPS = {
                 ("Hips/Spine:rotation",
                  "Hips/Spine/Chest/LeftShoulder/LeftUpperArm:rotation")),
     "frames": (SAMPLES, RIG, 0.1, (0, 1, 4, 8, 9), ("Body/Arm:rotation", "Skin:weights")),
+    # Keyed from 0.5 s to 1.5 s and from -0.5 s to 0.5 s (#412).
+    "late": (SAMPLES, RIG, 0.1, (0, 4, 5, 6, 9, 14), ("Body:translation", "Body/Arm:scale")),
+    "early": (SAMPLES, RIG, 0.1, (-5, -4, -1, 0, 1, 4), ("Body:translation", "Body/Arm:scale")),
 }
 
 PROPS_CS = """using UnityEngine;

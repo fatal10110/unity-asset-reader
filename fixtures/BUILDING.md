@@ -7847,8 +7847,8 @@ editor script.
 | `early` | the same from -0.5 s to 0.5 s | dense, constant |
 
 The keys of the older fixtures' weights and muscles have flat tangents, so an export that ignores the
-stored slopes still matched them. `late` and `early` are for #412: their `m_DenseClip.m_BeginTime` is
-0.5 and -0.5. The clip sampling oracle does not record them yet.
+stored slopes still matched them. The `m_DenseClip.m_BeginTime` of `late` and `early` is 0.5 and -0.5
+(#412): the editor writes the time of the clip's first key there.
 
 `Assets/Editor/BuildClipSamples.cs`:
 
@@ -7990,7 +7990,7 @@ hierarchy for each time, and records the values of the channels the clip drives.
 bundle has no editor curves, so this samples `m_MuscleClip`, as a player does.
 
 It samples each segment at its key and at 0.1, 0.25, 0.5, 0.75 and 0.9 of it, for `smooth`, `muscles`
-(on section 24's `humanoid` prefab) and `frames` of this section, `dense`, `dense60`, `mixed` and
+(on section 24's `humanoid` prefab), `frames`, `late` and `early` of this section, `dense`, `dense60`, `mixed` and
 `mecanim` of section 23, and `walk` of section 25.
 
 ```bash
@@ -8004,5 +8004,14 @@ python3 scripts/make-clip-sample-goldens.py --work <scratch dir on the Windows h
   normalized). On `dense`, `dense60` and `mixed` a straight line is within 4.1e-7 of Unity; easing
   with slopes of 0, as the export did, is up to 4.1e-2 off.
 - **Streamed float keys play their stored slopes**, as transform keys do.
+- **Dense frame `i` is at `m_BeginTime + i / m_SampleRate`** (#412), as in AssetStudio's FBX export
+  and not as in its `.anim` export.
+- **Before the first dense sample Unity holds its value, but not in the last frame before it**: there
+  `SampleAnimation` runs the line of the first two samples backwards. `late` jumps to
+  3.348 at 0.4 s and comes back to its first value, 1.909, at 0.5 s. No key of the clip has such a
+  value, so `sceneToGltf()` does not follow it: it holds the first sample.
+- **An `Animator` starts a clip at its `m_StartTime`** (#412), also when that is below 0. The build
+  writes 0 there unless `AnimationClipSettings.startTime` is set, so by default an `Animator` does
+  not play what `early` has before 0. `SampleAnimation` takes the clip's own times and does.
 - An `Animator` that plays the clip through a `PlayableGraph` gives the same values as
   `SampleAnimation` for the three dense clips.
