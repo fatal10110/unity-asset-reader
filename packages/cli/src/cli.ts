@@ -7,8 +7,11 @@ const args = process.argv.slice(2);
 
 /** Whether output was lost to a write error. */
 let writeFailed = false;
+// The command is the first argument that is neither an option nor, for the one option
+// `diff` takes a value for, that value.
+const command = args.find((arg, i) => !arg.startsWith("-") && args[i - 1] !== "--unity-version");
 // `diff` says "they differ" with 1.
-const WRITE_FAILED = args.find((arg) => !arg.startsWith("-")) === "diff" ? 2 : 1;
+const WRITE_FAILED = command === "diff" ? 2 : 1;
 
 /**
  * A writer to `stream` that stops, without a word, once its reader is gone

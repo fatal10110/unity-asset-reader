@@ -129,12 +129,18 @@ type Report = (failure: Failure) => void;
  *   `maxDecompressedBytes`: the most bytes one file may unpack to, 2147483647
  *   by default, as for `load()` (#428). There is no limit on several files
  *   together. Pass a lower one for files you do not trust.
+ *
+ *   `unityVersion`: the editor version of files that record none, such as
+ *   `"2019.4.41f2"`, as `load()` takes it (#528). It applies to every such file;
+ *   a version a file or its bundle records always wins.
  * @returns the env `load()` returns for those files; an empty directory gives
  *   an empty env, as `load([])` does
  * @throws {TypeError} when `options.onError` is not `"throw"`, `"skip"` or a
- *   function, or `options.maxDecompressedBytes` is not a number
+ *   function, `options.maxDecompressedBytes` is not a number, or
+ *   `options.unityVersion` is not a string
  * @throws {RangeError} when `options.maxDecompressedBytes` is not a whole number
- *   of bytes from 0 to 2^53 - 1
+ *   of bytes from 0 to 2^53 - 1, or `options.unityVersion` does not name an
+ *   editor
  * @throws {Error} Node's own file system error (`code` `ENOENT`, `EACCES`,
  *   ...) when `fileOrDir` does not exist, or when any file or directory in the
  *   scan cannot be listed or read, a dangling link included: a scan that skips
@@ -153,11 +159,15 @@ type Report = (failure: Failure) => void;
  */
 export function loadPath(
   fileOrDir: string,
-  options: Pick<LoadOptions, "onError" | "maxDecompressedBytes"> = {},
+  options: Pick<LoadOptions, "onError" | "maxDecompressedBytes" | "unityVersion"> = {},
 ): Env {
   const report = reporter(options.onError, "loadPath");
   const limit = readLimit(options.maxDecompressedBytes);
-  if (!report) return load(readFrom(fileOrDir, limit).inputs, { maxDecompressedBytes: limit });
+  const { unityVersion } = options;
+  load([], { unityVersion }); // refuses a bad one before anything is read
+  if (!report) {
+    return load(readFrom(fileOrDir, limit).inputs, { maxDecompressedBytes: limit, unityVersion });
+  }
 
   const unread: Failure[] = [];
   const { root, inputs } = readFrom(fileOrDir, limit, (failure) => {
@@ -174,6 +184,7 @@ export function loadPath(
   });
   const env = load(inputs, {
     maxDecompressedBytes: limit,
+    unityVersion,
     onError: (failure) => report(onDisk(failure)),
   });
 

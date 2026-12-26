@@ -691,6 +691,12 @@ First release. Peer: `unity-asset-reader@^1`; depends on `texture2ddecoder-wasm@
 
 ## unity-asset-reader-node
 
+### 2.2.0 - Unreleased
+
+- **`loadPath()` takes `unityVersion`** (#528), as `load()` does: the Unity version of files that do
+  not record one, such as bundles built with `AssetBundleStripUnityVersion`. A version a file or its
+  bundle records still wins.
+
 ### 2.1.0 - 2026-12-24
 
 Needs `unity-asset-reader` 2.1.0 or later.
@@ -1110,8 +1116,14 @@ scene readers.
 
 ## unity-asset-reader-cli
 
-### 2.0.1 - Unreleased
+### 2.1.0 - Unreleased
 
+Needs `unity-asset-reader-node` 2.2.0 or later: an older one ignores `--unity-version`.
+
+- **`--unity-version <version>` for files that do not record theirs** (#528), such as bundles built
+  with `AssetBundleStripUnityVersion`. Every command takes it. Without it, `extract` reports the
+  textures of such a file as `unsupported`; the message now names the option. A version a file
+  records still wins. `diff` uses the one version for both builds.
 - **Control characters in the `error:` lines are escaped** (#517), as in the reports, so a name in a
   file cannot break the line or send a sequence to your terminal. The list of files `extract` wrote
   still has the paths as they are, for scripts to read.
