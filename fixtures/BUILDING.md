@@ -58,6 +58,7 @@ How to use it:
 - [33. The small PVRTC oracle](#33-the-small-pvrtc-oracle-441) - Imagination's pixels of PVRTC textures below 2 x 2 blocks, no Unity build
 - [35. The `clip-samples` bundles and the clip sampling oracle](#35-the-clip-samples-bundles-and-the-clip-sampling-oracle-379-412) - what Unity plays between the keys of a Mecanim clip
 - [36. The Unity 2022.3 LTS bundles](#36-the-unity-20223-lts-bundles-334) - the bundle families from 2022.3.62f3, in one project
+- [37. The `textured-mesh` bundles](#37-the-textured-mesh-bundles-402) - a mesh with its materials and their textures
 - [38. The `cubemap-array` bundles](#38-the-cubemap-array-bundles-357) - cubemap arrays, inline and in a `.resS`
 
 ## Editors
@@ -2845,7 +2846,7 @@ Extra fields:
 
 | Objects | Golden | Why not |
 | --- | --- | --- |
-| 71 Mesh (`main` bundles; `mesh` bundles, section 20; the `scene` skinned mesh and the `legacy-animation` quad, sections 24 and 25; the `clip-samples` quad, section 35) | 59 OBJ; the skinned ones also their decoded `m_Skin` (`skin`, #285) | 4 in the typed 6000.6 `mesh-skinned`, `scene` and `legacy-animation` bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 8 `basevertex` (section 20): `ExportMesh` writes the indices without their submesh's `baseVertex`, which unity-asset-reader adds (#257). Not a golden, so the entry holds an `exportError` and that OBJ's size and hash as `objWithoutBaseVertex` |
+| 73 Mesh (`main` bundles; `mesh` bundles, section 20; the `scene` skinned mesh and the `legacy-animation` quad, sections 24 and 25; the `clip-samples` quad, section 35; the `textured-mesh` crate, section 37) | 61 OBJ; the skinned ones also their decoded `m_Skin` (`skin`, #285) | 4 in the typed 6000.6 `mesh-skinned`, `scene` and `legacy-animation` bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 8 `basevertex` (section 20): `ExportMesh` writes the indices without their submesh's `baseVertex`, which unity-asset-reader adds (#257). Not a golden, so the entry holds an `exportError` and that OBJ's size and hash as `objWithoutBaseVertex` |
 | 68 AudioClip (`audio`, `adpcm` and `audiohdr` bundles, section 11) | 68 WAV | |
 | 38 TextAsset | 38 files | |
 | 12 Font (`font` bundles, section 11) | 12 `.ttf` files, each `glyphs.ttf` to the byte | |
@@ -2853,7 +2854,7 @@ Extra fields:
 | 225 AnimationClip (`animation`, `animator`, `scene`, `legacy-animation` and `ui-animation` bundles, sections 22 to 26; `humanoid` and `humanoid2`, sections 28 and 31; `clip-samples`, section 35) | 184 curve dumps: every clip of 2019.4, 2020.3, 2022.3 and 6000.3.26f1, typed and not; 6 with a `verdict` (below); and 6000.6.4f1's `legacy` and `dense` without type trees | The other 41 of the 43 in the 6000.6 bundles: with type trees `c37af7d` cannot read format 23; without them it reads the clips without `GenericBinding.metaData` (6000.5), so the bindings come out misread and `Convert()` throws (`ArgumentException`), or the object does not load. The two it exports have no binding or one whose misreading changes nothing, and match |
 | 58 Shader (`shader` and `shader-variants` bundles, section 18) | 31 `.shader` texts: 12 by `ExportShader`, the 2019.4 and 2020.3 Android and iOS ones; 19 by the composite of step 4c, `UAR/ShaderFixtureSecond` of the 2022.3.62f3 and 6000.3.26f1 Android and iOS and the 6000.6.4f1 Android `shader` bundles, and both shaders of the five `shader-variants` bundles (#283). The Vulkan programs of the 2020.3, 2022.3 and 6000.x Android ones from the hybrid of step 4b | 18 Windows ones: Direct3D 11, not exported (see step 4). 9 `UAR/ShaderFixture` of 2022.3 and 6000.x Android and iOS: its `Int` property `_Count` makes `ConvertSerializedShader` throw `ArgumentOutOfRangeException` |
 | 169 Sprite (section 12's `sprite`, the two of each `animation` bundle, and the `legacy-probe`, `rotation-probe`, `split-alpha` and `variant` bundles of section 14) | 150 PNG, every one but 6000.6's; 19 with a `verdict` (below) | 19 in the 6000.6 bundles: SerializedFile format 23 |
-| 250 Texture2D | 191 PNG | 40 in the 6000.6 bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 12 dynamic-font "Font Texture"s: 0x0, no image data (`ExportTexture2D` returns false). 7 in formats 66 to 74 (ASTC_HDR_4x4, ASTC_HDR_12x12, RG32, RGB48, RGBA64): AssetStudio's `TextureFormat` enum has an extra `R16_Alt` at 66, so from there on it names and decodes the next format (Unity's RG32, 72, as ASTC_HDR_12x12) |
+| 254 Texture2D | 195 PNG | 40 in the 6000.6 bundles: `c37af7d` cannot read SerializedFile format 23's type trees. 12 dynamic-font "Font Texture"s: 0x0, no image data (`ExportTexture2D` returns false). 7 in formats 66 to 74 (ASTC_HDR_4x4, ASTC_HDR_12x12, RG32, RGB48, RGBA64): AssetStudio's `TextureFormat` enum has an extra `R16_Alt` at 66, so from there on it names and decodes the next format (Unity's RG32, 72, as ASTC_HDR_12x12) |
 
 ### Texture decoding checks
 
@@ -8222,9 +8223,148 @@ copied: no other editor has it, and `ios` covers Metal.
 ### Left out
 
 - **`plain` (6) and PVRTC (9).** Decoding those pixels does not depend on the editor.
-- **`spine` (19) and `diff` (30).** They test this library's own logic on one editor's bundles.
+- **`spine` (19), `diff` (30) and `textured-mesh` (37).** They test this library's own logic on one editor's bundles.
 - **The variant, split-alpha and rotation bundles (13, 14).** They probe the packer, not a layout.
 - **`clip-samples` (35).** It is there for the clip sampling oracle, which records 6000.3.26f1 only.
+
+## 37. The `textured-mesh` bundles (#402)
+
+**What it is for:** exporting a mesh with its own base color textures: `meshToGltf()` with the
+materials its renderer lists (`scripts/tests/textured-mesh.test.ts`). The bundles are
+`textured-mesh/{lz4,lz4-notypetree}/textured-mesh` for **6000.3.26f1**, made from code by an
+editor script. No other fixture holds a Mesh together with a Material and its Texture2D.
+
+**Steps:**
+
+1. Make a fresh project named `uar-402-textured-mesh-6000.3.26f1`, holding `ProjectSettings/` and
+   `Packages/` of the section 23 project and only the two files below under `Assets/`.
+2. Build it once with `-executeMethod BuildTexturedMesh.Build` (same command as section 2). The log
+   must hold two `FIXTURE-OK textured-mesh` lines.
+3. Copy `Build/<variant>/textured-mesh` to
+   `fixtures/bundles/editor/6000.3.26f1/textured-mesh/<variant>/textured-mesh`.
+4. Rerun `make-goldens.py` and the section 17 export goldens.
+
+Each bundle holds `crate`, a prefab with a `MeshFilter` and a `MeshRenderer`, and what it needs:
+
+- the Mesh `crate`: 8 vertices with normals and two UV channels, and two submeshes;
+- the Materials `front` and `back`, in submesh order, each with a 4x4 RGBA32 Texture2D in `_MainTex`
+  (`front-color`, `back-color`). R is an x ramp and G a y ramp, so a flipped or wrong texture shows;
+  B is 0 in the first and 128 in the second.
+
+The shader goes in a bundle of its own, `textured-mesh-shader`, which is not committed: the
+materials' `m_Shader` points at an external file.
+
+`Assets/Fixtures/textured-mesh/textured.shader`:
+
+```shaderlab
+// The base color texture and tint of the textured mesh's materials (#402).
+Shader "UAR/Textured"
+{
+    Properties
+    {
+        _MainTex ("Main", 2D) = "white" {}
+        _Color ("Color", Color) = (1, 1, 1, 1)
+    }
+    SubShader
+    {
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "UnityCG.cginc"
+            sampler2D _MainTex;
+            fixed4 _Color;
+            struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+            v2f vert(appdata_base v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = v.texcoord; return o; }
+            fixed4 frag(v2f i) : SV_Target { return tex2D(_MainTex, i.uv) * _Color; }
+            ENDCG
+        }
+    }
+}
+```
+
+`Assets/Editor/BuildTexturedMesh.cs`:
+
+```csharp
+using System;
+using System.IO;
+using UnityEditor;
+using UnityEngine;
+
+// The textured-mesh fixture (#402), created from code: a prefab "crate" whose MeshRenderer
+// draws a mesh of two submeshes with two materials, "front" and "back", each with a base color
+// texture of its own, all in one bundle. The shader goes in a bundle of its own.
+public static class BuildTexturedMesh
+{
+    const string Dir = "Assets/Fixtures/textured-mesh";
+
+    public static void Build()
+    {
+        // Keep the second UV channel, which the shader does not read.
+        PlayerSettings.stripUnusedMeshComponents = false;
+        var mesh = new Mesh { name = "crate" };
+        mesh.vertices = new[]
+        {
+            new Vector3(0f, 0f, 0f), new Vector3(0f, 1f, 0f), new Vector3(1f, 0f, 0f), new Vector3(1f, 1f, 0f),
+            new Vector3(1f, 0f, 1f), new Vector3(1f, 1f, 1f), new Vector3(0f, 0f, 1f), new Vector3(0f, 1f, 1f),
+        };
+        mesh.normals = new[] { Vector3.back, Vector3.back, Vector3.back, Vector3.back, Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward };
+        mesh.uv = new[]
+        {
+            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 0f), new Vector2(1f, 1f),
+            new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(1f, 0f), new Vector2(1f, 1f),
+        };
+        mesh.uv2 = new[]
+        {
+            new Vector2(0f, 0f), new Vector2(0f, 0.5f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(1f, 0.5f), new Vector2(1f, 1f),
+        };
+        mesh.subMeshCount = 2;
+        mesh.SetTriangles(new[] { 0, 1, 2, 2, 1, 3 }, 0);
+        mesh.SetTriangles(new[] { 4, 5, 6, 6, 5, 7 }, 1);
+        AssetDatabase.CreateAsset(mesh, Dir + "/crate.asset");
+
+        var crate = new GameObject("crate");
+        crate.AddComponent<MeshFilter>().sharedMesh = mesh;
+        crate.AddComponent<MeshRenderer>().sharedMaterials = new[] { Mat("front", 0), Mat("back", 128) };
+        PrefabUtility.SaveAsPrefabAsset(crate, Dir + "/crate.prefab");
+        UnityEngine.Object.DestroyImmediate(crate);
+        AssetDatabase.SaveAssets();
+
+        foreach (var name in new[] { "lz4", "lz4-notypetree" })
+        {
+            var dir = Path.Combine("Build", name);
+            Directory.CreateDirectory(dir);
+            var opts = BuildAssetBundleOptions.ChunkBasedCompression;
+            if (name == "lz4-notypetree") opts |= BuildAssetBundleOptions.DisableWriteTypeTree;
+            var builds = new[]
+            {
+                new AssetBundleBuild { assetBundleName = "textured-mesh", assetNames = new[] { Dir + "/crate.prefab" } },
+                // Not committed: the materials refer to the shader in it.
+                new AssetBundleBuild { assetBundleName = "textured-mesh-shader", assetNames = new[] { Dir + "/textured.shader" } },
+            };
+            if (BuildPipeline.BuildAssetBundles(dir, builds, opts, BuildTarget.StandaloneWindows64) == null) throw new Exception("build failed: " + name);
+            Debug.Log("FIXTURE-OK textured-mesh " + name + " -> " + dir);
+        }
+    }
+
+    // A material with a 4x4 texture: R an x ramp, G a y ramp, B `blue`.
+    static Material Mat(string name, byte blue)
+    {
+        var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false) { name = name + "-color", filterMode = FilterMode.Point };
+        var pixels = new Color32[16];
+        for (int i = 0; i < 16; i++) pixels[i] = new Color32((byte)(i % 4 * 80), (byte)(i / 4 * 80), blue, 255);
+        tex.SetPixels32(pixels);
+        tex.Apply(false, false);
+        AssetDatabase.CreateAsset(tex, Dir + "/" + name + "-color.asset");
+        var mat = new Material(AssetDatabase.LoadAssetAtPath<Shader>(Dir + "/textured.shader")) { name = name };
+        mat.SetTexture("_MainTex", tex);
+        AssetDatabase.CreateAsset(mat, Dir + "/" + name + ".mat");
+        return mat;
+    }
+}
+```
 
 ## 38. The `cubemap-array` bundles (#357)
 

@@ -28915,6 +28915,134 @@
         }
       }
     },
+    "editor/6000.3.26f1/textured-mesh/lz4-notypetree/textured-mesh": {
+      "CAB-aa98cc60e5a38da5591b71cd0385ede7": {
+        "-1220754111976801227": {
+          "class": "Mesh",
+          "input": {
+            "classId": 43,
+            "byteSize": 840,
+            "objectSha256": "cbc13613239013807bc5c38cd3b5f96ce9901870b23574d3ea8987fe8defa46e",
+            "name": "crate"
+          },
+          "inputOracle": "goldens.json; object bytes: UnityPy 1.25.3",
+          "obj": {
+            "size": 351,
+            "sha256": "285477c64514159e87ad657ae703048efef8cbea44b8d857133bb707a2e2726c"
+          }
+        },
+        "-2641767870781911617": {
+          "class": "Texture2D",
+          "input": {
+            "classId": 28,
+            "byteSize": 188,
+            "objectSha256": "083030b8d85dca34536ad2fe77c97e71ffd5048d66bb09dea19045bfc720bd1b",
+            "name": "front-color",
+            "format": 4,
+            "formatName": "RGBA32",
+            "width": 4,
+            "height": 4,
+            "imageSize": 64,
+            "imageSha256": "346d12991779beaa0d1d00cd5f78841ce0adab733e3d898441f08107c21614d6"
+          },
+          "inputOracle": "goldens.json; object bytes: UnityPy 1.25.3",
+          "png": {
+            "width": 4,
+            "height": 4,
+            "rgbaSha256": "1d25fa10eaeb131ded243728128776d3ca34bd8925fe963151e5ba17e3a06791",
+            "pngSize": 104,
+            "pngSha256": "1a923bc04d8bdaf7c5ffb7c640cf91505f822a27a0e785fde3c71a42ef871e58"
+          }
+        },
+        "2086688107263007289": {
+          "class": "Texture2D",
+          "input": {
+            "classId": 28,
+            "byteSize": 188,
+            "objectSha256": "c7960c646320c9097a416a7df54cbb5c366adf450adfbb79dd72d7d3b79c2654",
+            "name": "back-color",
+            "format": 4,
+            "formatName": "RGBA32",
+            "width": 4,
+            "height": 4,
+            "imageSize": 64,
+            "imageSha256": "9dba15e43afed08fc1224045bc19b01486796251e321be76370c585d117d0864"
+          },
+          "inputOracle": "goldens.json; object bytes: UnityPy 1.25.3",
+          "png": {
+            "width": 4,
+            "height": 4,
+            "rgbaSha256": "c49ee6659378fc4fb5aefafb32e6ab049bd21b29fe8d252876553d4a75bccda8",
+            "pngSize": 104,
+            "pngSha256": "d0e3255f4c5733fed2950fe8ef449edf31d4023c789bdd2c8c48d3931ba9eb5c"
+          }
+        }
+      }
+    },
+    "editor/6000.3.26f1/textured-mesh/lz4/textured-mesh": {
+      "CAB-aa98cc60e5a38da5591b71cd0385ede7": {
+        "-1220754111976801227": {
+          "class": "Mesh",
+          "input": {
+            "classId": 43,
+            "byteSize": 840,
+            "objectSha256": "cbc13613239013807bc5c38cd3b5f96ce9901870b23574d3ea8987fe8defa46e",
+            "name": "crate"
+          },
+          "inputOracle": "goldens.json; object bytes: UnityPy 1.25.3",
+          "obj": {
+            "size": 351,
+            "sha256": "285477c64514159e87ad657ae703048efef8cbea44b8d857133bb707a2e2726c"
+          }
+        },
+        "-2641767870781911617": {
+          "class": "Texture2D",
+          "input": {
+            "classId": 28,
+            "byteSize": 188,
+            "objectSha256": "083030b8d85dca34536ad2fe77c97e71ffd5048d66bb09dea19045bfc720bd1b",
+            "name": "front-color",
+            "format": 4,
+            "formatName": "RGBA32",
+            "width": 4,
+            "height": 4,
+            "imageSize": 64,
+            "imageSha256": "346d12991779beaa0d1d00cd5f78841ce0adab733e3d898441f08107c21614d6"
+          },
+          "inputOracle": "goldens.json; object bytes: UnityPy 1.25.3",
+          "png": {
+            "width": 4,
+            "height": 4,
+            "rgbaSha256": "1d25fa10eaeb131ded243728128776d3ca34bd8925fe963151e5ba17e3a06791",
+            "pngSize": 104,
+            "pngSha256": "1a923bc04d8bdaf7c5ffb7c640cf91505f822a27a0e785fde3c71a42ef871e58"
+          }
+        },
+        "2086688107263007289": {
+          "class": "Texture2D",
+          "input": {
+            "classId": 28,
+            "byteSize": 188,
+            "objectSha256": "c7960c646320c9097a416a7df54cbb5c366adf450adfbb79dd72d7d3b79c2654",
+            "name": "back-color",
+            "format": 4,
+            "formatName": "RGBA32",
+            "width": 4,
+            "height": 4,
+            "imageSize": 64,
+            "imageSha256": "9dba15e43afed08fc1224045bc19b01486796251e321be76370c585d117d0864"
+          },
+          "inputOracle": "goldens.json; object bytes: UnityPy 1.25.3",
+          "png": {
+            "width": 4,
+            "height": 4,
+            "rgbaSha256": "c49ee6659378fc4fb5aefafb32e6ab049bd21b29fe8d252876553d4a75bccda8",
+            "pngSize": 104,
+            "pngSha256": "d0e3255f4c5733fed2950fe8ef449edf31d4023c789bdd2c8c48d3931ba9eb5c"
+          }
+        }
+      }
+    },
     "editor/6000.3.26f1/ui-animation/lz4-notypetree/ui-animation": {
       "CAB-b303b946ee6e8351ad1bc9c5cceb56b5": {
         "4382616185172931899": {

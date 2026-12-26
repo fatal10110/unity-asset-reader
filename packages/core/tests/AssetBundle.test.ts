@@ -132,8 +132,9 @@ test("the AssetBundle checks cover formats 21 and 22, typed and not, every edito
   // (#305), legacy-animation (#314) and ui-animation (#315) bundles of 2019.4,
   // 2020.3, 2022.3 and 6000.3.26f1, and the clip-samples bundle of 6000.3.26f1 (#379).
   // 19 of them are 2022.3.62f3's (#334).
-  // And the three cubemap-array bundles (#357) of 2022.3 and 6000.3.26f1.
-  assert.equal(NO_TYPE_TREE.length, 78 + 6);
+  // And the three cubemap-array bundles (#357) of 2022.3 and 6000.3.26f1, and the
+  // textured-mesh bundle of 6000.3.26f1 (#402).
+  assert.equal(NO_TYPE_TREE.length, 78 + 6 + 1);
 });
 
 // --- m_Container entries, resolved ----------------------------------------------

@@ -229,10 +229,11 @@ test("only the objects AssetStudio cannot export lack a golden, each for its kno
     all.filter((o) => o.cls === cls && !o.entry!.exportError).length;
   assert.equal(
     exported("Mesh"),
-    59,
+    61,
     "main's triangle; detail, compressed, skinned and skinned-compressed of the mesh bundles; " +
       "the scene bundles' skinned mesh (#305) and the legacy-animation bundles' quad (#314), " +
-      "but 6000.6.4f1's typed ones; the clip-samples bundles' quad (#379)",
+      "but 6000.6.4f1's typed ones; the clip-samples bundles' quad (#379) and the " +
+      "textured-mesh bundles' crate (#402)",
   );
   assert.equal(
     exported("AudioClip"),
@@ -247,8 +248,8 @@ test("only the objects AssetStudio cannot export lack a golden, each for its kno
   // And the animation bundles' two textures (#302) of 2019.4, 2020.3, 2022.3 and 6000.3.26f1, typed
   // and not, and of 6000.6.4f1 without type trees: c37af7d fails on format 23's type trees,
   // and reads a format-23 file without them. And the nine of each mips bundle pair (#331) of
-  // 2019.4, 2020.3, 2022.3 and 6000.3.26f1.
-  assert.equal(exported("Texture2D"), 191);
+  // 2019.4, 2020.3, 2022.3 and 6000.3.26f1. And the two of the textured-mesh bundle (#402), typed and not.
+  assert.equal(exported("Texture2D"), 195);
   assert.equal(
     exported("Sprite"),
     150,

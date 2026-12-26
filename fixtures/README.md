@@ -101,6 +101,7 @@ column is the [`BUILDING.md`](BUILDING.md) section that builds them.
 | `scene/{lz4,lz4-notypetree}/scene` | the same five | `GameObject`, `Transform`, `MeshFilter`, `MeshRenderer`, `SkinnedMeshRenderer` | — | 24 |
 | `legacy-animation/{lz4,lz4-notypetree}/legacy-animation` | the same five | a legacy `Animation` component | — | 25 |
 | `clip-samples/{lz4,lz4-notypetree}/clip-samples` | 6000.3.26f1 | Mecanim clips whose values change between keys, sampled in the Unity editor | — | 35 |
+| `textured-mesh/{lz4,lz4-notypetree}/textured-mesh` | 6000.3.26f1 | a mesh of two submeshes with their Materials and Texture2Ds | — | 37 |
 | `ui-animation/{lz4,lz4-notypetree}/ui-animation` | the same five | a `RectTransform` UI hierarchy and its clip | — | 26 |
 | `humanoid/lz4/humanoid` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | the input of the humanoid oracle | — | 28 |
 | `humanoid2/lz4/humanoid2` | 2019.4.41f2, 2020.3.30f1, 2022.3.62f3, 6000.3.26f1, 6000.6.4f1 | two more humanoid rigs for the humanoid oracle: rotated bind pose, fingers, UpperChest; no UpperChest | — | 31 |

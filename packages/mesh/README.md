@@ -240,8 +240,9 @@ group for that submesh, and the glTF has no primitive for it.
   2019.4, 2020.3, 2022.3 and 6000.3. Among them is a skinned mesh with blend shapes, tangents, colours
   and two UV channels.
 - **glTF:** AssetStudio writes no glTF, so the tests check the file with the Khronos glTF
-  validator, and compare its geometry with `meshToObj()`'s. The textures in those tests are made
-  by the tests: no fixture holds a mesh together with its material's texture.
+  validator, and compare its geometry with `meshToObj()`'s. One mesh, built by Unity 6000.3 with two
+  materials, is exported with its own textures; in the other tests the textures are made by the
+  tests.
 
 ## Requirements
 

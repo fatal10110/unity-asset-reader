@@ -434130,6 +434130,1629 @@
       ],
       "oracleNote": "version-stripped (\"0.0.0\"): UnityPy refuses it without a fallback, so it was read with config.FALLBACK_UNITY_VERSION = \"6000.3.26f1\", the editor that built it - see #104"
     },
+    "editor/6000.3.26f1/textured-mesh/lz4-notypetree/textured-mesh": {
+      "signature": "UnityFS",
+      "formatVersion": 8,
+      "unityVersion": "5.x.x",
+      "unityRevision": "6000.3.26f1",
+      "files": {
+        "CAB-aa98cc60e5a38da5591b71cd0385ede7": {
+          "sha256": "827635983b0c842f0c2c51496489ce5f5e1650a482615bba49e1420d8ae3b290",
+          "size": 2808
+        }
+      },
+      "objects": {
+        "CAB-aa98cc60e5a38da5591b71cd0385ede7": [
+          {
+            "pathId": "-1220754111976801227",
+            "classId": 43,
+            "byteSize": 840
+          },
+          {
+            "pathId": "-2569100020619066866",
+            "classId": 21,
+            "byteSize": 136
+          },
+          {
+            "pathId": "-2641767870781911617",
+            "classId": 28,
+            "byteSize": 188
+          },
+          {
+            "pathId": "-2893282680938302940",
+            "classId": 21,
+            "byteSize": 140
+          },
+          {
+            "pathId": "-3007351524423507106",
+            "classId": 4,
+            "byteSize": 68
+          },
+          {
+            "pathId": "-4895064658176118948",
+            "classId": 1,
+            "byteSize": 59
+          },
+          {
+            "pathId": "1",
+            "classId": 142,
+            "byteSize": 304
+          },
+          {
+            "pathId": "2086688107263007289",
+            "classId": 28,
+            "byteSize": 188
+          },
+          {
+            "pathId": "3438716083872400323",
+            "classId": 23,
+            "byteSize": 184
+          },
+          {
+            "pathId": "3753006078223198158",
+            "classId": 33,
+            "byteSize": 24
+          }
+        ]
+      },
+      "serialized": {
+        "CAB-aa98cc60e5a38da5591b71cd0385ede7": {
+          "formatVersion": 22,
+          "unityVersion": "6000.3.26f1\n2",
+          "targetPlatform": 19,
+          "bigEndian": false,
+          "enableTypeTree": false,
+          "externals": [
+            {
+              "path": "archive:/CAB-21585f4cdb35e1060c9aec78b021d0d7/CAB-21585f4cdb35e1060c9aec78b021d0d7",
+              "guid": "00000000000000000000000000000000",
+              "type": 0
+            }
+          ],
+          "types": [
+            {
+              "classId": 1,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "86e34eb8ee7642b089fb98c9d81dd9b0",
+              "typeDependencies": null,
+              "nodes": null
+            },
+            {
+              "classId": 4,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "55ef5908c66860587f939791f59650e6",
+              "typeDependencies": null,
+              "nodes": null
+            },
+            {
+              "classId": 21,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "c60098ac66a28b50aa0580db11bf018c",
+              "typeDependencies": null,
+              "nodes": null
+            },
+            {
+              "classId": 28,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "b55819307006ed40e7e0f5f45a50c015",
+              "typeDependencies": null,
+              "nodes": null
+            },
+            {
+              "classId": 43,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "c2e4f1c9b5b77199baa8a9dde4be767d",
+              "typeDependencies": null,
+              "nodes": null
+            },
+            {
+              "classId": 142,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "97da5f4688e45a57c8b42d4f42497297",
+              "typeDependencies": null,
+              "nodes": null
+            },
+            {
+              "classId": 23,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "0887225fd2832d8f624cd74de3fb7dad",
+              "typeDependencies": null,
+              "nodes": null
+            },
+            {
+              "classId": 33,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "9d1630b1d7e3bc24abe46e5860a2a179",
+              "typeDependencies": null,
+              "nodes": null
+            }
+          ],
+          "refTypes": [],
+          "typetrees": {},
+          "names": {
+            "-1220754111976801227": "crate",
+            "-2569100020619066866": "back",
+            "-2641767870781911617": "front-color",
+            "-2893282680938302940": "front",
+            "-3007351524423507106": "",
+            "-4895064658176118948": "crate",
+            "1": "textured-mesh",
+            "2086688107263007289": "back-color",
+            "3438716083872400323": "",
+            "3753006078223198158": ""
+          }
+        }
+      },
+      "container": [
+        {
+          "path": "assets/fixtures/textured-mesh/crate.prefab",
+          "file": "CAB-aa98cc60e5a38da5591b71cd0385ede7",
+          "pathId": "-4895064658176118948"
+        }
+      ]
+    },
+    "editor/6000.3.26f1/textured-mesh/lz4/textured-mesh": {
+      "signature": "UnityFS",
+      "formatVersion": 8,
+      "unityVersion": "5.x.x",
+      "unityRevision": "6000.3.26f1",
+      "files": {
+        "CAB-aa98cc60e5a38da5591b71cd0385ede7": {
+          "sha256": "d5087cf34f7191d80be187bd3b26a8bbea7b257a56ad676b4b86e230755d5dd2",
+          "size": 24552
+        }
+      },
+      "objects": {
+        "CAB-aa98cc60e5a38da5591b71cd0385ede7": [
+          {
+            "pathId": "-1220754111976801227",
+            "classId": 43,
+            "byteSize": 840
+          },
+          {
+            "pathId": "-2569100020619066866",
+            "classId": 21,
+            "byteSize": 136
+          },
+          {
+            "pathId": "-2641767870781911617",
+            "classId": 28,
+            "byteSize": 188
+          },
+          {
+            "pathId": "-2893282680938302940",
+            "classId": 21,
+            "byteSize": 140
+          },
+          {
+            "pathId": "-3007351524423507106",
+            "classId": 4,
+            "byteSize": 68
+          },
+          {
+            "pathId": "-4895064658176118948",
+            "classId": 1,
+            "byteSize": 59
+          },
+          {
+            "pathId": "1",
+            "classId": 142,
+            "byteSize": 304
+          },
+          {
+            "pathId": "2086688107263007289",
+            "classId": 28,
+            "byteSize": 188
+          },
+          {
+            "pathId": "3438716083872400323",
+            "classId": 23,
+            "byteSize": 184
+          },
+          {
+            "pathId": "3753006078223198158",
+            "classId": 33,
+            "byteSize": 24
+          }
+        ]
+      },
+      "serialized": {
+        "CAB-aa98cc60e5a38da5591b71cd0385ede7": {
+          "formatVersion": 22,
+          "unityVersion": "6000.3.26f1",
+          "targetPlatform": 19,
+          "bigEndian": false,
+          "enableTypeTree": true,
+          "externals": [
+            {
+              "path": "archive:/CAB-21585f4cdb35e1060c9aec78b021d0d7/CAB-21585f4cdb35e1060c9aec78b021d0d7",
+              "guid": "00000000000000000000000000000000",
+              "type": 0
+            }
+          ],
+          "types": [
+            {
+              "classId": 1,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "86e34eb8ee7642b089fb98c9d81dd9b0",
+              "typeDependencies": [],
+              "nodes": [
+                [0, "GameObject", "Base", -1, 32768],
+                [1, "vector", "m_Component", -1, 268468289],
+                [2, "Array", "Array", -1, 268451905],
+                [3, "int", "size", 4, 268435521],
+                [3, "ComponentPair", "data", 12, 268435521],
+                [4, "PPtr<Component>", "component", 12, 268435521],
+                [5, "int", "m_FileID", 4, 268435521],
+                [5, "SInt64", "m_PathID", 8, 268435521],
+                [1, "unsigned int", "m_Layer", 4, 0],
+                [1, "string", "m_Name", -1, 32768],
+                [2, "Array", "Array", -1, 16385],
+                [3, "int", "size", 4, 1],
+                [3, "char", "data", 1, 1],
+                [1, "UInt16", "m_Tag", 2, 0],
+                [1, "bool", "m_IsActive", 1, 0]
+              ]
+            },
+            {
+              "classId": 4,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "55ef5908c66860587f939791f59650e6",
+              "typeDependencies": [],
+              "nodes": [
+                [0, "Transform", "Base", -1, 32768],
+                [1, "PPtr<GameObject>", "m_GameObject", 12, 65],
+                [2, "int", "m_FileID", 4, 65],
+                [2, "SInt64", "m_PathID", 8, 65],
+                [1, "Quaternionf", "m_LocalRotation", 16, 2097152],
+                [2, "float", "x", 4, 2097152],
+                [2, "float", "y", 4, 2097152],
+                [2, "float", "z", 4, 2097152],
+                [2, "float", "w", 4, 2097152],
+                [1, "Vector3f", "m_LocalPosition", 12, 2097152],
+                [2, "float", "x", 4, 2097152],
+                [2, "float", "y", 4, 2097152],
+                [2, "float", "z", 4, 2097152],
+                [1, "Vector3f", "m_LocalScale", 12, 2113536],
+                [2, "float", "x", 4, 2097152],
+                [2, "float", "y", 4, 2097152],
+                [2, "float", "z", 4, 2097152],
+                [1, "vector", "m_Children", -1, 32833],
+                [2, "Array", "Array", -1, 16449],
+                [3, "int", "size", 4, 65],
+                [3, "PPtr<Transform>", "data", 12, 65],
+                [4, "int", "m_FileID", 4, 65],
+                [4, "SInt64", "m_PathID", 8, 65],
+                [1, "PPtr<Transform>", "m_Father", 12, 1],
+                [2, "int", "m_FileID", 4, 1],
+                [2, "SInt64", "m_PathID", 8, 1]
+              ]
+            },
+            {
+              "classId": 21,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "c60098ac66a28b50aa0580db11bf018c",
+              "typeDependencies": [],
+              "nodes": [
+                [0, "Material", "Base", -1, 32768],
+                [1, "string", "m_Name", -1, 557057],
+                [2, "Array", "Array", -1, 540673],
+                [3, "int", "size", 4, 524289],
+                [3, "char", "data", 1, 524289],
+                [1, "PPtr<Shader>", "m_Shader", 12, 0],
+                [2, "int", "m_FileID", 4, 8388609],
+                [2, "SInt64", "m_PathID", 8, 8388609],
+                [1, "vector", "m_ValidKeywords", -1, 32768],
+                [2, "Array", "Array", -1, 49152],
+                [3, "int", "size", 4, 0],
+                [3, "string", "data", -1, 32768],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "char", "data", 1, 1],
+                [1, "vector", "m_InvalidKeywords", -1, 32768],
+                [2, "Array", "Array", -1, 49152],
+                [3, "int", "size", 4, 0],
+                [3, "string", "data", -1, 32768],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "char", "data", 1, 1],
+                [1, "unsigned int", "m_LightmapFlags", 4, 0],
+                [1, "bool", "m_EnableInstancingVariants", 1, 0],
+                [1, "bool", "m_DoubleSidedGI", 1, 16384],
+                [1, "int", "m_CustomRenderQueue", 4, 0],
+                [1, "map", "stringTagMap", -1, 32768],
+                [2, "Array", "Array", -1, 32768],
+                [3, "int", "size", 4, 0],
+                [3, "pair", "data", -1, 32768],
+                [4, "string", "first", -1, 32768],
+                [5, "Array", "Array", -1, 16385],
+                [6, "int", "size", 4, 1],
+                [6, "char", "data", 1, 1],
+                [4, "string", "second", -1, 32768],
+                [5, "Array", "Array", -1, 16385],
+                [6, "int", "size", 4, 1],
+                [6, "char", "data", 1, 1],
+                [1, "vector", "disabledShaderPasses", -1, 32768],
+                [2, "Array", "Array", -1, 49152],
+                [3, "int", "size", 4, 0],
+                [3, "string", "data", -1, 32768],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "char", "data", 1, 1],
+                [1, "UnityPropertySheet", "m_SavedProperties", -1, 32768],
+                [2, "map", "m_TexEnvs", -1, 32768],
+                [3, "Array", "Array", -1, 32768],
+                [4, "int", "size", 4, 0],
+                [4, "pair", "data", -1, 32768],
+                [5, "string", "first", -1, 32768],
+                [6, "Array", "Array", -1, 16385],
+                [7, "int", "size", 4, 1],
+                [7, "char", "data", 1, 1],
+                [5, "UnityTexEnv", "second", 28, 0],
+                [6, "PPtr<Texture>", "m_Texture", 12, 0],
+                [7, "int", "m_FileID", 4, 8388609],
+                [7, "SInt64", "m_PathID", 8, 8388609],
+                [6, "Vector2f", "m_Scale", 8, 2097152],
+                [7, "float", "x", 4, 2097152],
+                [7, "float", "y", 4, 2097152],
+                [6, "Vector2f", "m_Offset", 8, 2097152],
+                [7, "float", "x", 4, 2097152],
+                [7, "float", "y", 4, 2097152],
+                [2, "map", "m_Ints", -1, 32768],
+                [3, "Array", "Array", -1, 32768],
+                [4, "int", "size", 4, 0],
+                [4, "pair", "data", -1, 32768],
+                [5, "string", "first", -1, 32768],
+                [6, "Array", "Array", -1, 16385],
+                [7, "int", "size", 4, 1],
+                [7, "char", "data", 1, 1],
+                [5, "int", "second", 4, 0],
+                [2, "map", "m_Floats", -1, 32768],
+                [3, "Array", "Array", -1, 32768],
+                [4, "int", "size", 4, 0],
+                [4, "pair", "data", -1, 32768],
+                [5, "string", "first", -1, 32768],
+                [6, "Array", "Array", -1, 16385],
+                [7, "int", "size", 4, 1],
+                [7, "char", "data", 1, 1],
+                [5, "float", "second", 4, 0],
+                [2, "map", "m_Colors", -1, 32768],
+                [3, "Array", "Array", -1, 32768],
+                [4, "int", "size", 4, 0],
+                [4, "pair", "data", -1, 32768],
+                [5, "string", "first", -1, 32768],
+                [6, "Array", "Array", -1, 16385],
+                [7, "int", "size", 4, 1],
+                [7, "char", "data", 1, 1],
+                [5, "ColorRGBA", "second", 16, 2097152],
+                [6, "float", "r", 4, 2097153],
+                [6, "float", "g", 4, 2097153],
+                [6, "float", "b", 4, 2097153],
+                [6, "float", "a", 4, 2097153],
+                [1, "vector", "m_BuildTextureStacks", -1, 32768],
+                [2, "Array", "Array", -1, 49152],
+                [3, "int", "size", 4, 0],
+                [3, "BuildTextureStackReference", "data", -1, 32768],
+                [4, "string", "groupName", -1, 32768],
+                [5, "Array", "Array", -1, 16385],
+                [6, "int", "size", 4, 1],
+                [6, "char", "data", 1, 1],
+                [4, "string", "itemName", -1, 32768],
+                [5, "Array", "Array", -1, 16385],
+                [6, "int", "size", 4, 1],
+                [6, "char", "data", 1, 1]
+              ]
+            },
+            {
+              "classId": 28,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "b55819307006ed40e7e0f5f45a50c015",
+              "typeDependencies": [],
+              "nodes": [
+                [0, "Texture2D", "Base", -1, 32768],
+                [1, "string", "m_Name", -1, 557057],
+                [2, "Array", "Array", -1, 540673],
+                [3, "int", "size", 4, 524289],
+                [3, "char", "data", 1, 524289],
+                [1, "bool", "m_IsAlphaChannelOptional", 1, 16384],
+                [1, "int", "m_Width", 4, 16],
+                [1, "int", "m_Height", 4, 16],
+                [1, "unsigned int", "m_CompleteImageSize", 4, 16],
+                [1, "int", "m_MipsStripped", 4, 16],
+                [1, "int", "m_TextureFormat", 4, 1],
+                [1, "int", "m_MipCount", 4, 16],
+                [1, "bool", "m_IsReadable", 1, 0],
+                [1, "bool", "m_IsPreProcessed", 1, 1],
+                [1, "bool", "m_IgnoreMipmapLimit", 1, 16384],
+                [1, "string", "m_MipmapLimitGroupName", -1, 32768],
+                [2, "Array", "Array", -1, 16385],
+                [3, "int", "size", 4, 1],
+                [3, "char", "data", 1, 1],
+                [1, "bool", "m_StreamingMipmaps", 1, 16384],
+                [1, "int", "m_StreamingMipmapsPriority", 4, 16384],
+                [1, "int", "m_ImageCount", 4, 16],
+                [1, "int", "m_TextureDimension", 4, 1],
+                [1, "GLTextureSettings", "m_TextureSettings", 24, 0],
+                [2, "int", "m_FilterMode", 4, 0],
+                [2, "int", "m_Aniso", 4, 0],
+                [2, "float", "m_MipBias", 4, 0],
+                [2, "int", "m_WrapU", 4, 0],
+                [2, "int", "m_WrapV", 4, 0],
+                [2, "int", "m_WrapW", 4, 0],
+                [1, "int", "m_LightmapFormat", 4, 0],
+                [1, "int", "m_ColorSpace", 4, 0],
+                [1, "vector", "m_PlatformBlob", -1, 32768],
+                [2, "Array", "Array", -1, 16384],
+                [3, "int", "size", 4, 0],
+                [3, "UInt8", "data", 1, 0],
+                [1, "TypelessData", "image data", -1, 16385],
+                [2, "int", "size", 4, 1],
+                [2, "UInt8", "data", 1, 1],
+                [1, "StreamingInfo", "m_StreamData", -1, 32768],
+                [2, "UInt64", "offset", 8, 0],
+                [2, "unsigned int", "size", 4, 0],
+                [2, "string", "path", -1, 32768],
+                [3, "Array", "Array", -1, 16385],
+                [4, "int", "size", 4, 1],
+                [4, "char", "data", 1, 1]
+              ]
+            },
+            {
+              "classId": 43,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "c2e4f1c9b5b77199baa8a9dde4be767d",
+              "typeDependencies": [],
+              "nodes": [
+                [0, "Mesh", "Base", -1, 32768],
+                [1, "string", "m_Name", -1, 557057],
+                [2, "Array", "Array", -1, 540673],
+                [3, "int", "size", 4, 524289],
+                [3, "char", "data", 1, 524289],
+                [1, "vector", "m_SubMeshes", -1, 32769],
+                [2, "Array", "Array", -1, 16385],
+                [3, "int", "size", 4, 1],
+                [3, "SubMesh", "data", 48, 1],
+                [4, "unsigned int", "firstByte", 4, 1],
+                [4, "unsigned int", "indexCount", 4, 1],
+                [4, "int", "topology", 4, 1],
+                [4, "unsigned int", "baseVertex", 4, 1],
+                [4, "unsigned int", "firstVertex", 4, 1],
+                [4, "unsigned int", "vertexCount", 4, 1],
+                [4, "AABB", "localAABB", 24, 1],
+                [5, "Vector3f", "m_Center", 12, 2097153],
+                [6, "float", "x", 4, 2097153],
+                [6, "float", "y", 4, 2097153],
+                [6, "float", "z", 4, 2097153],
+                [5, "Vector3f", "m_Extent", 12, 2097153],
+                [6, "float", "x", 4, 2097153],
+                [6, "float", "y", 4, 2097153],
+                [6, "float", "z", 4, 2097153],
+                [1, "BlendShapeData", "m_Shapes", -1, 32769],
+                [2, "vector", "vertices", -1, 32769],
+                [3, "Array", "Array", -1, 16385],
+                [4, "int", "size", 4, 1],
+                [4, "BlendShapeVertex", "data", 40, 1],
+                [5, "Vector3f", "vertex", 12, 2097153],
+                [6, "float", "x", 4, 2097153],
+                [6, "float", "y", 4, 2097153],
+                [6, "float", "z", 4, 2097153],
+                [5, "Vector3f", "normal", 12, 2097153],
+                [6, "float", "x", 4, 2097153],
+                [6, "float", "y", 4, 2097153],
+                [6, "float", "z", 4, 2097153],
+                [5, "Vector3f", "tangent", 12, 2097153],
+                [6, "float", "x", 4, 2097153],
+                [6, "float", "y", 4, 2097153],
+                [6, "float", "z", 4, 2097153],
+                [5, "unsigned int", "index", 4, 1],
+                [2, "vector", "shapes", -1, 32769],
+                [3, "Array", "Array", -1, 49153],
+                [4, "int", "size", 4, 1],
+                [4, "MeshBlendShape", "data", 10, 32769],
+                [5, "unsigned int", "firstVertex", 4, 1],
+                [5, "unsigned int", "vertexCount", 4, 1],
+                [5, "bool", "hasNormals", 1, 1],
+                [5, "bool", "hasTangents", 1, 16385],
+                [2, "vector", "channels", -1, 32769],
+                [3, "Array", "Array", -1, 49153],
+                [4, "int", "size", 4, 1],
+                [4, "MeshBlendShapeChannel", "data", -1, 32769],
+                [5, "string", "name", -1, 32769],
+                [6, "Array", "Array", -1, 16385],
+                [7, "int", "size", 4, 1],
+                [7, "char", "data", 1, 1],
+                [5, "unsigned int", "nameHash", 4, 1],
+                [5, "int", "frameIndex", 4, 1],
+                [5, "int", "frameCount", 4, 1],
+                [2, "vector", "fullWeights", -1, 32769],
+                [3, "Array", "Array", -1, 16385],
+                [4, "int", "size", 4, 1],
+                [4, "float", "data", 4, 1],
+                [1, "vector", "m_BindPose", -1, 32769],
+                [2, "Array", "Array", -1, 16385],
+                [3, "int", "size", 4, 1],
+                [3, "Matrix4x4f", "data", 64, 1],
+                [4, "float", "e00", 4, 1],
+                [4, "float", "e01", 4, 1],
+                [4, "float", "e02", 4, 1],
+                [4, "float", "e03", 4, 1],
+                [4, "float", "e10", 4, 1],
+                [4, "float", "e11", 4, 1],
+                [4, "float", "e12", 4, 1],
+                [4, "float", "e13", 4, 1],
+                [4, "float", "e20", 4, 1],
+                [4, "float", "e21", 4, 1],
+                [4, "float", "e22", 4, 1],
+                [4, "float", "e23", 4, 1],
+                [4, "float", "e30", 4, 1],
+                [4, "float", "e31", 4, 1],
+                [4, "float", "e32", 4, 1],
+                [4, "float", "e33", 4, 1],
+                [1, "vector", "m_BoneNameHashes", -1, 32769],
+                [2, "Array", "Array", -1, 16385],
+                [3, "int", "size", 4, 1],
+                [3, "unsigned int", "data", 4, 1],
+                [1, "unsigned int", "m_RootBoneNameHash", 4, 1],
+                [1, "vector", "m_BonesAABB", -1, 32769],
+                [2, "Array", "Array", -1, 16385],
+                [3, "int", "size", 4, 1],
+                [3, "MinMaxAABB", "data", 24, 1],
+                [4, "Vector3f", "m_Min", 12, 2097153],
+                [5, "float", "x", 4, 2097153],
+                [5, "float", "y", 4, 2097153],
+                [5, "float", "z", 4, 2097153],
+                [4, "Vector3f", "m_Max", 12, 2097153],
+                [5, "float", "x", 4, 2097153],
+                [5, "float", "y", 4, 2097153],
+                [5, "float", "z", 4, 2097153],
+                [1, "VariableBoneCountWeights", "m_VariableBoneCountWeights", -1, 32769],
+                [2, "vector", "m_Data", -1, 32769],
+                [3, "Array", "Array", -1, 16385],
+                [4, "int", "size", 4, 1],
+                [4, "unsigned int", "data", 4, 1],
+                [1, "UInt8", "m_MeshCompression", 1, 1],
+                [1, "bool", "m_IsReadable", 1, 1],
+                [1, "bool", "m_KeepVertices", 1, 1],
+                [1, "bool", "m_KeepIndices", 1, 16385],
+                [1, "int", "m_IndexFormat", 4, 1],
+                [1, "vector", "m_IndexBuffer", -1, 32769],
+                [2, "Array", "Array", -1, 16385],
+                [3, "int", "size", 4, 1],
+                [3, "UInt8", "data", 1, 1],
+                [1, "VertexData", "m_VertexData", -1, 49153],
+                [2, "unsigned int", "m_VertexCount", 4, 1],
+                [2, "vector", "m_Channels", -1, 32769],
+                [3, "Array", "Array", -1, 16385],
+                [4, "int", "size", 4, 1],
+                [4, "ChannelInfo", "data", 4, 1],
+                [5, "UInt8", "stream", 1, 1],
+                [5, "UInt8", "offset", 1, 1],
+                [5, "UInt8", "format", 1, 1],
+                [5, "UInt8", "dimension", 1, 1],
+                [2, "TypelessData", "m_DataSize", -1, 16385],
+                [3, "int", "size", 4, 1],
+                [3, "UInt8", "data", 1, 1],
+                [1, "CompressedMesh", "m_CompressedMesh", -1, 32769],
+                [2, "PackedBitVector", "m_Vertices", -1, 32769],
+                [3, "unsigned int", "m_NumItems", 4, 1],
+                [3, "float", "m_Range", 4, 1],
+                [3, "float", "m_Start", 4, 1],
+                [3, "vector", "m_Data", -1, 32769],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "UInt8", "data", 1, 1],
+                [3, "UInt8", "m_BitSize", 1, 16385],
+                [2, "PackedBitVector", "m_UV", -1, 32769],
+                [3, "unsigned int", "m_NumItems", 4, 1],
+                [3, "float", "m_Range", 4, 1],
+                [3, "float", "m_Start", 4, 1],
+                [3, "vector", "m_Data", -1, 32769],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "UInt8", "data", 1, 1],
+                [3, "UInt8", "m_BitSize", 1, 16385],
+                [2, "PackedBitVector", "m_Normals", -1, 32769],
+                [3, "unsigned int", "m_NumItems", 4, 1],
+                [3, "float", "m_Range", 4, 1],
+                [3, "float", "m_Start", 4, 1],
+                [3, "vector", "m_Data", -1, 32769],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "UInt8", "data", 1, 1],
+                [3, "UInt8", "m_BitSize", 1, 16385],
+                [2, "PackedBitVector", "m_Tangents", -1, 32769],
+                [3, "unsigned int", "m_NumItems", 4, 1],
+                [3, "float", "m_Range", 4, 1],
+                [3, "float", "m_Start", 4, 1],
+                [3, "vector", "m_Data", -1, 32769],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "UInt8", "data", 1, 1],
+                [3, "UInt8", "m_BitSize", 1, 16385],
+                [2, "PackedBitVector", "m_Weights", -1, 32769],
+                [3, "unsigned int", "m_NumItems", 4, 1],
+                [3, "vector", "m_Data", -1, 32769],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "UInt8", "data", 1, 1],
+                [3, "UInt8", "m_BitSize", 1, 16385],
+                [2, "PackedBitVector", "m_NormalSigns", -1, 32769],
+                [3, "unsigned int", "m_NumItems", 4, 1],
+                [3, "vector", "m_Data", -1, 32769],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "UInt8", "data", 1, 1],
+                [3, "UInt8", "m_BitSize", 1, 16385],
+                [2, "PackedBitVector", "m_TangentSigns", -1, 32769],
+                [3, "unsigned int", "m_NumItems", 4, 1],
+                [3, "vector", "m_Data", -1, 32769],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "UInt8", "data", 1, 1],
+                [3, "UInt8", "m_BitSize", 1, 16385],
+                [2, "PackedBitVector", "m_FloatColors", -1, 32769],
+                [3, "unsigned int", "m_NumItems", 4, 1],
+                [3, "float", "m_Range", 4, 1],
+                [3, "float", "m_Start", 4, 1],
+                [3, "vector", "m_Data", -1, 32769],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "UInt8", "data", 1, 1],
+                [3, "UInt8", "m_BitSize", 1, 16385],
+                [2, "PackedBitVector", "m_BoneIndices", -1, 32769],
+                [3, "unsigned int", "m_NumItems", 4, 1],
+                [3, "vector", "m_Data", -1, 32769],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "UInt8", "data", 1, 1],
+                [3, "UInt8", "m_BitSize", 1, 16385],
+                [2, "PackedBitVector", "m_Triangles", -1, 32769],
+                [3, "unsigned int", "m_NumItems", 4, 1],
+                [3, "vector", "m_Data", -1, 32769],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "UInt8", "data", 1, 1],
+                [3, "UInt8", "m_BitSize", 1, 16385],
+                [2, "unsigned int", "m_UVInfo", 4, 1],
+                [1, "AABB", "m_LocalAABB", 24, 1],
+                [2, "Vector3f", "m_Center", 12, 2097153],
+                [3, "float", "x", 4, 2097153],
+                [3, "float", "y", 4, 2097153],
+                [3, "float", "z", 4, 2097153],
+                [2, "Vector3f", "m_Extent", 12, 2097153],
+                [3, "float", "x", 4, 2097153],
+                [3, "float", "y", 4, 2097153],
+                [3, "float", "z", 4, 2097153],
+                [1, "int", "m_MeshUsageFlags", 4, 1],
+                [1, "int", "m_CookingOptions", 4, 0],
+                [1, "vector", "m_BakedConvexCollisionMesh", -1, 32769],
+                [2, "Array", "Array", -1, 16385],
+                [3, "int", "size", 4, 1],
+                [3, "UInt8", "data", 1, 1],
+                [1, "vector", "m_BakedTriangleCollisionMesh", -1, 32769],
+                [2, "Array", "Array", -1, 16385],
+                [3, "int", "size", 4, 1],
+                [3, "UInt8", "data", 1, 1],
+                [1, "float", "m_MeshMetrics[0]", 4, 0],
+                [1, "float", "m_MeshMetrics[1]", 4, 16384],
+                [1, "StreamingInfo", "m_StreamData", -1, 32768],
+                [2, "UInt64", "offset", 8, 0],
+                [2, "unsigned int", "size", 4, 0],
+                [2, "string", "path", -1, 32768],
+                [3, "Array", "Array", -1, 16385],
+                [4, "int", "size", 4, 1],
+                [4, "char", "data", 1, 1],
+                [1, "MeshLodInfo", "m_MeshLodInfo", -1, 32769],
+                [2, "LodSelectionCurve", "m_LodSelectionCurve", 8, 32769],
+                [3, "float", "m_LodSlope", 4, 1],
+                [3, "float", "m_LodBias", 4, 16385],
+                [2, "int", "m_NumLevels", 4, 16385],
+                [2, "vector", "m_SubMeshes", -1, 49153],
+                [3, "Array", "Array", -1, 49153],
+                [4, "int", "size", 4, 1],
+                [4, "MeshLodSubMesh", "data", -1, 32769],
+                [5, "vector", "m_Levels", -1, 49153],
+                [6, "Array", "Array", -1, 49153],
+                [7, "int", "size", 4, 1],
+                [7, "MeshLodRange", "data", 8, 32769],
+                [8, "unsigned int", "m_IndexStart", 4, 1],
+                [8, "unsigned int", "m_IndexCount", 4, 16385]
+              ]
+            },
+            {
+              "classId": 142,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "97da5f4688e45a57c8b42d4f42497297",
+              "typeDependencies": [],
+              "nodes": [
+                [0, "AssetBundle", "Base", -1, 32768],
+                [1, "string", "m_Name", -1, 557057],
+                [2, "Array", "Array", -1, 540673],
+                [3, "int", "size", 4, 524289],
+                [3, "char", "data", 1, 524289],
+                [1, "vector", "m_PreloadTable", -1, 32768],
+                [2, "Array", "Array", -1, 16384],
+                [3, "int", "size", 4, 0],
+                [3, "PPtr<Object>", "data", 12, 0],
+                [4, "int", "m_FileID", 4, 8388609],
+                [4, "SInt64", "m_PathID", 8, 8388609],
+                [1, "map", "m_Container", -1, 32768],
+                [2, "Array", "Array", -1, 32768],
+                [3, "int", "size", 4, 0],
+                [3, "pair", "data", -1, 32768],
+                [4, "string", "first", -1, 32768],
+                [5, "Array", "Array", -1, 16385],
+                [6, "int", "size", 4, 1],
+                [6, "char", "data", 1, 1],
+                [4, "AssetInfo", "second", 20, 0],
+                [5, "int", "preloadIndex", 4, 0],
+                [5, "int", "preloadSize", 4, 0],
+                [5, "PPtr<Object>", "asset", 12, 0],
+                [6, "int", "m_FileID", 4, 8388609],
+                [6, "SInt64", "m_PathID", 8, 8388609],
+                [1, "AssetInfo", "m_MainAsset", 20, 0],
+                [2, "int", "preloadIndex", 4, 0],
+                [2, "int", "preloadSize", 4, 0],
+                [2, "PPtr<Object>", "asset", 12, 0],
+                [3, "int", "m_FileID", 4, 8388609],
+                [3, "SInt64", "m_PathID", 8, 8388609],
+                [1, "unsigned int", "m_RuntimeCompatibility", 4, 0],
+                [1, "string", "m_AssetBundleName", -1, 32768],
+                [2, "Array", "Array", -1, 16385],
+                [3, "int", "size", 4, 1],
+                [3, "char", "data", 1, 1],
+                [1, "vector", "m_Dependencies", -1, 32768],
+                [2, "Array", "Array", -1, 49152],
+                [3, "int", "size", 4, 0],
+                [3, "string", "data", -1, 32768],
+                [4, "Array", "Array", -1, 16385],
+                [5, "int", "size", 4, 1],
+                [5, "char", "data", 1, 1],
+                [1, "bool", "m_IsStreamedSceneAssetBundle", 1, 16384],
+                [1, "int", "m_ExplicitDataLayout", 4, 0],
+                [1, "int", "m_PathFlags", 4, 0],
+                [1, "map", "m_SceneHashes", -1, 32768],
+                [2, "Array", "Array", -1, 32768],
+                [3, "int", "size", 4, 0],
+                [3, "pair", "data", -1, 32768],
+                [4, "string", "first", -1, 32768],
+                [5, "Array", "Array", -1, 16385],
+                [6, "int", "size", 4, 1],
+                [6, "char", "data", 1, 1],
+                [4, "string", "second", -1, 32768],
+                [5, "Array", "Array", -1, 16385],
+                [6, "int", "size", 4, 1],
+                [6, "char", "data", 1, 1]
+              ]
+            },
+            {
+              "classId": 23,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "0887225fd2832d8f624cd74de3fb7dad",
+              "typeDependencies": [],
+              "nodes": [
+                [0, "MeshRenderer", "Base", -1, 32768],
+                [1, "PPtr<GameObject>", "m_GameObject", 12, 65],
+                [2, "int", "m_FileID", 4, 65],
+                [2, "SInt64", "m_PathID", 8, 65],
+                [1, "bool", "m_Enabled", 1, 1],
+                [1, "UInt8", "m_CastShadows", 1, 0],
+                [1, "UInt8", "m_ReceiveShadows", 1, 256],
+                [1, "UInt8", "m_DynamicOccludee", 1, 256],
+                [1, "UInt8", "m_StaticShadowCaster", 1, 8388864],
+                [1, "UInt8", "m_MotionVectors", 1, 0],
+                [1, "UInt8", "m_LightProbeUsage", 1, 0],
+                [1, "UInt8", "m_ReflectionProbeUsage", 1, 0],
+                [1, "UInt8", "m_RayTracingMode", 1, 0],
+                [1, "UInt8", "m_RayTraceProcedural", 1, 256],
+                [1, "UInt8", "m_RayTracingAccelStructBuildFlagsOverride", 1, 8388864],
+                [1, "UInt8", "m_RayTracingAccelStructBuildFlags", 1, 8388608],
+                [1, "UInt8", "m_SmallMeshCulling", 1, 16640],
+                [1, "SInt16", "m_ForceMeshLod", 2, 16384],
+                [1, "float", "m_MeshLodSelectionBias", 4, 0],
+                [1, "unsigned int", "m_RenderingLayerMask", 4, 0],
+                [1, "int", "m_RendererPriority", 4, 0],
+                [1, "UInt16", "m_LightmapIndex", 2, 8388609],
+                [1, "UInt16", "m_LightmapIndexDynamic", 2, 8388609],
+                [1, "Vector4f", "m_LightmapTilingOffset", 16, 10485761],
+                [2, "float", "x", 4, 10485761],
+                [2, "float", "y", 4, 10485761],
+                [2, "float", "z", 4, 10485761],
+                [2, "float", "w", 4, 10485761],
+                [1, "Vector4f", "m_LightmapTilingOffsetDynamic", 16, 10485761],
+                [2, "float", "x", 4, 10485761],
+                [2, "float", "y", 4, 10485761],
+                [2, "float", "z", 4, 10485761],
+                [2, "float", "w", 4, 10485761],
+                [1, "vector", "m_Materials", -1, 32800],
+                [2, "Array", "Array", -1, 16416],
+                [3, "int", "size", 4, 32],
+                [3, "PPtr<Material>", "data", 12, 32],
+                [4, "int", "m_FileID", 4, 8388641],
+                [4, "SInt64", "m_PathID", 8, 8388641],
+                [1, "StaticBatchInfo", "m_StaticBatchInfo", 4, 1],
+                [2, "UInt16", "firstSubMesh", 2, 1],
+                [2, "UInt16", "subMeshCount", 2, 1],
+                [1, "PPtr<Transform>", "m_StaticBatchRoot", 12, 1],
+                [2, "int", "m_FileID", 4, 8388609],
+                [2, "SInt64", "m_PathID", 8, 8388609],
+                [1, "PPtr<Transform>", "m_ProbeAnchor", 12, 0],
+                [2, "int", "m_FileID", 4, 8388609],
+                [2, "SInt64", "m_PathID", 8, 8388609],
+                [1, "PPtr<GameObject>", "m_LightProbeVolumeOverride", 12, 16384],
+                [2, "int", "m_FileID", 4, 8388609],
+                [2, "SInt64", "m_PathID", 8, 8388609],
+                [1, "int", "m_SortingLayerID", 4, 8388609],
+                [1, "SInt16", "m_SortingLayer", 2, 1],
+                [1, "SInt16", "m_SortingOrder", 2, 16385],
+                [1, "int", "m_MaskInteraction", 4, 8404992],
+                [1, "PPtr<Mesh>", "m_AdditionalVertexStreams", 12, 1],
+                [2, "int", "m_FileID", 4, 8388609],
+                [2, "SInt64", "m_PathID", 8, 8388609],
+                [1, "PPtr<Mesh>", "m_EnlightenVertexStream", 12, 1],
+                [2, "int", "m_FileID", 4, 8388609],
+                [2, "SInt64", "m_PathID", 8, 8388609]
+              ]
+            },
+            {
+              "classId": 33,
+              "isStrippedType": false,
+              "scriptTypeIndex": -1,
+              "scriptId": null,
+              "oldTypeHash": "9d1630b1d7e3bc24abe46e5860a2a179",
+              "typeDependencies": [],
+              "nodes": [
+                [0, "MeshFilter", "Base", 24, 0],
+                [1, "PPtr<GameObject>", "m_GameObject", 12, 65],
+                [2, "int", "m_FileID", 4, 65],
+                [2, "SInt64", "m_PathID", 8, 65],
+                [1, "PPtr<Mesh>", "m_Mesh", 12, 0],
+                [2, "int", "m_FileID", 4, 8388609],
+                [2, "SInt64", "m_PathID", 8, 8388609]
+              ]
+            }
+          ],
+          "refTypes": [],
+          "typetrees": {
+            "-1220754111976801227": {
+              "value": {
+                "m_Name": "crate",
+                "m_SubMeshes": [
+                  {
+                    "firstByte": 0,
+                    "indexCount": 6,
+                    "topology": 0,
+                    "baseVertex": 0,
+                    "firstVertex": 0,
+                    "vertexCount": 4,
+                    "localAABB": {
+                      "m_Center": {
+                        "x": "f32:3f000000",
+                        "y": "f32:3f000000",
+                        "z": "f32:00000000"
+                      },
+                      "m_Extent": {
+                        "x": "f32:3f000000",
+                        "y": "f32:3f000000",
+                        "z": "f32:00000000"
+                      }
+                    }
+                  },
+                  {
+                    "firstByte": 12,
+                    "indexCount": 6,
+                    "topology": 0,
+                    "baseVertex": 0,
+                    "firstVertex": 4,
+                    "vertexCount": 4,
+                    "localAABB": {
+                      "m_Center": {
+                        "x": "f32:3f000000",
+                        "y": "f32:3f000000",
+                        "z": "f32:3f800000"
+                      },
+                      "m_Extent": {
+                        "x": "f32:3f000000",
+                        "y": "f32:3f000000",
+                        "z": "f32:00000000"
+                      }
+                    }
+                  }
+                ],
+                "m_Shapes": {
+                  "vertices": [],
+                  "shapes": [],
+                  "channels": [],
+                  "fullWeights": []
+                },
+                "m_BindPose": [],
+                "m_BoneNameHashes": [],
+                "m_RootBoneNameHash": 0,
+                "m_BonesAABB": [],
+                "m_VariableBoneCountWeights": {
+                  "m_Data": []
+                },
+                "m_MeshCompression": 0,
+                "m_IsReadable": true,
+                "m_KeepVertices": true,
+                "m_KeepIndices": true,
+                "m_IndexFormat": 0,
+                "m_IndexBuffer": "hex:000001000200020001000300040005000600060005000700",
+                "m_VertexData": {
+                  "m_VertexCount": 8,
+                  "m_Channels": [
+                    {
+                      "stream": 0,
+                      "offset": 0,
+                      "format": 0,
+                      "dimension": 3
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 12,
+                      "format": 0,
+                      "dimension": 3
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 0,
+                      "format": 0,
+                      "dimension": 0
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 0,
+                      "format": 0,
+                      "dimension": 0
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 24,
+                      "format": 0,
+                      "dimension": 2
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 32,
+                      "format": 0,
+                      "dimension": 2
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 0,
+                      "format": 0,
+                      "dimension": 0
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 0,
+                      "format": 0,
+                      "dimension": 0
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 0,
+                      "format": 0,
+                      "dimension": 0
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 0,
+                      "format": 0,
+                      "dimension": 0
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 0,
+                      "format": 0,
+                      "dimension": 0
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 0,
+                      "format": 0,
+                      "dimension": 0
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 0,
+                      "format": 0,
+                      "dimension": 0
+                    },
+                    {
+                      "stream": 0,
+                      "offset": 0,
+                      "format": 0,
+                      "dimension": 0
+                    }
+                  ],
+                  "m_DataSize": "hex:0000000000000000000000000000000000000000000080bf00000000000000000000000000000000000000000000803f000000000000000000000000000080bf000000000000803f000000000000003f0000803f00000000000000000000000000000000000080bf0000803f000000000000003f000000000000803f0000803f000000000000000000000000000080bf0000803f0000803f0000003f0000003f0000803f000000000000803f00000000000000000000803f00000000000000000000003f0000003f0000803f0000803f0000803f00000000000000000000803f000000000000803f0000003f0000803f00000000000000000000803f00000000000000000000803f0000803f000000000000803f0000003f000000000000803f0000803f00000000000000000000803f0000803f0000803f0000803f0000803f"
+                },
+                "m_CompressedMesh": {
+                  "m_Vertices": {
+                    "m_NumItems": 0,
+                    "m_Range": "f32:00000000",
+                    "m_Start": "f32:00000000",
+                    "m_Data": "hex:",
+                    "m_BitSize": 0
+                  },
+                  "m_UV": {
+                    "m_NumItems": 0,
+                    "m_Range": "f32:00000000",
+                    "m_Start": "f32:00000000",
+                    "m_Data": "hex:",
+                    "m_BitSize": 0
+                  },
+                  "m_Normals": {
+                    "m_NumItems": 0,
+                    "m_Range": "f32:00000000",
+                    "m_Start": "f32:00000000",
+                    "m_Data": "hex:",
+                    "m_BitSize": 0
+                  },
+                  "m_Tangents": {
+                    "m_NumItems": 0,
+                    "m_Range": "f32:00000000",
+                    "m_Start": "f32:00000000",
+                    "m_Data": "hex:",
+                    "m_BitSize": 0
+                  },
+                  "m_Weights": {
+                    "m_NumItems": 0,
+                    "m_Data": "hex:",
+                    "m_BitSize": 0
+                  },
+                  "m_NormalSigns": {
+                    "m_NumItems": 0,
+                    "m_Data": "hex:",
+                    "m_BitSize": 0
+                  },
+                  "m_TangentSigns": {
+                    "m_NumItems": 0,
+                    "m_Data": "hex:",
+                    "m_BitSize": 0
+                  },
+                  "m_FloatColors": {
+                    "m_NumItems": 0,
+                    "m_Range": "f32:00000000",
+                    "m_Start": "f32:00000000",
+                    "m_Data": "hex:",
+                    "m_BitSize": 0
+                  },
+                  "m_BoneIndices": {
+                    "m_NumItems": 0,
+                    "m_Data": "hex:",
+                    "m_BitSize": 0
+                  },
+                  "m_Triangles": {
+                    "m_NumItems": 0,
+                    "m_Data": "hex:",
+                    "m_BitSize": 0
+                  },
+                  "m_UVInfo": 0
+                },
+                "m_LocalAABB": {
+                  "m_Center": {
+                    "x": "f32:3f000000",
+                    "y": "f32:3f000000",
+                    "z": "f32:3f000000"
+                  },
+                  "m_Extent": {
+                    "x": "f32:3f000000",
+                    "y": "f32:3f000000",
+                    "z": "f32:3f000000"
+                  }
+                },
+                "m_MeshUsageFlags": 0,
+                "m_CookingOptions": 30,
+                "m_BakedConvexCollisionMesh": "hex:",
+                "m_BakedTriangleCollisionMesh": "hex:",
+                "m_MeshMetrics[0]": "f32:3f800000",
+                "m_MeshMetrics[1]": "f32:3f800000",
+                "m_StreamData": {
+                  "offset": "0",
+                  "size": 0,
+                  "path": ""
+                },
+                "m_MeshLodInfo": {
+                  "m_LodSelectionCurve": {
+                    "m_LodSlope": "f32:00000000",
+                    "m_LodBias": "f32:00000000"
+                  },
+                  "m_NumLevels": 1,
+                  "m_SubMeshes": [
+                    {
+                      "m_Levels": [
+                        {
+                          "m_IndexStart": 0,
+                          "m_IndexCount": 0
+                        }
+                      ]
+                    },
+                    {
+                      "m_Levels": [
+                        {
+                          "m_IndexStart": 0,
+                          "m_IndexCount": 0
+                        }
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "-2569100020619066866": {
+              "value": {
+                "m_Name": "back",
+                "m_Shader": {
+                  "m_FileID": 1,
+                  "m_PathID": "-1704729733982285289"
+                },
+                "m_ValidKeywords": [],
+                "m_InvalidKeywords": [],
+                "m_LightmapFlags": 4,
+                "m_EnableInstancingVariants": false,
+                "m_DoubleSidedGI": false,
+                "m_CustomRenderQueue": -1,
+                "stringTagMap": [],
+                "disabledShaderPasses": [],
+                "m_SavedProperties": {
+                  "m_TexEnvs": [
+                    [
+                      "_MainTex",
+                      {
+                        "m_Texture": {
+                          "m_FileID": 0,
+                          "m_PathID": "2086688107263007289"
+                        },
+                        "m_Scale": {
+                          "x": "f32:3f800000",
+                          "y": "f32:3f800000"
+                        },
+                        "m_Offset": {
+                          "x": "f32:00000000",
+                          "y": "f32:00000000"
+                        }
+                      }
+                    ]
+                  ],
+                  "m_Ints": [],
+                  "m_Floats": [],
+                  "m_Colors": [
+                    [
+                      "_Color",
+                      {
+                        "r": "f32:3f800000",
+                        "g": "f32:3f800000",
+                        "b": "f32:3f800000",
+                        "a": "f32:3f800000"
+                      }
+                    ]
+                  ]
+                },
+                "m_BuildTextureStacks": []
+              }
+            },
+            "-2641767870781911617": {
+              "value": {
+                "m_Name": "front-color",
+                "m_IsAlphaChannelOptional": false,
+                "m_Width": 4,
+                "m_Height": 4,
+                "m_CompleteImageSize": 64,
+                "m_MipsStripped": 0,
+                "m_TextureFormat": 4,
+                "m_MipCount": 1,
+                "m_IsReadable": true,
+                "m_IsPreProcessed": false,
+                "m_IgnoreMipmapLimit": true,
+                "m_MipmapLimitGroupName": "",
+                "m_StreamingMipmaps": false,
+                "m_StreamingMipmapsPriority": 0,
+                "m_ImageCount": 1,
+                "m_TextureDimension": 2,
+                "m_TextureSettings": {
+                  "m_FilterMode": 0,
+                  "m_Aniso": 1,
+                  "m_MipBias": "f32:00000000",
+                  "m_WrapU": 0,
+                  "m_WrapV": 0,
+                  "m_WrapW": 0
+                },
+                "m_LightmapFormat": 0,
+                "m_ColorSpace": 1,
+                "m_PlatformBlob": "hex:",
+                "image data": "hex:000000ff500000ffa00000fff00000ff005000ff505000ffa05000fff05000ff00a000ff50a000ffa0a000fff0a000ff00f000ff50f000ffa0f000fff0f000ff",
+                "m_StreamData": {
+                  "offset": "0",
+                  "size": 0,
+                  "path": ""
+                }
+              }
+            },
+            "-2893282680938302940": {
+              "value": {
+                "m_Name": "front",
+                "m_Shader": {
+                  "m_FileID": 1,
+                  "m_PathID": "-1704729733982285289"
+                },
+                "m_ValidKeywords": [],
+                "m_InvalidKeywords": [],
+                "m_LightmapFlags": 4,
+                "m_EnableInstancingVariants": false,
+                "m_DoubleSidedGI": false,
+                "m_CustomRenderQueue": -1,
+                "stringTagMap": [],
+                "disabledShaderPasses": [],
+                "m_SavedProperties": {
+                  "m_TexEnvs": [
+                    [
+                      "_MainTex",
+                      {
+                        "m_Texture": {
+                          "m_FileID": 0,
+                          "m_PathID": "-2641767870781911617"
+                        },
+                        "m_Scale": {
+                          "x": "f32:3f800000",
+                          "y": "f32:3f800000"
+                        },
+                        "m_Offset": {
+                          "x": "f32:00000000",
+                          "y": "f32:00000000"
+                        }
+                      }
+                    ]
+                  ],
+                  "m_Ints": [],
+                  "m_Floats": [],
+                  "m_Colors": [
+                    [
+                      "_Color",
+                      {
+                        "r": "f32:3f800000",
+                        "g": "f32:3f800000",
+                        "b": "f32:3f800000",
+                        "a": "f32:3f800000"
+                      }
+                    ]
+                  ]
+                },
+                "m_BuildTextureStacks": []
+              }
+            },
+            "-3007351524423507106": {
+              "value": {
+                "m_GameObject": {
+                  "m_FileID": 0,
+                  "m_PathID": "-4895064658176118948"
+                },
+                "m_LocalRotation": {
+                  "x": "f32:00000000",
+                  "y": "f32:00000000",
+                  "z": "f32:00000000",
+                  "w": "f32:3f800000"
+                },
+                "m_LocalPosition": {
+                  "x": "f32:00000000",
+                  "y": "f32:00000000",
+                  "z": "f32:00000000"
+                },
+                "m_LocalScale": {
+                  "x": "f32:3f800000",
+                  "y": "f32:3f800000",
+                  "z": "f32:3f800000"
+                },
+                "m_Children": [],
+                "m_Father": {
+                  "m_FileID": 0,
+                  "m_PathID": "0"
+                }
+              }
+            },
+            "-4895064658176118948": {
+              "value": {
+                "m_Component": [
+                  {
+                    "component": {
+                      "m_FileID": 0,
+                      "m_PathID": "-3007351524423507106"
+                    }
+                  },
+                  {
+                    "component": {
+                      "m_FileID": 0,
+                      "m_PathID": "3753006078223198158"
+                    }
+                  },
+                  {
+                    "component": {
+                      "m_FileID": 0,
+                      "m_PathID": "3438716083872400323"
+                    }
+                  }
+                ],
+                "m_Layer": 0,
+                "m_Name": "crate",
+                "m_Tag": 0,
+                "m_IsActive": true
+              }
+            },
+            "1": {
+              "value": {
+                "m_Name": "textured-mesh",
+                "m_PreloadTable": [
+                  {
+                    "m_FileID": 1,
+                    "m_PathID": "-1704729733982285289"
+                  },
+                  {
+                    "m_FileID": 0,
+                    "m_PathID": "-4895064658176118948"
+                  },
+                  {
+                    "m_FileID": 0,
+                    "m_PathID": "-3007351524423507106"
+                  },
+                  {
+                    "m_FileID": 0,
+                    "m_PathID": "-2893282680938302940"
+                  },
+                  {
+                    "m_FileID": 0,
+                    "m_PathID": "-2641767870781911617"
+                  },
+                  {
+                    "m_FileID": 0,
+                    "m_PathID": "-2569100020619066866"
+                  },
+                  {
+                    "m_FileID": 0,
+                    "m_PathID": "-1220754111976801227"
+                  },
+                  {
+                    "m_FileID": 0,
+                    "m_PathID": "2086688107263007289"
+                  },
+                  {
+                    "m_FileID": 0,
+                    "m_PathID": "3438716083872400323"
+                  },
+                  {
+                    "m_FileID": 0,
+                    "m_PathID": "3753006078223198158"
+                  }
+                ],
+                "m_Container": [
+                  [
+                    "assets/fixtures/textured-mesh/crate.prefab",
+                    {
+                      "preloadIndex": 0,
+                      "preloadSize": 10,
+                      "asset": {
+                        "m_FileID": 0,
+                        "m_PathID": "-4895064658176118948"
+                      }
+                    }
+                  ]
+                ],
+                "m_MainAsset": {
+                  "preloadIndex": 0,
+                  "preloadSize": 0,
+                  "asset": {
+                    "m_FileID": 0,
+                    "m_PathID": "0"
+                  }
+                },
+                "m_RuntimeCompatibility": 1,
+                "m_AssetBundleName": "textured-mesh",
+                "m_Dependencies": ["textured-mesh-shader"],
+                "m_IsStreamedSceneAssetBundle": false,
+                "m_ExplicitDataLayout": 0,
+                "m_PathFlags": 7,
+                "m_SceneHashes": []
+              }
+            },
+            "2086688107263007289": {
+              "value": {
+                "m_Name": "back-color",
+                "m_IsAlphaChannelOptional": false,
+                "m_Width": 4,
+                "m_Height": 4,
+                "m_CompleteImageSize": 64,
+                "m_MipsStripped": 0,
+                "m_TextureFormat": 4,
+                "m_MipCount": 1,
+                "m_IsReadable": true,
+                "m_IsPreProcessed": false,
+                "m_IgnoreMipmapLimit": true,
+                "m_MipmapLimitGroupName": "",
+                "m_StreamingMipmaps": false,
+                "m_StreamingMipmapsPriority": 0,
+                "m_ImageCount": 1,
+                "m_TextureDimension": 2,
+                "m_TextureSettings": {
+                  "m_FilterMode": 0,
+                  "m_Aniso": 1,
+                  "m_MipBias": "f32:00000000",
+                  "m_WrapU": 0,
+                  "m_WrapV": 0,
+                  "m_WrapW": 0
+                },
+                "m_LightmapFormat": 0,
+                "m_ColorSpace": 1,
+                "m_PlatformBlob": "hex:",
+                "image data": "hex:000080ff500080ffa00080fff00080ff005080ff505080ffa05080fff05080ff00a080ff50a080ffa0a080fff0a080ff00f080ff50f080ffa0f080fff0f080ff",
+                "m_StreamData": {
+                  "offset": "0",
+                  "size": 0,
+                  "path": ""
+                }
+              }
+            },
+            "3438716083872400323": {
+              "value": {
+                "m_GameObject": {
+                  "m_FileID": 0,
+                  "m_PathID": "-4895064658176118948"
+                },
+                "m_Enabled": true,
+                "m_CastShadows": 1,
+                "m_ReceiveShadows": 1,
+                "m_DynamicOccludee": 1,
+                "m_StaticShadowCaster": 0,
+                "m_MotionVectors": 1,
+                "m_LightProbeUsage": 1,
+                "m_ReflectionProbeUsage": 1,
+                "m_RayTracingMode": 2,
+                "m_RayTraceProcedural": 0,
+                "m_RayTracingAccelStructBuildFlagsOverride": 0,
+                "m_RayTracingAccelStructBuildFlags": 1,
+                "m_SmallMeshCulling": 1,
+                "m_ForceMeshLod": -1,
+                "m_MeshLodSelectionBias": "f32:00000000",
+                "m_RenderingLayerMask": 1,
+                "m_RendererPriority": 0,
+                "m_LightmapIndex": 65535,
+                "m_LightmapIndexDynamic": 65535,
+                "m_LightmapTilingOffset": {
+                  "x": "f32:3f800000",
+                  "y": "f32:3f800000",
+                  "z": "f32:00000000",
+                  "w": "f32:00000000"
+                },
+                "m_LightmapTilingOffsetDynamic": {
+                  "x": "f32:3f800000",
+                  "y": "f32:3f800000",
+                  "z": "f32:00000000",
+                  "w": "f32:00000000"
+                },
+                "m_Materials": [
+                  {
+                    "m_FileID": 0,
+                    "m_PathID": "-2893282680938302940"
+                  },
+                  {
+                    "m_FileID": 0,
+                    "m_PathID": "-2569100020619066866"
+                  }
+                ],
+                "m_StaticBatchInfo": {
+                  "firstSubMesh": 0,
+                  "subMeshCount": 0
+                },
+                "m_StaticBatchRoot": {
+                  "m_FileID": 0,
+                  "m_PathID": "0"
+                },
+                "m_ProbeAnchor": {
+                  "m_FileID": 0,
+                  "m_PathID": "0"
+                },
+                "m_LightProbeVolumeOverride": {
+                  "m_FileID": 0,
+                  "m_PathID": "0"
+                },
+                "m_SortingLayerID": 0,
+                "m_SortingLayer": 0,
+                "m_SortingOrder": 0,
+                "m_MaskInteraction": 0,
+                "m_AdditionalVertexStreams": {
+                  "m_FileID": 0,
+                  "m_PathID": "0"
+                },
+                "m_EnlightenVertexStream": {
+                  "m_FileID": 0,
+                  "m_PathID": "0"
+                }
+              }
+            },
+            "3753006078223198158": {
+              "value": {
+                "m_GameObject": {
+                  "m_FileID": 0,
+                  "m_PathID": "-4895064658176118948"
+                },
+                "m_Mesh": {
+                  "m_FileID": 0,
+                  "m_PathID": "-1220754111976801227"
+                }
+              }
+            }
+          },
+          "names": {
+            "-1220754111976801227": "crate",
+            "-2569100020619066866": "back",
+            "-2641767870781911617": "front-color",
+            "-2893282680938302940": "front",
+            "-3007351524423507106": "",
+            "-4895064658176118948": "crate",
+            "1": "textured-mesh",
+            "2086688107263007289": "back-color",
+            "3438716083872400323": "",
+            "3753006078223198158": ""
+          },
+          "textures": {
+            "-2641767870781911617": {
+              "name": "front-color",
+              "format": 4,
+              "width": 4,
+              "height": 4,
+              "imageSize": 64,
+              "imageSha256": "346d12991779beaa0d1d00cd5f78841ce0adab733e3d898441f08107c21614d6",
+              "rgbaSha256": "346d12991779beaa0d1d00cd5f78841ce0adab733e3d898441f08107c21614d6"
+            },
+            "2086688107263007289": {
+              "name": "back-color",
+              "format": 4,
+              "width": 4,
+              "height": 4,
+              "imageSize": 64,
+              "imageSha256": "9dba15e43afed08fc1224045bc19b01486796251e321be76370c585d117d0864",
+              "rgbaSha256": "9dba15e43afed08fc1224045bc19b01486796251e321be76370c585d117d0864"
+            }
+          }
+        }
+      },
+      "container": [
+        {
+          "path": "assets/fixtures/textured-mesh/crate.prefab",
+          "file": "CAB-aa98cc60e5a38da5591b71cd0385ede7",
+          "pathId": "-4895064658176118948"
+        }
+      ]
+    },
     "editor/6000.3.26f1/ui-animation/lz4-notypetree/ui-animation": {
       "signature": "UnityFS",
       "formatVersion": 8,

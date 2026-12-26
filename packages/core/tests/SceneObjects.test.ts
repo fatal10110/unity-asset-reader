@@ -72,7 +72,7 @@ const FIXTURES = [
 
 const loadName = (name: string): Env => load([{ name, data: loadFixture(name) }]);
 
-test("the scene, animator, legacy-animation, ui-animation, humanoid and clip-samples bundles are the fixtures that hold the five classes", () => {
+test("the scene, animator, legacy-animation, ui-animation, humanoid, clip-samples and textured-mesh bundles are the fixtures that hold the five classes", () => {
   // The animator bundles (#303) hold GameObjects and Transforms too, the
   // legacy-animation ones (#314) a SkinnedMeshRenderer as well, and so do the
   // humanoid oracle's (#318, #325), those of goldens.json and 6000.6's second;
@@ -90,7 +90,10 @@ test("the scene, animator, legacy-animation, ui-animation, humanoid and clip-sam
   const clipSamples = ["lz4", "lz4-notypetree"].map(
     (kind) => `editor/6000.3.26f1/clip-samples/${kind}/clip-samples`,
   );
-  assert.deepEqual(others, [...animator, ...humanoid, ...clipSamples].sort());
+  const texturedMesh = ["lz4", "lz4-notypetree"].map(
+    (kind) => `editor/6000.3.26f1/textured-mesh/${kind}/textured-mesh`,
+  );
+  assert.deepEqual(others, [...animator, ...humanoid, ...clipSamples, ...texturedMesh].sort());
 });
 
 for (const name of FIXTURES) {
