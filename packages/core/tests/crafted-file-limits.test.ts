@@ -2,6 +2,7 @@
 // Hand-built negative inputs, so no goldens.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { dirname } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -404,24 +405,7 @@ test("values that the bytes of an object pay for do not count towards the limit 
 const OVER_FILE_TOTAL =
   /^level0: .*the objects of a \d+-byte file hold more than \d+ values, at object \d+, "f/;
 
-/** Reads the file on stdin, holding the data of every asset; prints how many it could read. */
-const READ_ALL = `
-import { readFileSync } from "node:fs";
-import { load } from ${JSON.stringify(new URL("../src/env.ts", import.meta.url).href)};
-const env = load({ name: "level0", data: new Uint8Array(readFileSync(0)) });
-let read = 0;
-const errors = [];
-for (const asset of env.assets()) {
-  try {
-    asset.data;
-    read++;
-  } catch (error) {
-    errors.push(error);
-  }
-}
-const names = [...new Set(errors.map((error) => error.name))];
-console.log(JSON.stringify({ read, refused: errors.length, names, message: errors[0]?.message }));
-`;
+const READ_ALL_ASSETS = fileURLToPath(new URL("read-all-assets.ts", import.meta.url));
 
 test("980 objects on the same 3,000 bytes are corrupt, read with a heap of 1 GB (#519)", () => {
   // Each holds 12,000 values, 4 per byte of its own: 11.8 million, which ended the process.
@@ -429,9 +413,9 @@ test("980 objects on the same 3,000 bytes are corrupt, read with a heap of 1 GB 
   assert.equal(data.length, 369_389);
   const child = spawnSync(
     process.execPath,
-    ["--max-old-space-size=1024", "--import=tsx", "--input-type=module", "--eval", READ_ALL],
+    ["--max-old-space-size=1024", "--import=tsx", READ_ALL_ASSETS],
     // The working directory is where `tsx` is looked up.
-    { input: data, encoding: "utf8", cwd: fileURLToPath(new URL(".", import.meta.url)) },
+    { input: data, encoding: "utf8", cwd: dirname(READ_ALL_ASSETS) },
   );
   assert.equal(child.status, 0, child.stderr);
   const { read, refused, names, message } = JSON.parse(child.stdout);
