@@ -4,14 +4,15 @@
 For the pixels of mip levels past the first, the oracle is the Unity editor
 (plan section 5, revision 2026-11-10a): AssetStudio c37af7d and UnityPy decode
 level 0 only. In each editor given this script opens a scratch project
-outside the repository, loads the COMMITTED `mips` and `cube-array-3d`
-bundles with `AssetBundle.LoadFromFile` (batchmode, `-buildTarget` the
+outside the repository, loads the COMMITTED `mips`, `cube-array-3d` and
+`cubemap-array` bundles with `AssetBundle.LoadFromFile` (batchmode, `-buildTarget` the
 bundle's own platform, so the Android bundle loads in a Windows editor) and
 records `Texture2D.GetPixels32(mip)` of every level of every Texture2D in
 `fixtures/texture-pixel-unity-goldens.json`, and `Cubemap.GetPixels(face,
-mip)`, `Texture2DArray.GetPixels32(slice, mip)` and `Texture3D.GetPixels32(mip)`
-of every level, face and slice of every Cubemap, Texture2DArray and Texture3D
-in `fixtures/texture-layer-pixel-unity-goldens.json`. The editor decodes compressed
+mip)`, `Texture2DArray.GetPixels32(slice, mip)`, `Texture3D.GetPixels32(mip)`
+and `CubemapArray.GetPixels(face, arrayElement, mip)` (#357) of every level, face
+and slice of every Cubemap, Texture2DArray, Texture3D and CubemapArray in
+`fixtures/texture-layer-pixel-unity-goldens.json`. The editor decodes compressed
 levels on the CPU, without a GPU (`-nographics`). Nothing here runs this
 library (R12).
 
@@ -51,6 +52,12 @@ LAYER_SETS = {
     "windows": ("editor/{version}/cube-array-3d/windows", "Win64"),
     "android": ("editor/{version}/cube-array-3d/android", "Android"),
 }
+# The CubemapArray bundles (section 38), which only these editors have (#357), in LAYER_GOLDEN too.
+CUBEMAP_ARRAY_EDITORS = ("2022.3.62f3", "6000.3.26f1")
+CUBEMAP_ARRAY_SETS = {
+    "cubemap-array-windows": ("editor/{version}/cubemap-array/lz4/windows", "Win64"),
+    "cubemap-array-android": ("editor/{version}/cubemap-array/lz4/android", "Android"),
+}
 # How a decoder is compared with these pixels (plan section 5, the owner's rule on #331).
 COMPARISON = ("Uncompressed formats exactly. A compressed format's levels within the largest "
               "channel difference that format has at level 0, the first level, against these "
@@ -67,8 +74,8 @@ using UnityEngine;
 // The texture pixel oracle (#331), written into a scratch project by
 // scripts/make-texture-pixel-goldens.py. Load the committed bundle and record
 // GetPixels32 of every mip level of every Texture2D in it ("textures"), and of
-// every level of every face or slice of every Cubemap, Texture2DArray and
-// Texture3D ("layered": levels[mip][face or slice]).
+// every level of every face or slice of every Cubemap, Texture2DArray,
+// Texture3D and CubemapArray ("layered": levels[mip][face or slice]).
 public static class TexturePixelOracle
 {
     static string Arg(string[] args, string name)
@@ -162,9 +169,14 @@ public static class TexturePixelOracle
         foreach (var v in bundle.LoadAllAssets<Texture3D>())
             layered.Add(() => Layered(sb, v, "Texture3D", (int)v.format, v.depth, m =>
                 Slices(v.GetPixels32(m), Math.Max(1, v.depth >> m))));
+        foreach (var a in bundle.LoadAllAssets<CubemapArray>())
+            layered.Add(() => Layered(sb, a, "CubemapArray", (int)a.format, 6 * a.cubemapCount, m =>
+                Enumerable.Range(0, 6 * a.cubemapCount)
+                    .Select(l => C32(a.GetPixels((CubemapFace)(l % 6), l / 6, m))).ToList()));
         var names = bundle.LoadAllAssets<Cubemap>().Select(t => t.name)
             .Concat(bundle.LoadAllAssets<Texture2DArray>().Select(t => t.name))
-            .Concat(bundle.LoadAllAssets<Texture3D>().Select(t => t.name)).ToList();
+            .Concat(bundle.LoadAllAssets<Texture3D>().Select(t => t.name))
+            .Concat(bundle.LoadAllAssets<CubemapArray>().Select(t => t.name)).ToList();
         first = true;
         foreach (var i in Enumerable.Range(0, names.Count).OrderBy(i => names[i], StringComparer.Ordinal))
         {
@@ -268,9 +280,13 @@ def main():
         layered[version] = {name: run_editor(version, exes[version], a.work, a.settings, name,
                                              LAYER_SETS, "layered")
                             for name in LAYER_SETS}
+        if version in CUBEMAP_ARRAY_EDITORS:
+            for name in CUBEMAP_ARRAY_SETS:
+                layered[version][name] = run_editor(version, exes[version], a.work, a.settings,
+                                                    name, CUBEMAP_ARRAY_SETS, "layered")
         print(f"{version}: " + ", ".join(f"{n} {len(d['textures'])} textures"
                                          for n, d in editors[version].items())
-              + ", " + ", ".join(f"cube-array-3d {n} {len(d['textures'])} textures"
+              + ", " + ", ".join(f"layered {n} {len(d['textures'])} textures"
                                  for n, d in layered[version].items()), flush=True)
     golden = {
         "_oracle": "Unity editor, Texture2D.GetPixels32(mip) in batchmode (plan section 5)",
@@ -287,10 +303,11 @@ def main():
     layer_golden = {
         "_oracle": ("Unity editor, in batchmode (plan section 5): Cubemap.GetPixels(face, mip), "
                     "Texture2DArray.GetPixels32(slice, mip), Texture3D.GetPixels32(mip) split "
-                    "into its depth slices"),
+                    "into its depth slices, CubemapArray.GetPixels(face, arrayElement, mip)"),
         "_generator": "scripts/make-texture-pixel-goldens.py",
         "_pixels": ("levels[mip][face or slice]: cube faces in CubemapFace order (+X, -X, +Y, -Y, "
-                    "+Z, -Z), array slices, or the level's max(1, depth >> mip) depth slices; each "
+                    "+Z, -Z), a CubemapArray's cube after cube, array slices, or the level's "
+                    "max(1, depth >> mip) depth slices; each "
                     "as the editor returns it: RGBA8, rows bottom first (Unity's stored order), "
                     "base64, every level at its own size (also a DXT, BC or ETC level smaller "
                     "than a 4x4 block)"),

@@ -107,6 +107,7 @@ import type { PPtr } from "./PPtr.js";
 import type { RectTransform } from "./RectTransform.js";
 import type { MeshRenderer, Renderer, SkinnedMeshRenderer, StaticBatchInfo } from "./Renderer.js";
 import type {
+  CubemapArrayData,
   CubemapData,
   MonoBehaviourData,
   Texture2DArrayData,
@@ -913,7 +914,7 @@ export function toTexture2DFields(data: Texture2DData): Texture2DFields {
 }
 
 // ---------------------------------------------------------------------------
-// Cubemap, Texture2DArray, Texture3D
+// Cubemap, Texture2DArray, Texture3D, CubemapArray
 
 /**
  * The friendly form of {@link CubemapData}: the `Texture2D` fields of the six
@@ -1007,6 +1008,28 @@ export function toTexture3DFields(data: Texture3DData): Texture3DFields {
  * @param data what `obj.read()` returns for the object
  */
 export function toTexture2DArrayFields(data: Texture2DArrayData): Texture2DArrayFields {
+  // A byte count here, where VertexData's `m_DataSize` is the bytes.
+  const { m_DataSize: dataSize, ...rest } = data;
+  return { ...renamed(rest), dataSize };
+}
+
+/**
+ * The friendly form of {@link CubemapArrayData}: the {@link Texture3DFields}
+ * without a height, since the faces are square, and with a number of cubes in
+ * place of a depth.
+ */
+export interface CubemapArrayFields extends Omit<Texture3DFields, "height" | "depth"> {
+  /** Unity: `m_CubemapCount`. The number of cubes, six faces each. */
+  cubemapCount: number;
+}
+
+/**
+ * A `CubemapArray` as {@link CubemapArrayFields}, as {@link toTexture3DFields}
+ * maps a `Texture3D`.
+ *
+ * @param data what `obj.read()` returns for the object
+ */
+export function toCubemapArrayFields(data: CubemapArrayData): CubemapArrayFields {
   // A byte count here, where VertexData's `m_DataSize` is the bytes.
   const { m_DataSize: dataSize, ...rest } = data;
   return { ...renamed(rest), dataSize };
