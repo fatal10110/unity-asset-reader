@@ -14,19 +14,23 @@ export interface TestFile {
   data: Uint8Array;
 }
 
-/** Every file under `fixtures/bundles`, named by its path there, without its gzip layer. */
+/** Unity 6000.7's formats are read, not written: see unity-6000-7.test.ts. */
+const NOT_WRITTEN = /^editor.6000\.7\./;
+
+/** Every file under `fixtures/bundles` of a format this package writes, without its gzip layer. */
 function fixtures(): TestFile[] {
   const out: TestFile[] = [];
   for (const entry of readdirSync(BUNDLES, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const name = join(entry.parentPath, entry.name).slice(BUNDLES.length + 1);
+    if (NOT_WRITTEN.test(name)) continue;
     const bytes = loadFixture(name);
     out.push({ name, data: name.endsWith(".gz") ? gunzipSync(bytes) : bytes });
   }
   return out;
 }
 
-/** Every SerializedFile in the fixtures. */
+/** Every SerializedFile in those fixtures. */
 export function fixtureFiles(): TestFile[] {
   return fixtures().flatMap(({ name, data }) =>
     load(data)
@@ -35,7 +39,7 @@ export function fixtureFiles(): TestFile[] {
   );
 }
 
-/** Every UnityFS bundle of the fixtures. */
+/** Every UnityFS bundle of those fixtures. */
 export function fixtureBundles(): TestFile[] {
   return fixtures().filter(({ data }) => detectContainer(data) === "UnityFS");
 }

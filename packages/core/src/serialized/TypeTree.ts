@@ -3,7 +3,7 @@
 // Ported from AssetStudio/TypeTreeNode.cs (MIT, © Perfare / RazTools / Razviar)
 // Ported from AssetStudio/TypeTree.cs (MIT, © Perfare / RazTools / Razviar)
 // Format 23 ported from UnityPy/files/SerializedFile.py and helpers/TypeTreeNode.py (MIT, © K0lb3)
-// Format 26 has no upstream: worked out from bundles built with Unity 6000.7 (#558)
+// Format 26 is not ported: worked out from bundles built with Unity 6000.7 (#558)
 
 import { CorruptError } from "../errors.js";
 import { BinaryReader } from "../io/BinaryReader.js";

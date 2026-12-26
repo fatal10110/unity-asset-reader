@@ -7817,7 +7817,7 @@ python3 scripts/make-bc6h-goldens.py --work <scratch dir outside the repository>
 ## 39. The Unity 6000.7 bundles and Unity's own tools (#558)
 
 **What it is for:** UnityFS format 9 and SerializedFile format 26, which **6000.7.0f1** writes, and
-its `[SerializeReference]` layout (`packages/core/tests/unity-6000-7.test.ts`). UnityPy cannot read
+its `[SerializeReference]` layout (`packages/core/tests/unity-6000-7.test.ts`). UnityPy 1.25.4 cannot read
 these files, so the goldens come from tools that ship with the editor (plan section 5, revision
 2026-12-26e).
 

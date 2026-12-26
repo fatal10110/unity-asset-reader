@@ -503,7 +503,8 @@ class field readers it needs are added to core.
     table, typetree JSON (`read_typetree()`), RGBA hashes.
   - UnityPy also names the inputs of the export oracle.
 - **Golden oracle for parsing files of Unity 6000.7 and later: Unity's own tools** (2026-12-26e), for
-  those files only: UnityPy 1.25.4 cannot read UnityFS format 9 or SerializedFile format 26.
+  those files only. The newest UnityPy on PyPI, 1.25.4, reads neither UnityFS format 9 nor
+  SerializedFile format 26, and 1.26.0 (tagged, not on PyPI) no `[SerializeReference]` data in them.
   - `scripts/make-unity-tool-goldens.py` runs outside the package. It unpacks each 6000.7 fixture with
     `WebExtract` and prints its SerializedFiles with `binary2text`, both from the editor's
     `Data/Tools`. It records file hashes, type trees and values in
@@ -1226,11 +1227,15 @@ mention are in scope.
 **Revision 2026-12-26e** (#558, owner's decision): Unity 6000.7 bundles are read, and Unity's own
 tools are the parsing oracle for them.
 
-- 6000.7.0f1 writes UnityFS format 9 and SerializedFile format 26. No upstream reads either, so both
-  readers are worked out from bundles we built, not ported.
+- 6000.7.0f1 writes UnityFS format 9 and SerializedFile format 26. AssetStudio `c37af7d` and UnityPy
+  1.25.4, the newest on PyPI, read neither. The readers are worked out from bundles we built, not
+  ported.
+- UnityPy's repository reads both formats, tagged 1.26.0 on 2026-12-11 but not on PyPI. It fails on
+  objects with `[SerializeReference]` data. On 125 bundles built with 6000.7.0f1 it gives the same
+  values as this library for the other 433 of 442 objects with type trees.
 - `WebExtract` and `binary2text`, which come with the editor, are the oracle for files of 6000.7 and
-  later, and for nothing else. UnityPy stays the oracle of every other version. If a UnityPy release
-  reads format 26, its goldens can be added.
+  later, and for nothing else. UnityPy stays the oracle of every other version, and can take this
+  one over once a release on PyPI reads all of it.
 - The fields new in 6000.7's `Shader` come from the type trees the editor writes.
 - `unity-asset-reader-write` does not write these formats.
 - §5, R12 and `CLAUDE.md` updated.

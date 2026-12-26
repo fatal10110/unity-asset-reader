@@ -60,7 +60,8 @@ export function writeSerializedFile(
   const { header, bigEndian, objects } = readSerializedFile(data);
   const format = header.version;
   // Before 3.5 (format 9) the metadata follows the object data; no fixture has it.
-  if (format < V.Unknown_9) {
+  // Core also reads 6000.7's format 26, whose files have not been tested here.
+  if (format < V.Unknown_9 || format > V.TypeTreeWithHeader) {
     throw new UnsupportedError(
       "SerializedFile format version to write",
       format,

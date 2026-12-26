@@ -49,7 +49,7 @@ Other files here, each described further down or in `BUILDING.md`:
 - `modern-goldens.json`: UnityPy 1.25.4 goldens of the Unity 6000.6.4f1 (format 23) fixtures, kept
   apart from `goldens.json` (`BUILDING.md` section 13).
 - `unity-tool-goldens.json`: what Unity's own `WebExtract` and `binary2text` give for the Unity
-  6000.7.0f1 fixtures, which UnityPy cannot read (plan §5, `BUILDING.md` section 39).
+  6000.7.0f1 fixtures, which UnityPy 1.25.4 cannot read (plan §5, `BUILDING.md` section 39).
 - `humanoid-unity-goldens.json`: the Unity editor's poses for the humanoid fixture clips (plan §5,
   `BUILDING.md` section 28).
 - `humanoid2-unity-goldens.json`: the same for the second and third humanoid rigs (`BUILDING.md`

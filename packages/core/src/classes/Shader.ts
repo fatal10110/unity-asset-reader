@@ -657,7 +657,7 @@ function readPass(reader: ObjectReader, v: UnityVersion): SerializedPass {
   if (atLeast(v, 2021, 2) && !atLeast(v, 2022, 1)) {
     out.m_SerializedKeywordStateMask = readUInt16s(reader, "m_SerializedKeywordStateMask");
   }
-  // From the type trees 6000.7.0f1 writes; no upstream knows these fields (#558).
+  // From the type trees 6000.7.0f1 writes (#558).
   if (atLeast(v, 6000, 7)) {
     out.m_SerializedDynamicBranchKeywordMask = readUInt16s(
       reader,

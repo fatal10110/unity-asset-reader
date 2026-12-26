@@ -1,6 +1,6 @@
 // Ported from AssetStudio/BundleFile.cs (MIT, © Perfare / RazTools / Razviar)
 // Ported from UnityPy/files/BundleFile.py (MIT, © K0lb3)
-// Format 9 has no upstream: worked out from bundles built with Unity 6000.7 (#558)
+// Format 9 is not ported: worked out from bundles built with Unity 6000.7 (#558)
 
 import { DEFAULT_MAX_DECOMPRESSED_BYTES, spend, type Budget } from "../codec/budget.js";
 import { checkLz4Size, decompressLz4 } from "../codec/lz4.js";

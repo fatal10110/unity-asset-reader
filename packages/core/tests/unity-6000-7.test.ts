@@ -1,6 +1,6 @@
 // Unity 6000.7's file formats (#558): UnityFS 9, SerializedFile 26 with shared
 // type tree parts, and the [SerializeReference] frame. The fixtures are compared
-// with Unity's own WebExtract and binary2text; UnityPy cannot read them.
+// with Unity's own WebExtract and binary2text; UnityPy 1.25.4 cannot read them.
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

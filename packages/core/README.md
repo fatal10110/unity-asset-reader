@@ -793,8 +793,8 @@ How to read the table:
   yet. An object whose type has no tree in such a file throws `UnsupportedError`, as in a file built
   without type trees.
 - **Format 26 and UnityFS format 9** (Unity 6000.7) are read as Unity's own `WebExtract` and
-  `binary2text` read them; UnityPy 1.25.4 cannot. `[SerializeReference]` data has the same shape as
-  for Unity 2021 to 6000.6, `references: { version, RefIds }`, as the last field.
+  `binary2text` read them. `[SerializeReference]` data has the same shape as for Unity 2021 to
+  6000.6, `references: { version, RefIds }`, as the last field.
 - **Format 6 and older** records no Unity version. In a bundle, the file takes the version the
   bundle records. A loose file is treated as a version-stripped one (below).
 
