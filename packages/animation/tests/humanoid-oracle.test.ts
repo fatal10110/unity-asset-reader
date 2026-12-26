@@ -85,5 +85,5 @@ test("the oracle's inputs at the keys are the keys of the committed clips", () =
   // pose and pose2: 102 curves at 3 keys. muscle: the keys of its three muscle curves (3, 2,
   // 2) and of RootT.y (2), and its absent RootT.x, RootT.z and RootQ at the 3 key times.
   // upperchest: three muscle curves at 3 keys, and its absent RootT and RootQ at the 3 key times.
-  assert.equal(checked, 4 * (102 * 3 + (3 + 2 + 2) + 2 + 6 * 3) + 4 * (102 * 3 + 3 * 3 + 7 * 3));
+  assert.equal(checked, 5 * (102 * 3 + (3 + 2 + 2) + 2 + 6 * 3) + 5 * (102 * 3 + 3 * 3 + 7 * 3));
 });

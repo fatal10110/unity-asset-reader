@@ -122,8 +122,8 @@ Related packages without a column:
 Notes on these rows:
 
 - **Mip levels** are the smaller copies stored with a texture. Ours decodes them for a `Texture2D`
-  (except on Switch and Xbox 360) and for every face or slice of a `Cubemap`, `Texture2DArray` or
-  `Texture3D`. It does not read `CubemapArray`. Studio JS exports "the base mip of each layer" of a
+  (except on Switch and Xbox 360) and for every face or slice of a `Cubemap`, `CubemapArray`,
+  `Texture2DArray` or `Texture3D`. Studio JS exports "the base mip of each layer" of a
   `Texture2DArray`, hence its ✗ for later mip levels.
 - **Build comparison:** `diff(oldEnv, newEnv)` in our core lists the assets added, removed or
   changed between two builds, with the fields that differ. `diffTexture()` compares the pixels of a

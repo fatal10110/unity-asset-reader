@@ -3,6 +3,7 @@
 import { ClassID, load } from "unity-asset-reader";
 import {
   decodeCubemap,
+  decodeCubemapArray,
   decodeTexture2D,
   decodeTexture2DArray,
   decodeTexture3D,
@@ -26,9 +27,10 @@ for (const obj of env.objects) {
     const { data, width, height } = await decodeTexture2D(obj.read());
     show(data, width, height);
   }
-  // #331: faces and slices, one RgbaImage each.
+  // #331, #357: faces and slices, one RgbaImage each.
   let layers: RgbaImage[] = [];
   if (obj.type === ClassID.Cubemap) layers = await decodeCubemap(obj.read(), { mip: 1 });
+  if (obj.type === ClassID.CubemapArray) layers = await decodeCubemapArray(obj.read());
   if (obj.type === ClassID.Texture2DArray) layers = await decodeTexture2DArray(obj.read());
   if (obj.type === ClassID.Texture3D) layers = await decodeTexture3D(obj.read(), {});
   for (const { data, width, height } of layers) show(data, width, height);

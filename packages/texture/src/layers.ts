@@ -1,8 +1,8 @@
-// Cubemap faces, Texture2DArray slices and Texture3D depth slices to RGBA8
-// (#331). No upstream decodes them past level 0 of an array slice (UnityPy),
-// so the layouts here are the ones the Unity editor's own pixels confirm
-// (fixtures/BUILDING.md section 32): each face or slice is a Texture2D for
-// `decodeTexture2D`.
+// Cubemap faces, Texture2DArray slices, Texture3D depth slices (#331) and
+// CubemapArray faces (#357) to RGBA8. No upstream decodes them past level 0 of
+// an array slice (UnityPy), so the layouts here are the ones the Unity editor's
+// own pixels confirm (fixtures/BUILDING.md sections 32 and 38): each face or
+// slice is a Texture2D for `decodeTexture2D`.
 
 import {
   BuildTarget,
@@ -11,12 +11,20 @@ import {
   UnsupportedError,
   textureFormatOfGraphicsFormat,
 } from "unity-asset-reader";
-import type { CubemapData, Texture2DArrayData, Texture3DData } from "unity-asset-reader";
+import type {
+  CubemapArrayData,
+  CubemapData,
+  Texture2DArrayData,
+  Texture3DData,
+} from "unity-asset-reader";
 
 import type { RgbaImage } from "./convert.js";
 import { decodeTexture2D, levelLayout, mipCountOf } from "./decode.js";
 
-/** Options of {@link decodeCubemap}, {@link decodeTexture2DArray} and {@link decodeTexture3D}. */
+/**
+ * Options of {@link decodeCubemap}, {@link decodeCubemapArray},
+ * {@link decodeTexture2DArray} and {@link decodeTexture3D}.
+ */
 export interface DecodeLayersOptions {
   /**
    * The mip level to decode: 0, the default, is the full size; level `n` is
@@ -66,6 +74,52 @@ export async function decodeCubemap(
   const out: RgbaImage[] = [];
   for (const face of split(cubemap, 6, "Cubemap", "faces")) {
     out.push(await decodeTexture2D({ ...cubemap, imageData: face }, { mip }));
+  }
+  return out;
+}
+
+/**
+ * Decode the six faces of every cube of a CubemapArray to RGBA8, at one mip
+ * level.
+ *
+ * The images come in one flat list, cube after cube, each cube's six faces in
+ * Unity's `CubemapFace` order: +X, -X, +Y, -Y, +Z, -Z. So face `f` of cube `c`
+ * is `images[c * 6 + f]`. Each face is decoded as `decodeTexture2D` decodes a
+ * Texture2D: top row first, RGBA.
+ *
+ * @param array what `obj.read()` returns for a CubemapArray
+ * @param options the mip level; see {@link DecodeLayersOptions}
+ * @returns `6 * m_CubemapCount` new RGBA images, each `width * width * 4`
+ *   bytes, top row first
+ * @throws {Error} for a block format before `initTexture` has finished
+ * @throws {TypeError} when `options` or `options.mip` has the wrong type
+ * @throws {RangeError} when `options.mip` is not a whole number below the mip count
+ * @throws {UnsupportedError} as {@link decodeTexture2DArray}
+ * @throws {CorruptError} when the image data does not split into
+ *   `6 * m_CubemapCount` faces, a face has no pixels, or a face is shorter than
+ *   its levels need
+ * @example
+ * await initTexture();
+ * const faces = await decodeCubemapArray(obj.read());
+ * const secondCube = faces.slice(6, 12); // +X, -X, +Y, -Y, +Z, -Z
+ */
+export async function decodeCubemapArray(
+  array: CubemapArrayData,
+  options: DecodeLayersOptions = {},
+): Promise<RgbaImage[]> {
+  const mip = checkMip("decodeCubemapArray", options, array.m_MipCount);
+  refusePlatform(array.platform, "CubemapArray");
+  const texture = {
+    m_Width: array.m_Width,
+    // The faces are square: Unity stores no height.
+    m_Height: array.m_Width,
+    m_TextureFormat: textureFormatOfGraphicsFormat(array.m_Format),
+    m_MipCount: array.m_MipCount,
+    imageData: array.imageData,
+  };
+  const out: RgbaImage[] = [];
+  for (const face of split(texture, 6 * array.m_CubemapCount, "CubemapArray", "faces")) {
+    out.push(await decodeTexture2D({ ...texture, imageData: face }, { mip }));
   }
   return out;
 }
@@ -235,7 +289,7 @@ function refusePlatform(platform: BuildTarget, owner: string): void {
  * which `decodeTexture2D` finds too short, and not after `count` views (#376).
  */
 function* split(
-  { m_Width, m_Height, imageData: data }: CubemapData | Texture2DArrayData,
+  { m_Width, m_Height, imageData: data }: Pick<CubemapData, "m_Width" | "m_Height" | "imageData">,
   count: number,
   owner: string,
   what: string,

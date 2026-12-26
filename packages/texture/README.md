@@ -319,8 +319,8 @@ When the decoder loads:
 
 - `decodeImage`, `images` and `diffTexture` load it at the first texture that needs it, from the
   `wasmPath` you give them. Calling `initTexture` first is optional.
-- `decodeTexture2D`, `decodeSprite`, `decodeCubemap`, `decodeTexture2DArray` and `decodeTexture3D`
-  need `initTexture()` called, and waited for, before.
+- `decodeTexture2D`, `decodeSprite`, `decodeCubemap`, `decodeCubemapArray`, `decodeTexture2DArray`
+  and `decodeTexture3D` need `initTexture()` called, and waited for, before.
 
 The same code works in a Web Worker. The
 [Bundler Guide](https://github.com/fatal10110/unity-asset-reader/blob/main/BUNDLER_GUIDE.md) has
@@ -424,9 +424,10 @@ type declarations, which your editor shows on hover.
 | `decodeTexture2D(texture, options?)` | A `Texture2D`, as `obj.read()` returns it or built by hand (only `m_Width`, `m_Height`, `m_TextureFormat`, `imageData` required), to RGBA, top row first |
 | `DecodeTexture2DOptions` | `{ crunch?, mip? }`: `"unity"` or `"original"`, the Crunch variant of hand-built DXT Crunch data; the mip level to decode (default 0) |
 | `decodeCubemap(cubemap, options?)` | A `Cubemap`'s six faces at one mip level, as `RgbaImage[]` in Unity's `CubemapFace` order (+X, -X, +Y, -Y, +Z, -Z), each top row first |
+| `decodeCubemapArray(array, options?)` | The six faces of every cube of a `CubemapArray` at one mip level, as one flat `RgbaImage[]`: face `f` (in `CubemapFace` order) of cube `c` is `images[c * 6 + f]` |
 | `decodeTexture2DArray(array, options?)` | Every slice of a `Texture2DArray` at one mip level, as `RgbaImage[]` in slice order |
 | `decodeTexture3D(texture, options?)` | The depth slices of one mip level of a `Texture3D`, as `RgbaImage[]`: `max(1, depth >> mip)` of them, front to back |
-| `DecodeLayersOptions` | `{ mip? }`: the mip level to decode (default 0), for the three functions above |
+| `DecodeLayersOptions` | `{ mip? }`: the mip level to decode (default 0), for the four functions above |
 | `decodeSprite(obj, env, options?)` | A `Sprite` (or a `PackedSprite`) to RGBA, top row first, cut out of its texture or atlas |
 | `DecodeSpriteOptions` | `{ tightMesh?, preferMasterAtlas?, decodedTextures? }` |
 | `convertPlain(data, width, height, format)` | One plain-format image to RGBA, rows **as stored** (bottom row first), without the console handling of [Platforms](#platforms). `decodeTexture2D` is usually what you want |
@@ -498,13 +499,18 @@ const half = await decodeTexture2D(asset.reader.read(), { mip: 1 });
 
 ### Cubemaps, texture arrays and 3D textures
 
-A `Cubemap` is six square images, a `Texture2DArray` a list of images, and a `Texture3D` a volume of
-depth slices. You get one `RgbaImage` per face or slice, top row first:
+A `Cubemap` is six square images, a `CubemapArray` a list of cubemaps, a `Texture2DArray` a list of
+images, and a `Texture3D` a volume of depth slices. You get one `RgbaImage` per face or slice, top
+row first:
 
 ```ts
 await initTexture();
 for (const asset of env.assets("Cubemap")) {
   const [px, nx, py, ny, pz, nz] = await decodeCubemap(asset.reader.read()); // +X, -X, +Y, ...
+}
+for (const asset of env.assets("CubemapArray")) {
+  const faces = await decodeCubemapArray(asset.reader.read()); // one flat list, six per cube
+  const secondCube = faces.slice(6, 12); // +X, -X, +Y, ...
 }
 for (const asset of env.assets("Texture2DArray")) {
   const slices = await decodeTexture2DArray(asset.reader.read(), { mip: 1 });
@@ -516,9 +522,9 @@ for (const asset of env.assets("Texture3D")) {
 
 - Level `n` of a `Texture3D` has `max(1, m_Depth >> n)` slices.
 - A `Cubemap` decodes in the formats of a `Texture2D`, except Crunch.
-- A `Texture2DArray` or `Texture3D` decodes in `RGBA32`, `DXT1`, `BC7`, `ETC2_RGBA8` and `ASTC_4x4`,
-  UNorm and sRGB. Unity stores these formats with other numbers (`GraphicsFormat`), and only these
-  are confirmed.
+- A `CubemapArray`, `Texture2DArray` or `Texture3D` decodes in `RGBA32`, `DXT1`, `BC7`, `ETC2_RGBA8`
+  and `ASTC_4x4`, UNorm and sRGB. Unity stores these formats with other numbers (`GraphicsFormat`),
+  and only these are confirmed.
 - Any other format, and every Switch, Xbox 360, PS4 and PS5 build of these classes, throws an
   `UnsupportedError`.
 
@@ -545,15 +551,15 @@ Each of these throws an `UnsupportedError`, whose `kind` and `found` say what wa
   This package follows Unity; for 16-bit single-channel data use `R16` (9).
 - PS4 and PS5 textures, and on Switch and Xbox 360 the cases under [Platforms](#platforms).
 - Mip levels past the first of Switch and Xbox 360 textures.
-- Crunch cubemaps, and `Cubemap`, `Texture2DArray` and `Texture3D` of console builds.
+- Crunch cubemaps, and `Cubemap`, `CubemapArray`, `Texture2DArray` and `Texture3D` of console
+  builds.
 - A sprite whose alpha texture is not the size of its texture.
 - A `Sprite` object that points at a loaded Unity 6000.6 `SpriteAtlas`. (The packed sprites of a
   6000.6 bundle are not `Sprite` objects; `packedSprites` lists them.)
 - With `tightMesh`, a mesh whose positions are not 32-bit floats, or a 6000.6 packed sprite's whose
   indices are not 16-bit.
 
-Not provided: `CubemapArray`
-([#357](https://github.com/fatal10110/unity-asset-reader/issues/357)) and JPEG encoding.
+Not provided: JPEG encoding.
 
 Known differences from AssetStudio:
 
@@ -570,13 +576,14 @@ Known differences from AssetStudio:
 - **Formats:** every format in the [Texture formats](#texture-formats) table is checked against
   pixels from UnityPy or AssetStudio.
 - **Mip levels:** checked against the Unity editor's own pixels of every level, in Unity 2019.4,
-  2020.3, 6000.3 and 6000.6, for `RGBA32`, `DXT1`, `DXT5`, `BC7`, `ETC2_RGB`, `ETC2_RGBA8`, `ASTC_4x4`
+  2020.3, 2022.3, 6000.3 and 6000.6, for `RGBA32`, `DXT1`, `DXT5`, `BC7`, `ETC2_RGB`, `ETC2_RGBA8`, `ASTC_4x4`
   and `ASTC_6x6`. Crunch levels are checked against uncrunched copies, and those of `DXT3` and
   `BGR24` against UnityPy on generated data. For the other block formats, only the size of the levels
   is checked against Unity.
 - **Cubemaps, texture arrays and 3D textures:** checked the same way for `RGBA32`, `DXT1`, `BC7`,
   `ETC2_RGBA8` and `ASTC_4x4` (in 2019.4, 3D textures only for `RGBA32`). The pixels are equal, except
-  `ASTC_4x4` cubemap faces and 3D slices, which are within 1 of the editor's values.
+  `ASTC_4x4` cubemap faces and 3D slices, which are within 1 of the editor's values. Cubemap arrays
+  are checked the same way in 2022.3 and 6000.3, with the same difference for `ASTC_4x4`.
 - **PVRTC below 2 x 2 blocks:** whether Unity stores level 0 the way this package reads it is not
   checked against an editor.
 - **Sprites:** see [Sprite support](#sprite-support).

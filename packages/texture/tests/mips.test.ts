@@ -111,10 +111,11 @@ async function level(t: MipTexture, mip: number) {
   return { out, want: reverseRows(editor, width) };
 }
 
-test("the mips bundles hold every format of section 29, in all four fixture editors", () => {
+test("the mips bundles hold every format of section 29, in all five fixture editors", () => {
   assert.deepEqual(Object.keys(pixels.editors), [
     "2019.4.41f2",
     "2020.3.30f1",
+    "2022.3.62f3",
     "6000.3.26f1",
     "6000.6.4f1",
   ]);
@@ -193,7 +194,7 @@ wasmTest("the last level ends where the image data ends, for every block format"
     ),
     ...MIPS.map((t) => t.input),
   ].filter((t) => !/Crunched/.test(t.m_Name));
-  assert.equal(inputs.length, 24 + 36);
+  assert.equal(inputs.length, 24 + 45);
   for (const t of inputs) {
     const last = t.m_MipCount! - 1;
     assert.ok(last > 0, t.m_Name);
