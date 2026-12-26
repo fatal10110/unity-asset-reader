@@ -11,7 +11,8 @@ records `Texture2D.GetPixels32(mip)` of every level of every Texture2D in
 `fixtures/texture-pixel-unity-goldens.json`, and `Cubemap.GetPixels(face,
 mip)`, `Texture2DArray.GetPixels32(slice, mip)`, `Texture3D.GetPixels32(mip)`
 and `CubemapArray.GetPixels(face, arrayElement, mip)` (#357) of every level, face
-and slice of every Cubemap, Texture2DArray, Texture3D and CubemapArray in `fixtures/texture-layer-pixel-unity-goldens.json`. The editor decodes compressed
+and slice of every Cubemap, Texture2DArray, Texture3D and CubemapArray in
+`fixtures/texture-layer-pixel-unity-goldens.json`. The editor decodes compressed
 levels on the CPU, without a GPU (`-nographics`). Nothing here runs this
 library (R12).
 

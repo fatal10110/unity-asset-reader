@@ -1,8 +1,8 @@
 // Cubemap faces, Texture2DArray slices, Texture3D depth slices (#331) and
 // CubemapArray faces (#357) to RGBA8. No upstream decodes them past level 0 of
 // an array slice (UnityPy), so the layouts here are the ones the Unity editor's
-// own pixels confirm (fixtures/BUILDING.md sections 32 and 38): each face or slice is a Texture2D for
-// `decodeTexture2D`.
+// own pixels confirm (fixtures/BUILDING.md sections 32 and 38): each face or
+// slice is a Texture2D for `decodeTexture2D`.
 
 import {
   BuildTarget,
