@@ -73,9 +73,9 @@ npm ci
 ```
 
 3. **Only to build the WebAssembly modules:** install
-   [Docker](https://www.docker.com/get-started), and fetch the C++ sources, two git submodules:
-   the texture decoder in `packages/decoder/texture2ddecoder/`, and the ETC and BC encoders in
-   `packages/encode/etcpak/`:
+   [Docker](https://www.docker.com/get-started), and fetch the C++ sources, three git submodules:
+   the texture decoder in `packages/decoder/texture2ddecoder/`, the ETC and BC encoders in
+   `packages/encode/etcpak/`, and the ASTC encoder in `packages/encode/astc-encoder/`:
 
 ```bash
 git submodule update --init --recursive
@@ -101,8 +101,8 @@ npm run build:wasm
 Build it when you change the C++ or the WASM bindings of `packages/decoder` or `packages/encode`, or
 to run the tests that need it. The command compiles the C++ inside Docker, with a pinned Emscripten
 image (`emscripten/emsdk:4.0.7`) so that every build is the same, and writes
-`packages/decoder/wasm/texture2ddecoder.js` and `.wasm`, and `packages/encode/wasm/etcpak.js` and
-`.wasm`.
+`packages/decoder/wasm/texture2ddecoder.js` and `.wasm`, and in `packages/encode/wasm/` `etcpak.js`,
+`astcenc.js` and the `.wasm` of each.
 
 ## Running Tests
 
@@ -299,7 +299,7 @@ Describe why you need it, how you see it working, and any alternatives you consi
     ├── shader/                   # unity-asset-reader-shader
     ├── animation/                # unity-asset-reader-animation
     ├── write/                    # unity-asset-reader-write
-    ├── encode/                   # unity-asset-reader-encode (its etcpak/ is a git submodule, C++)
+    ├── encode/                   # unity-asset-reader-encode (its etcpak/ and astc-encoder/ are git submodules, C++)
     ├── cli/                      # unity-asset-reader-cli (the command line tool)
     └── decoder/                  # texture2ddecoder-wasm
         ├── src/                  # TypeScript source (index.ts)

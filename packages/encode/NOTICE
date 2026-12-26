@@ -2,7 +2,7 @@ unity-asset-reader-encode
 Copyright (c) 2026 fatal10110
 
 The TypeScript of this package is under the MIT License (LICENSE). The WASM
-module in wasm/ is compiled from the projects below, which keep their own
+modules in wasm/ are compiled from the projects below, which keep their own
 licenses.
 
 etcpak -- https://github.com/wolfpld/etcpak
@@ -10,8 +10,8 @@ etcpak -- https://github.com/wolfpld/etcpak
   Copyright (c) 2013-2026, Bartosz Taudul
   The ETC1, ETC2, BC1 and BC3 encoders, version 2.1, unmodified:
   ProcessRGB.cpp, ProcessDxtc.cpp, Tables.cpp, Dither.cpp and the headers
-  they include. That code, and only that code, is under the BSD 3-Clause
-  License, which makes this package "MIT AND BSD-3-Clause".
+  they include, in wasm/etcpak.wasm. That code, and only that code, is under
+  the BSD 3-Clause License.
 
 bc7enc -- https://github.com/wolfpld/etcpak/blob/7f15da4739cc5f8562311bdbb800436986d268ca/bc7enc.cpp
   (MIT License or public domain, full text in LICENSE-BC7ENC)
@@ -19,7 +19,19 @@ bc7enc -- https://github.com/wolfpld/etcpak/blob/7f15da4739cc5f8562311bdbb800436
   The BC7 encoder: bc7enc.cpp and bc7enc.h, the copy that etcpak contains,
   unmodified.
 
+astc-encoder -- https://github.com/ARM-software/astc-encoder
+  (Apache License 2.0, full text in LICENSE-APACHE)
+  Copyright 2011-2026 Arm Limited
+  Copyright 2008 Jose Fonseca
+  Copyright 2026 Olaf Bernstein
+  The ASTC encoder, version 5.7.1, unmodified: the library sources
+  Source/astcenc_*.cpp and the headers they include, in wasm/astcenc.wasm.
+  That code, and only that code, is under the Apache License 2.0.
+
+etcpak and astc-encoder make this package
+"MIT AND BSD-3-Clause AND Apache-2.0".
+
 Emscripten -- https://github.com/emscripten-core/emscripten (MIT)
   Copyright (c) 2010-2014 Emscripten authors
-  Generated wasm/etcpak.js, and its C runtime is linked into
-  wasm/etcpak.wasm. LICENSE has the text of the MIT License.
+  Generated wasm/etcpak.js and wasm/astcenc.js, and its C and C++ runtime is
+  linked into both .wasm files. LICENSE has the text of the MIT License.

@@ -1,9 +1,9 @@
-// Patches the Emscripten glue that build-wasm.sh generates, which runs this. The two patches are
-// those of packages/decoder/scripts/patch-glue.mjs, which says more; the packages share no code.
+// node patch-glue.mjs <file>: patches one Emscripten glue that build-wasm.sh generates, which runs
+// this. The two patches are those of packages/decoder/scripts/patch-glue.mjs, which says more; the
+// packages share no code.
 import { readFileSync, writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 
-const GLUE = fileURLToPath(new URL("../wasm/etcpak.js", import.meta.url));
+const GLUE = process.argv[2];
 
 /** Each `from` is what emsdk 4.0.7 emits. */
 const PATCHES = [
